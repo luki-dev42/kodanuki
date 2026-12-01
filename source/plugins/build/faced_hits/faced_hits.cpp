@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace kodanuki {
@@ -22,6 +23,8 @@ constexpr std::uint32_t unknownOwner = 0xFu;
 constexpr int mostDescriptions = 3;
 
 constexpr std::uint32_t noPaint = 0xFFFFFFu;
+
+constexpr std::uint32_t paintOnly = 0x800000u;
 
 constexpr double exactShare = 1e-3;
 
@@ -113,9 +116,9 @@ struct SourceReading {
 	double value;
 };
 
-SourceReading sourceAt(const RunQuery& query, const double* p) {
+SourceReading sourceAt(const RunQuery& query, const double* p, bool settled) {
 	thread_local std::vector<double> registers;
-	const double band       = sourceBand * (1 + std::max({ std::abs(p[0]), std::abs(p[1]), std::abs(p[2]) }));
+	const double band       = settled ? -1.0 : sourceBand * (1 + std::max({ std::abs(p[0]), std::abs(p[1]), std::abs(p[2]) }));
 	const Inputs<double> in = {
 		.arguments = nullptr,
 		.p         = { p[0], p[1], p[2] },
@@ -147,7 +150,7 @@ void sampledFrom(const RunQuery& query, const Face& face, const double* start, L
 	if (!sample.found || samples.mixed) {
 		return;
 	}
-	const SourceReading reading = sourceAt(query, sample.p);
+	const SourceReading reading = sourceAt(query, sample.p, false);
 	const double size           = query.box.axes[0].upper - query.box.axes[0].lower;
 	if (std::abs(reading.value) > 1e-7 * size) {
 		return;
@@ -155,7 +158,7 @@ void sampledFrom(const RunQuery& query, const Face& face, const double* start, L
 	if (reading.leaf == mixedLeaf) {
 		const double outside[3] = { sample.p[0] + 1e-5 * size * sample.gradient[0], sample.p[1] + 1e-5 * size * sample.gradient[1], sample.p[2] + 1e-5 * size * sample.gradient[2] };
 		const double inward[3]  = { sample.p[0] - 1e-5 * size * sample.gradient[0], sample.p[1] - 1e-5 * size * sample.gradient[1], sample.p[2] - 1e-5 * size * sample.gradient[2] };
-		if (sourceAt(query, outside).value < 0 && sourceAt(query, inward).value < 0) {
+		if (sourceAt(query, outside, false).value < 0 && sourceAt(query, inward, false).value < 0) {
 			return;
 		}
 	}
@@ -190,6 +193,41 @@ std::uint32_t sampledLeaf(const RunQuery& query, const Face& face) {
 		sampledFrom(query, face, start, samples);
 	}
 	return samples.mixed || samples.found == 0 ? noLeaf : samples.leaf;
+}
+
+void tallied(std::vector<std::pair<std::uint32_t, int>>& tally, std::uint32_t leaf) {
+	auto at = std::find_if(tally.begin(), tally.end(), [&](const auto& t) {
+		return t.first == leaf;
+	});
+	if (at != tally.end()) {
+		at->second += 1;
+		return;
+	}
+	tally.emplace_back(leaf, 1);
+}
+
+std::uint32_t mostSampledLeaf(const RunQuery& query, const Face& face) {
+	const Box& box    = query.box;
+	const double size = box.axes[0].upper - box.axes[0].lower;
+	std::vector<std::pair<std::uint32_t, int>> tally;
+	for (int k = 0; k < 27; ++k) {
+		double start[3];
+		int rest = k;
+		for (int axis = 0; axis < 3; ++axis) {
+			start[axis] = box.axes[axis].lower + (1.0 + 2.0 * (rest % 3)) / 6.0 * (box.axes[axis].upper - box.axes[axis].lower);
+			rest /= 3;
+		}
+		const SurfaceSample sample  = projectedOnto(face.program, box, start);
+		const SourceReading reading = sample.found ? sourceAt(query, sample.p, true) : SourceReading { .leaf = noLeaf, .value = 0 };
+		if (reading.leaf == noLeaf || reading.leaf == mixedLeaf || std::abs(reading.value) > 0.05 * size) {
+			continue;
+		}
+		tallied(tally, reading.leaf);
+	}
+	auto most = std::max_element(tally.begin(), tally.end(), [](const auto& a, const auto& b) {
+		return a.second < b.second;
+	});
+	return most == tally.end() ? noLeaf : most->first;
 }
 
 bool sameSurface(const Face& a, const Face& b) {
@@ -247,7 +285,7 @@ std::uint32_t paintOf(const RunQuery& query, std::uint32_t leaf) {
 			continue;
 		}
 		const std::uint32_t offset = leaf - slotLeastLeaf(query.slots, query.objects[k]);
-		return k < 0xFFu && offset < 0xFFFFu ? k << 16 | offset : noPaint;
+		return k < 0x7Fu && offset < 0xFFFFu ? k << 16 | offset : noPaint;
 	}
 	return noPaint;
 }
@@ -273,6 +311,37 @@ std::uint32_t ownersWord(const std::vector<Face>& faces) {
 	return owners;
 }
 
+std::uint32_t lastLeaf(const RunQuery& query, std::uint32_t k) {
+	if (query.slots.empty()) {
+		return noLeaf;
+	}
+	const ObjectSlot& object = query.slots[query.objects[k]];
+	if (!object.program) {
+		return object.leaves;
+	}
+	std::uint32_t most = object.leaves;
+	for (const Step& step : object.program->steps) {
+		most = step.leaf != noLeaf && step.leaf > most ? step.leaf : most;
+	}
+	return most;
+}
+
+std::uint32_t shownLeaf(const RunQuery& query, const Face& face, std::uint32_t painted) {
+	const std::uint32_t leaf = painted != noLeaf ? painted : mostSampledLeaf(query, face);
+	return leaf == lastLeaf(query, face.owner < query.programs.size() ? face.owner : 0) ? noLeaf : leaf;
+}
+
+void described(std::uint32_t own, std::uint32_t j, std::uint32_t* leaves, std::uint32_t* masks) {
+	int slot = -1;
+	for (int k = mostDescriptions - 1; k >= 0 && own != noPaint; --k) {
+		slot = leaves[k] == noPaint || leaves[k] == own ? k : slot;
+	}
+	if (slot >= 0) {
+		leaves[slot] = own;
+		masks[slot] |= 1u << j;
+	}
+}
+
 bool exactFace(const Face& face, double tolerance) {
 	const bool proven = face.proven ? face.bound <= exactShare * tolerance * face.scale : face.ring.has_value();
 	return proven && !face.shared && !blends(face.program);
@@ -286,25 +355,25 @@ std::vector<std::uint32_t> facedWords(const RunQuery& query) {
 	const std::uint32_t painted            = onePaint(query);
 	std::uint32_t leaves[mostDescriptions] = { noPaint, noPaint, noPaint };
 	std::uint32_t exact[mostDescriptions]  = { 0, 0, 0 };
+	std::uint32_t shown[mostDescriptions]  = { noPaint, noPaint, noPaint };
+	std::uint32_t paints[mostDescriptions] = { 0, 0, 0 };
 	for (std::uint32_t j = 0; j < faces.size(); ++j) {
-		if (!exactFace(faces[j], query.tolerance) || duplicated(faces, j)) {
+		if (duplicated(faces, j)) {
 			continue;
 		}
-		const std::uint32_t own = paintOf(query, painted != noLeaf ? painted : sampledLeaf(query, faces[j]));
-		int slot                = -1;
-		for (int k = mostDescriptions - 1; k >= 0 && own != noPaint; --k) {
-			slot = leaves[k] == noPaint || leaves[k] == own ? k : slot;
-		}
-		if (slot < 0) {
+		if (exactFace(faces[j], query.tolerance)) {
+			described(paintOf(query, painted != noLeaf ? painted : sampledLeaf(query, faces[j])), j, leaves, exact);
 			continue;
 		}
-		leaves[slot] = own;
-		exact[slot] |= 1u << j;
+		described(paintOf(query, shownLeaf(query, faces[j], painted)), j, shown, paints);
 	}
 	const std::uint32_t owners       = ownersWord(faces);
 	std::vector<std::uint32_t> words = { owners };
 	for (int k = 0; k < mostDescriptions && exact[k] != 0; ++k) {
 		words.push_back(describedWord(exact[k], leaves[k]));
+	}
+	for (int k = 0; k < mostDescriptions && paints[k] != 0; ++k) {
+		words.push_back(describedWord(paints[k], shown[k] | paintOnly));
 	}
 	if (words.size() == 1 && owners == 0xFFFFFFFFu) {
 		return {};
@@ -360,7 +429,7 @@ FacedFace facedFace(const std::uint32_t* run, std::uint32_t face) {
 	}
 	known.owner = (at[0] >> (4 * face)) & unknownOwner;
 	for (std::uint32_t k = 1; k < header.passWords; ++k) {
-		if (((describedExact(at[k]) >> face) & 1u) != 0) {
+		if (((describedExact(at[k]) >> face) & 1u) != 0 && (describedPaint(at[k]) & paintOnly) == 0) {
 			known.exact   = true;
 			known.leaf    = describedPaint(at[k]) & 0xFFFFu;
 			known.painter = describedPaint(at[k]) >> 16;

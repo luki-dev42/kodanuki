@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <vector>
 
@@ -292,6 +293,22 @@ struct Growth {
 	 * on that many more threads.
 	 */
 	std::atomic<int> idle;
+	/**
+	 * Whether stale nodes are kept (LazyInput::keepStale): a built node
+	 * that an object change touches, or that the view asks finer, stays
+	 * walkable and loose until it is built again, instead of being
+	 * dropped.
+	 */
+	bool keepStale;
+	/**
+	 * Called with a tile's number once it is placed (run or run again),
+	 * before any node names its objects, on the thread that placed it:
+	 * under the growth lock while rays grow the tree, or between frames
+	 * where stale tiles run again. Empty: nothing. A renderer that reads
+	 * the slots and the tile leaves while the tree grows takes the tile's
+	 * leaves here.
+	 */
+	std::function<void(std::uint32_t)> tilePlaced;
 };
 
 /**
@@ -339,6 +356,23 @@ struct LazyInput {
 	 * rather than ending the program (Choices.forgiving).
 	 */
 	bool forgiving;
+	/**
+	 * Whether stale nodes are kept while they are built again
+	 * (Choices.keepStale, Growth::keepStale), for a renderer that keeps
+	 * drawing the tree while it grows.
+	 */
+	bool keepStale;
+	/**
+	 * Whether the memory pages of freed spans stay with the program
+	 * (Choices.keepPages, SpanStore::keepPages), for a renderer that
+	 * maps the arrays where they lie.
+	 */
+	bool keepPages;
+	/**
+	 * How many bytes the arrays are reserved together, 0 for a quarter of
+	 * the machine's memory; at most 16 GiB either way (Choices.reserve).
+	 */
+	std::size_t reserve;
 };
 
 /**
@@ -346,7 +380,8 @@ struct LazyInput {
  * node is a placeholder for the whole region, naming every object.
  *
  * The tree's arrays, the records and the object lists are reserved here
- * once, together a quarter of the machine's memory at most, each as a
+ * once, together LazyInput::reserve (a quarter of the machine's memory
+ * where 0) and 16 GiB at most, each as a
  * block of its own (largeBlocksMapped()), so only what nodes write is
  * resident; a tree that fills one of them ends the program. A dropped
  * node's spans are given back to the arrays' free stores and written
@@ -354,7 +389,8 @@ struct LazyInput {
  * SharedCoefficients shares runs within a node; program lists and cuts
  * are shared across the tree (sharedLists()).
  *
- * @param input The scene, the Detail, the passes and the region.
+ * @param input The scene, the Detail, the passes, the region and how
+ *        the tree is kept.
  */
 Tree lazyTree(const LazyInput& input);
 
@@ -447,12 +483,22 @@ void openEveryCell(Tree& tree, int workers);
  * the node's 64 slots. The node is dropped as soon as any slot that is
  * not a branch is touched: a leaf whose programs name the object, or a
  * leaf or an empty slot the object reaches. Else the object goes on
- * into the branch slots alone. So a slot that is kept is decided by
+ * into the branch slots alone, and into the finer node of a node being
+ * refined: where it touches that one, the finer node is dropped and the
+ * node stands loose, to be refined again. So a slot that is kept is decided by
  * objects that did not change, and a node that is built again is built
  * from the list a fresh tree gives it or a longer one, whose extra
  * objects its cut drops: every leaf a ray can come to is the leaf of a
  * fresh tree within its tolerance. Once it is followed, no node names a
  * slot whose object is gone.
+ *
+ * Where stale nodes are kept (Growth::keepStale), a touched node is not
+ * dropped but stands loose until it is built again (a refining one
+ * drops its finer node first), and may still name the slots of a tile's
+ * gone objects, which stay retired until no built node names them
+ * (RetiredShapes); a finer node it touches stands loose too. The object
+ * still goes on below a stale node, setting the lists right, so that
+ * none is built from a stale list later.
  *
  * The forwards are folded first (prepareTree()), and the hidden
  * primitives are read again, since the scene's leaves may stand
@@ -511,7 +557,9 @@ void growRegion(Tree& tree, const Box& held);
  * the eye snapped to a step some tile read it at (eyeMoved()), the stale
  * tiles run again and are followed as on a changed scene
  * (followScene()): the tiles that read the eye at a step where it moved
- * to another cell, and no other.
+ * to another cell, and no other; where stale nodes are kept
+ * (Growth::keepStale), a node they touch stands loose as in
+ * followScene().
  *
  * @param tree The tree.
  * @param reach The frame's reach (shotReach()).
@@ -527,7 +575,8 @@ void moveReach(Tree& tree, const Reach& reach);
  * cells are dropped. The Detail then looks through the frame's shot, for
  * the nodes built from here on. Where the camera moved or the frame
  * begins a shot, every built node that was allowed more than twice
- * what the shot allows its cell is dropped, from the root down. Where
+ * what the shot allows its cell is dropped, from the root down, or,
+ * where stale nodes are kept (Growth::keepStale), stands loose. Where
  * the tree holds more than Growth::memory (heldBytes()) or any of its
  * arrays is three quarters full, the held tiles no node lists or ran
  * are forgotten and those only a node that ran them keeps drop their
@@ -536,9 +585,11 @@ void moveReach(Tree& tree, const Reach& reach);
  * both are below 7/8 of their limits: they turn unbuilt, to be built
  * again when a ray enters them; one that ran its tiles lists them no
  * more and waits for them again, and the tiles are swept between the
- * rounds of forgetting. Nothing is forgotten below the memory. The tree's frame
- * is counted on, and after every 256 nodes built the heap's free
- * memory is handed back to the system (releasedFreeMemory()).
+ * rounds of forgetting. Nothing is forgotten below the memory. Every
+ * 16th frame the retired shapes no built node names any more are given
+ * back (RetiredShapes, releasedRetired()). The tree's frame is counted
+ * on, and after every 256 nodes built the heap's free memory is handed
+ * back to the system (releasedFreeMemory()).
  *
  * @param tree The tree.
  * @param shot The scene's shot with the frame's camera.

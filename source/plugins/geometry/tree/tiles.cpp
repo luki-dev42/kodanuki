@@ -84,13 +84,14 @@ HeldTiles noTiles(const TileSource& source) {
 		.numbers     = {},
 		.freeNumbers = {},
 		.freeSlots   = {},
+		.retired     = {},
 		.readNames   = {},
 		.keptBounds  = {},
 		.eye         = source.eye,
 		.spread      = 0,
 		.least       = source.least,
 		.eyeSteps    = {},
-		.leaves      = emptyStore(),
+		.leaves      = emptyStore(source.keepPages),
 		.steps       = steps,
 		.bounds      = bounds,
 		.held        = {},
@@ -405,7 +406,7 @@ std::uint32_t takenSlot(Growth& growth) {
 		}
 	}
 	if (growth.slots.size() == growth.slots.capacity() || growth.slots.size() >= growth.boxes.boxes.capacity()) {
-		refusedGrowth("object slots");
+		refusedGrowth("object slots", growth.slots.capacity() * sizeof(ObjectSlot));
 	}
 	growth.slots.push_back(freeObjectSlot());
 	growth.boxes.boxes.resize(growth.slots.size(), nothingBox());
@@ -551,6 +552,9 @@ void placedTile(Growth& growth, std::uint32_t number, RanTile ran, const std::ve
 	growth.tiles.evaluated += 1;
 	growth.tiles.seconds += ran.seconds;
 	tile.state = TileState::Held;
+	if (growth.tilePlaced) {
+		growth.tilePlaced(number);
+	}
 }
 
 std::uint32_t takenNumber(HeldTiles& tiles, const TilePlace& place) {
@@ -786,16 +790,67 @@ void releasedTileShapes(Growth& growth, HeldTile& tile) {
 	tile.bytes  = 0;
 }
 
+void retiredSlot(Growth& growth, std::uint32_t slot) {
+	const std::uint32_t leaves = growth.slots[slot].leaves;
+	growth.slots[slot]         = freeObjectSlot();
+	growth.slots[slot].leaves  = leaves;
+	growth.boxes.boxes[slot]   = nothingBox();
+}
+
+void retiredShapes(Growth& growth, HeldTile& tile, const std::vector<std::uint32_t>& gone) {
+	if (!growth.keepStale || gone.empty()) {
+		for (const std::uint32_t slot : gone) {
+			freedSlot(growth, slot);
+		}
+		return;
+	}
+	for (const std::uint32_t slot : gone) {
+		retiredSlot(growth, slot);
+	}
+	const RetiredShapes retired = {
+		.slots  = gone,
+		.leaves = tile.leaves,
+	};
+
+	growth.tiles.retired.push_back(retired);
+	tile.leaves = noTileLeaves();
+}
+
+bool namesAny(const std::vector<bool>& named, const std::vector<std::uint32_t>& slots) {
+	for (const std::uint32_t slot : slots) {
+		if (named[slot]) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void releasedRetired(Tree& tree, const std::vector<bool>& named) {
+	Growth& growth = *tree.growth;
+	std::vector<RetiredShapes> still;
+	for (const RetiredShapes& retired : growth.tiles.retired) {
+		if (namesAny(named, retired.slots)) {
+			still.push_back(retired);
+			continue;
+		}
+		for (const std::uint32_t slot : retired.slots) {
+			freedSlot(growth, slot);
+		}
+		freedRow(growth.scene.tileLeaves->leaves, growth.tiles.leaves, retired.leaves);
+	}
+	growth.tiles.retired = still;
+}
+
 std::vector<std::uint32_t> refollowedTile(Growth& growth, std::uint32_t number, RanTile ran) {
 	HeldTile& tile                        = *growth.tiles.tiles[number];
 	const std::vector<std::uint32_t> kept = keptTileSlots(tile, ran.keys);
 	std::vector<std::uint32_t> changed;
 	for (const std::uint32_t slot : tile.slots) {
 		if (std::find(kept.begin(), kept.end(), slot) == kept.end()) {
-			freedSlot(growth, slot);
 			changed.push_back(slot);
 		}
 	}
+	retiredShapes(growth, tile, changed);
 	releasedTileShapes(growth, tile);
 	placedTile(growth, number, std::move(ran), kept);
 	for (std::size_t object = 0; object < kept.size(); ++object) {

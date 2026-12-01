@@ -50,6 +50,11 @@ struct SpanStore {
 	 * How many elements the free spans hold together.
 	 */
 	std::size_t free;
+	/**
+	 * Whether the memory pages of free spans stay with the program
+	 * instead of being handed back to the system (LazyInput::keepPages).
+	 */
+	bool keepPages;
 };
 
 /**
@@ -97,13 +102,19 @@ struct TreeStores {
 
 /**
  * Return a store with no free span.
+ *
+ * @param keepPages Whether the pages of its free spans stay with the
+ *        program (SpanStore::keepPages).
  */
-SpanStore emptyStore();
+SpanStore emptyStore(bool keepPages);
 
 /**
  * Return the stores of a tree that has given nothing back.
+ *
+ * @param keepPages Whether the pages of their free spans stay with the
+ *        program (SpanStore::keepPages).
  */
-TreeStores emptyStores();
+TreeStores emptyStores(bool keepPages);
 
 /**
  * Take the shortest free span of at least count elements and return
@@ -161,8 +172,9 @@ Span storedRow(std::vector<T>& held, SpanStore& store, const std::vector<T>& row
 
 /**
  * Give an array's span back. The whole memory pages of the free span it
- * joins that it reaches are handed back to the system, and a free span
- * at the array's end shortens the array.
+ * joins that it reaches are handed back to the system, unless the store
+ * keeps its pages, and a free span at the array's end shortens the
+ * array.
  *
  * @param held The array.
  * @param store The array's store.
@@ -173,16 +185,17 @@ void freedRow(std::vector<T>& held, SpanStore& store, const Span& span);
 
 /**
  * Hand back the memory of an array that a span given back freed: the
- * whole pages of the joined free span that the given span reaches, and
- * the array's end where the joined span reaches it. The store keeps the
- * span; droppedEnd() forgets it once the array is shortened.
+ * whole pages of the free span it joined (givenSpan()) that the given
+ * span reaches, unless the store keeps its pages, and the array's end
+ * where the joined span reaches it. The store keeps the span;
+ * droppedEnd() forgets it once the array is shortened.
  *
  * @param held The array.
- * @param joined The free span the given one joined (givenSpan()).
+ * @param store The array's store, which holds the joined span.
  * @param given The span given back.
  */
 template <typename T>
-void releasedRow(std::vector<T>& held, const Span& joined, const Span& given);
+void releasedRow(std::vector<T>& held, const SpanStore& store, const Span& given);
 
 /**
  * Forget a free span that an array was shortened by, if the array now
@@ -195,10 +208,13 @@ void releasedRow(std::vector<T>& held, const Span& joined, const Span& given);
 void droppedEnd(SpanStore& store, const Span& joined, std::size_t end);
 
 /**
- * End the program because an array of the tree is full.
+ * End the program because an array of the tree is full, naming the
+ * array and the megabytes reserved for it: its share of the tree's
+ * reserve (LazyInput::reserve).
  *
  * @param name What the array holds.
+ * @param bytes How many bytes the array is reserved.
  */
-[[noreturn]] void refusedGrowth(const char* name);
+[[noreturn]] void refusedGrowth(const char* name, std::size_t bytes);
 
 }

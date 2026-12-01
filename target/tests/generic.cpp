@@ -326,6 +326,9 @@ TestTree detailedTree(const SceneFile& file, const std::vector<DetailMember>& me
 		.faces     = true,
 		.memory    = std::size_t(1) << 40,
 		.forgiving = false,
+		.keepStale = false,
+		.keepPages = false,
+		.reserve   = 0,
 	};
 
 	return TestTree {

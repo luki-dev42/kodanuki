@@ -554,6 +554,9 @@ Tree passedTree(const Passing& passing) {
 		.faces     = true,
 		.memory    = std::size_t(1) << 40,
 		.forgiving = false,
+		.keepStale = false,
+		.keepPages = false,
+		.reserve   = 0,
 	};
 
 	return openedTree(input);
@@ -586,6 +589,9 @@ TestTree passedTestTree(const SceneFile& file, const std::vector<PassMember>& pa
 		.faces     = true,
 		.memory    = std::size_t(1) << 40,
 		.forgiving = false,
+		.keepStale = false,
+		.keepPages = false,
+		.reserve   = 0,
 	};
 
 	return TestTree {
@@ -1301,6 +1307,9 @@ LazyInput lazyInput(const LazyCase& made) {
 		.faces     = true,
 		.memory    = std::size_t(1) << 40,
 		.forgiving = false,
+		.keepStale = false,
+		.keepPages = false,
+		.reserve   = 0,
 	};
 }
 
@@ -1487,6 +1496,9 @@ void checkSharpRefines() {
 		.faces     = true,
 		.memory    = std::size_t(1) << 40,
 		.forgiving = false,
+		.keepStale = false,
+		.keepPages = false,
+		.reserve   = 0,
 	};
 
 	Tree tree               = lazyTree(input);
@@ -1540,6 +1552,9 @@ void checkNearPixel() {
 		.faces     = true,
 		.memory    = std::size_t(1) << 40,
 		.forgiving = false,
+		.keepStale = false,
+		.keepPages = false,
+		.reserve   = 0,
 	};
 
 	Tree tree               = lazyTree(input);
@@ -1670,6 +1685,9 @@ void checkCollapse() {
 		.faces     = true,
 		.memory    = std::size_t(1) << 40,
 		.forgiving = false,
+		.keepStale = false,
+		.keepPages = false,
+		.reserve   = 0,
 	};
 
 	Tree tree               = lazyTree(input);
@@ -1965,6 +1983,9 @@ void checkReachTiles() {
 		.faces     = true,
 		.memory    = std::size_t(1) << 40,
 		.forgiving = false,
+		.keepStale = false,
+		.keepPages = false,
+		.reserve   = 0,
 	};
 
 	Tree tree = lazyTree(input);
@@ -2017,6 +2038,9 @@ void checkReachedTiles() {
 		.faces     = true,
 		.memory    = std::size_t(1) << 40,
 		.forgiving = false,
+		.keepStale = false,
+		.keepPages = false,
+		.reserve   = 0,
 	};
 
 	Tree tree = lazyTree(input);
@@ -2097,6 +2121,9 @@ void checkFollowedTiles(const std::string& condition) {
 		.faces     = true,
 		.memory    = std::size_t(1) << 40,
 		.forgiving = false,
+		.keepStale = false,
+		.keepPages = false,
+		.reserve   = 0,
 	};
 
 	Tree tree = lazyTree(input);
@@ -2382,6 +2409,81 @@ void checkOutsideBound() {
 	const bool same = keptTileBounds(tree);
 	file.scene      = sceneOrExit(writeScene("outside_bound", cappedTileText(", bound = [0, TOP]", "1.25").c_str())).scene;
 	check(same && !keptTileBounds(tree), "a bound worked out again from another text keeps the tree where it comes out the same, and not where it changed");
+}
+
+SceneFile blinkingTileScene(double time) {
+	const char* text        = R"(
+		render {
+			far = 30;
+		}
+
+		camera {
+			eye    = [0, 0, 1];
+			target = [0, 1000, 1];
+			fov    = 0.6;
+		}
+
+		surface ball(r) {
+			return length(p) - r;
+		}
+
+		tiles(step = [10, 10, 10]) {
+			if tile.z == 0 {
+				if abs(time - 1) > 0.5 {
+					at([5, 5, 1]) ball(1 + time / 4);
+				}
+			}
+		}
+	)";
+	SceneFile file          = sceneAtOrExit(writeScene("blinking_tiles", text), time);
+	file.shot.render.width  = 320;
+	file.shot.render.height = 200;
+	return file;
+}
+
+std::vector<std::uint32_t> retiredSlots(const HeldTiles& tiles) {
+	std::vector<std::uint32_t> slots;
+	for (const RetiredShapes& retired : tiles.retired) {
+		slots.insert(slots.end(), retired.slots.begin(), retired.slots.end());
+	}
+	return slots;
+}
+
+std::size_t retakenSlots(const HeldTiles& tiles, const std::vector<std::uint32_t>& retired) {
+	std::size_t taken = 0;
+	for (const std::unique_ptr<HeldTile>& tile : tiles.tiles) {
+		for (std::size_t k = 0; tile && k < tile->slots.size(); ++k) {
+			taken += std::find(retired.begin(), retired.end(), tile->slots[k]) != retired.end() ? 1 : 0;
+		}
+	}
+	return taken;
+}
+
+void blinkedTo(Tree& tree, SceneFile& file, double time) {
+	SceneFile next = blinkingTileScene(time);
+	carriedTiles(file.scene, next.scene);
+	file.scene = next.scene;
+	followScene(tree, objectKeys(file.scene));
+}
+
+void checkKeptStaleTiles() {
+	SceneFile file          = blinkingTileScene(0);
+	const LazyCase made     = tiledCase(file);
+	LazyInput input         = lazyInput(made);
+	input.keepStale         = true;
+	Tree tree               = lazyTree(input);
+	const Geometry geometry = treeGeometry(file.scene, tree);
+	moveReach(tree, shotReach(file.shot));
+	const double shown = hitDistance(geometry, { 0, 0, 1 }, { 5, 5, 1 });
+	blinkedTo(tree, file, 1);
+	const std::vector<std::uint32_t> retired = retiredSlots(tree.growth->tiles);
+	const std::size_t stale                  = freedSlotLeaves(tree);
+	blinkedTo(tree, file, 2);
+	const std::size_t retaken = retakenSlots(tree.growth->tiles, retired);
+	const double grown        = hitDistance(geometry, { 0, 0, 1 }, { 5, 5, 1 });
+	std::printf("kept stale tiles: a tile ball is met at %.3f; once the tile runs without it, %zu slots are retired and %zu stale leaves name them; a larger ball then takes %zu of them and is met at %.3f\n", shown, retired.size(), stale, retaken, grown);
+	check(!retired.empty() && stale > 0 && retaken == 0, "a tile run again while stale nodes are kept retires its gone objects' slots, and no new object takes one while a stale node names it");
+	check(std::abs(shown - (std::sqrt(50.0) - 1)) < 0.01 && std::abs(grown - (std::sqrt(50.0) - 1.5)) < 0.01, "a node a tile's change touches stands loose while stale nodes are kept, and a ray builds it again with the tile's new object");
 }
 
 SceneFile walkedTileScene(int frame) {
@@ -2709,6 +2811,9 @@ bool tileStepsRefused(const char* name, const char* step) {
 		.faces     = true,
 		.memory    = std::size_t(1) << 40,
 		.forgiving = true,
+		.keepStale = false,
+		.keepPages = false,
+		.reserve   = 0,
 	};
 
 	const Tree tree = lazyTree(input);
@@ -2737,6 +2842,7 @@ void checkTree() {
 	checkReachedTiles();
 	checkFollowedTiles("SHOWN");
 	checkFollowedTiles("shownBy(1)");
+	checkKeptStaleTiles();
 	checkReorderedScene();
 	checkRemovedSlot();
 	checkSharedPasses();

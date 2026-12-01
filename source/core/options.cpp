@@ -131,6 +131,9 @@ Choices defaultChoices() {
 		.memory      = 0,
 		.threads     = 8,
 		.forgiving   = false,
+		.keepStale   = false,
+		.keepPages   = false,
+		.reserve     = 0,
 	};
 }
 

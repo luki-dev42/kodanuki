@@ -133,12 +133,13 @@ across frames.
   that enters a loose node has a finer node built at a new index, which
   the loose one forwards to; between frames the finer node takes the
   loose one's place.
-- **Storage.** The arrays are reserved once, together at most a
-  quarter of the machine's memory, and never move, so rays read them
-  while other nodes are placed; pages no node wrote are not resident.
-  A dropped node's spans go to each array's free store (`SpanStore`),
-  which later nodes write into, and large free spans are handed back to
-  the system. Program lists and cuts are shared across the tree,
+- **Storage.** The arrays are reserved once, together `Choices.reserve`
+  megabytes (0, the default, is a quarter of the machine's memory) and
+  16 GiB at most, and never move, so rays read them while other nodes
+  are placed; pages no node wrote are not resident. A dropped node's
+  spans go to each array's free store (`SpanStore`), which later nodes
+  write into, and large free spans are handed back to the system,
+  unless the pages are kept (`Choices.keepPages`). Program lists and cuts are shared across the tree,
   `build/shared_coefficients` within one node.
 - **Changes.** The tree names an object by a slot (`ObjectSlot`),
   matched across frames by the object's key (`objectKey()`: its
@@ -149,7 +150,19 @@ across frames.
   built again when a ray enters it (`followScene()`). A node waiting for
   its tiles passes every changed object on to the nodes below it, so the
   nodes that ran tiles under it learn of their tiles' changes, but lists
-  no tile object itself.
+  no tile object itself. A node being refined passes the object on to
+  its finer node too: where it touches that one, the finer node is
+  dropped and the node stands loose, to be refined again.
+- **Stale nodes** (`Choices.keepStale`, off by default). A program that
+  draws the tree while it grows keeps stale nodes: a built node that a
+  change touches, or that the view asks finer, is not dropped but
+  stands loose, still walkable, until it is built again; a refining one
+  drops its finer node first, and a touched finer node stands loose
+  too. The change still goes on below a stale node, setting the lists
+  right, so that none is built from a stale list. A tile run again retires the slots of
+  its gone objects and its former leaves (`RetiredShapes`): no new
+  object takes them while a stale node may name them, and every 16th
+  frame those no built node names are given back.
 - **Each frame** (`prepareTree()`, the tree's `prepareFrame`): forwards
   are folded, the region grows where it must, the reach follows the
   eye, and the Detail looks through the frame's camera; where the
@@ -223,9 +236,17 @@ across frames.
   tiles swept before the next, so the old and new shapes of every tile
   are never held at once.
 - **Hits.** `build/faced_hits` keeps a face's leaf as the program of the
-  cell's list it comes from (8 bits) and how far it stands from that
+  cell's list it comes from (7 bits) and how far it stands from that
   object's least leaf (16 bits), so it follows the object wherever the
   scene lists it; a face whose leaf does not fit reads it from the field.
+  A face that is not exact gets a paint-only word where its leaf is not
+  its object's last leaf: a reader that evaluates no program (the GPU
+  viewer) wears it, the CPU passes it by and reads the field.
+- **Drawn while it grows.** A program that draws the tree while it
+  grows (the GPU viewer) sets, besides `Choices.forgiving`,
+  `keepStale`, `keepPages` and `reserve`, and takes each tile's leaves as
+  it is placed, before any node names them (`Growth::tilePlaced`). The
+  renderer sets none of them.
 - **Counters.** `bytes.tree` (what the tree holds, free spans left out,
   tiles in), `nodes.opened`, `nodes.reset`, `nodes.forgotten`,
   `tree.rooted`, `tiles.evaluated`, `tiles.seconds` (the wall time of the

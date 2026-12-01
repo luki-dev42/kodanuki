@@ -59,6 +59,9 @@ BuiltGeometry builtGeometry(const SceneFile& file, const Choices& choices, bool 
 		.faces     = choices.faces,
 		.memory    = choices.memory > 0 ? std::size_t(choices.memory * 1048576.0) : machineMemory() / 4,
 		.forgiving = forgiving,
+		.keepStale = choices.keepStale,
+		.keepPages = choices.keepPages,
+		.reserve   = std::size_t(choices.reserve * 1048576.0),
 	};
 
 	return BuiltGeometry {

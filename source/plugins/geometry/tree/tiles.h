@@ -143,6 +143,25 @@ struct KeptBound {
 };
 
 /**
+ * What a tile run again had and has no more, while stale nodes may still
+ * name it (Growth::keepStale): the slots of its objects that are gone, free
+ * but not given back, each keeping its least leaf, and its former leaves.
+ * Neither is taken again until no built node names those slots
+ * (releasedRetired()), so a renderer drawing a stale node still finds its
+ * leaves.
+ */
+struct RetiredShapes {
+	/**
+	 * The slots.
+	 */
+	std::vector<std::uint32_t> slots;
+	/**
+	 * The former leaves, in the scene's tile leaves.
+	 */
+	Span leaves;
+};
+
+/**
  * The tiles a growing tree holds, and what it needs to run more.
  *
  * A tile is run the first time a node whose cell meets it is built
@@ -171,6 +190,10 @@ struct HeldTiles {
 	 * one the scene's objects took since is passed over.
 	 */
 	std::vector<std::uint32_t> freeSlots;
+	/**
+	 * What tiles run again had and stale nodes may still name.
+	 */
+	std::vector<RetiredShapes> retired;
 	/**
 	 * Each list of top-level names some tile read (HeldTile::names).
 	 */
@@ -327,6 +350,11 @@ struct TileSource {
 	 * than ending the program (Choices.forgiving).
 	 */
 	bool forgiving;
+	/**
+	 * Whether the pages of freed tile leaves stay with the program
+	 * (LazyInput::keepPages).
+	 */
+	bool keepPages;
 };
 
 /**
@@ -480,8 +508,9 @@ std::vector<std::uint32_t> staleTiles(const Tree& tree);
  *
  * They run on the tree's threads, and each one's objects are matched to
  * the ones it had by key: one of a key it had keeps its slot, one it had
- * no more frees its slot and a new one takes a slot; the freed and the
- * taken slots are the changed ones. Each tile is then held, its leaves
+ * no more frees its slot (retires it with the tile's former leaves where
+ * stale nodes are kept, RetiredShapes) and a new one takes a slot; the
+ * freed and the taken slots are the changed ones. Each tile is then held, its leaves
  * naming its new shapes, until the tiles are swept (sweptTiles()).
  *
  * @param tree The growing tree, whose scene is the new one.
@@ -513,5 +542,14 @@ void markRanTiles(Tree& tree, const Box& box);
  * @param tree The growing tree.
  */
 void sweptTiles(Tree& tree);
+
+/**
+ * Give back the slots and leaves of each retired shapes (RetiredShapes)
+ * none of whose slots a built node names.
+ *
+ * @param tree The growing tree.
+ * @param named Whether a built node names each slot.
+ */
+void releasedRetired(Tree& tree, const std::vector<bool>& named);
 
 }

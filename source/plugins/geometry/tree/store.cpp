@@ -21,25 +21,26 @@ struct ByteRange {
 	std::uintptr_t upper;
 };
 
-SpanStore emptyStore() {
+SpanStore emptyStore(bool keepPages) {
 	return SpanStore {
-		.spans   = {},
-		.lengths = {},
-		.free    = 0,
+		.spans     = {},
+		.lengths   = {},
+		.free      = 0,
+		.keepPages = keepPages,
 	};
 }
 
-TreeStores emptyStores() {
+TreeStores emptyStores(bool keepPages) {
 	return TreeStores {
-		.nodes      = emptyStore(),
-		.surfaces   = emptyStore(),
-		.solids     = emptyStore(),
-		.runs       = emptyStore(),
-		.lists      = emptyStore(),
-		.references = emptyStore(),
-		.cuts       = emptyStore(),
-		.cutSteps   = emptyStore(),
-		.objects    = emptyStore(),
+		.nodes      = emptyStore(keepPages),
+		.surfaces   = emptyStore(keepPages),
+		.solids     = emptyStore(keepPages),
+		.runs       = emptyStore(keepPages),
+		.lists      = emptyStore(keepPages),
+		.references = emptyStore(keepPages),
+		.cuts       = emptyStore(keepPages),
+		.cutSteps   = emptyStore(keepPages),
+		.objects    = emptyStore(keepPages),
 	};
 }
 
@@ -134,8 +135,8 @@ void droppedEnd(SpanStore& store, const Span& joined, std::size_t end) {
 	store.free -= joined.count;
 }
 
-[[noreturn]] void refusedGrowth(const char* name) {
-	std::fprintf(stderr, "geometry/tree: the tree's %s are full; it holds no more than a quarter of the machine's memory\n", name);
+[[noreturn]] void refusedGrowth(const char* name, std::size_t bytes) {
+	std::fprintf(stderr, "geometry/tree: the tree's %s are full at %.1f MB, their share of the tree's reserve\n", name, double(bytes) / 1048576.0);
 	std::exit(1);
 }
 
@@ -189,7 +190,7 @@ Span writtenRow(std::vector<T>& held, std::uint32_t first, const std::vector<T>&
 		return span;
 	}
 	if (held.capacity() - held.size() < row.size()) {
-		refusedGrowth(name);
+		refusedGrowth(name, held.capacity() * sizeof(T));
 	}
 	held.insert(held.end(), row.begin(), row.end());
 	return span;
@@ -200,9 +201,20 @@ Span storedRow(std::vector<T>& held, SpanStore& store, const std::vector<T>& row
 	return writtenRow(held, placedSpan(store, held.size(), row.size()), row, name);
 }
 
+Span joinedSpan(const SpanStore& store, const Span& given) {
+	const auto holding = std::prev(store.spans.upper_bound(given.first));
+	return Span {
+		.first = holding->first,
+		.count = holding->second,
+	};
+}
+
 template <typename T>
-void releasedRow(std::vector<T>& held, const Span& joined, const Span& given) {
-	releasedPages(held.data(), sizeof(T), joined, given);
+void releasedRow(std::vector<T>& held, const SpanStore& store, const Span& given) {
+	const Span joined = joinedSpan(store, given);
+	if (!store.keepPages) {
+		releasedPages(held.data(), sizeof(T), joined, given);
+	}
 	if (std::size_t(joined.first) + joined.count == held.size()) {
 		held.resize(joined.first);
 	}
@@ -214,7 +226,7 @@ void freedRow(std::vector<T>& held, SpanStore& store, const Span& span) {
 		return;
 	}
 	const Span joined = givenSpan(store, span);
-	releasedRow(held, joined, span);
+	releasedRow(held, store, span);
 	droppedEnd(store, joined, held.size());
 }
 
@@ -227,8 +239,8 @@ template Span storedRow(std::vector<ProgramList>&, SpanStore&, const std::vector
 template Span storedRow(std::vector<ProgramReference>&, SpanStore&, const std::vector<ProgramReference>&, const char*);
 template Span storedRow(std::vector<ProgramCut>&, SpanStore&, const std::vector<ProgramCut>&, const char*);
 template Span storedRow(std::vector<std::uint16_t>&, SpanStore&, const std::vector<std::uint16_t>&, const char*);
-template void releasedRow(std::vector<PackedNode>&, const Span&, const Span&);
-template void releasedRow(std::vector<NodeRecord>&, const Span&, const Span&);
+template void releasedRow(std::vector<PackedNode>&, const SpanStore&, const Span&);
+template void releasedRow(std::vector<NodeRecord>&, const SpanStore&, const Span&);
 template void freedRow(std::vector<SurfaceLeaf>&, SpanStore&, const Span&);
 template void freedRow(std::vector<SolidLeaf>&, SpanStore&, const Span&);
 template void freedRow(std::vector<std::uint32_t>&, SpanStore&, const Span&);

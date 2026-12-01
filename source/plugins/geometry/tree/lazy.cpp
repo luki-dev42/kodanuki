@@ -14,7 +14,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <utility>
@@ -31,6 +30,7 @@ constexpr double forgetDownTo       = 0.875;
 constexpr double formerShare        = 1e-6;
 constexpr int deepestCap            = 250;
 constexpr std::size_t followedChunk = 4096;
+constexpr std::uint8_t retiredEvery = 16;
 
 struct Opening {
 	std::uint32_t node;
@@ -114,32 +114,32 @@ Tree& growingTree(const Geometry& geometry) {
 	return const_cast<Tree&>(treeOf(geometry));
 }
 
-std::size_t reservedBytes() {
-	const char* cap        = std::getenv("KODANUKI_RESERVE_MB");
-	const std::size_t most = cap ? std::size_t(std::atof(cap) * 1048576.0) : machineMemory() / 4;
+std::size_t reservedBytes(std::size_t asked) {
+	const std::size_t most = asked > 0 ? asked : machineMemory() / 4;
 	return std::min(most, mostReserved);
 }
 
 template <typename T>
-void reserveParts(std::vector<T>& held, std::size_t parts) {
-	const std::size_t bytes = reservedBytes() / reservedParts * parts;
+void reserveParts(std::vector<T>& held, std::size_t reserved, std::size_t parts) {
+	const std::size_t bytes = reserved / reservedParts * parts;
 	held.reserve(bytes / sizeof(T));
 }
 
-void reserveTiles(Tree& tree);
+void reserveTiles(Tree& tree, std::size_t reserved);
 
-void reserveTree(Tree& tree) {
-	reserveTiles(tree);
-	reserveParts(tree.nodes, 2);
-	reserveParts(tree.growth->records, 4);
-	reserveParts(tree.growth->objects, 2);
-	reserveParts(tree.surfaces, 4);
-	reserveParts(tree.solids, 1);
-	reserveParts(tree.runs, 21);
-	reserveParts(tree.lists, 2);
-	reserveParts(tree.references, 4);
-	reserveParts(tree.cuts, 5);
-	reserveParts(tree.cutSteps, 19);
+void reserveTree(Tree& tree, std::size_t asked) {
+	const std::size_t reserved = reservedBytes(asked);
+	reserveTiles(tree, reserved);
+	reserveParts(tree.nodes, reserved, 2);
+	reserveParts(tree.growth->records, reserved, 4);
+	reserveParts(tree.growth->objects, reserved, 2);
+	reserveParts(tree.surfaces, reserved, 4);
+	reserveParts(tree.solids, reserved, 1);
+	reserveParts(tree.runs, reserved, 21);
+	reserveParts(tree.lists, reserved, 2);
+	reserveParts(tree.references, reserved, 4);
+	reserveParts(tree.cuts, reserved, 5);
+	reserveParts(tree.cutSteps, reserved, 19);
 }
 
 Span spanOf(std::uint32_t first, std::size_t count) {
@@ -797,15 +797,15 @@ TileListing rootListing(const Scene& scene) {
 	return scene.tiles.empty() ? TileListing::Listed : TileListing::Waiting;
 }
 
-void reserveTiles(Tree& tree) {
+void reserveTiles(Tree& tree, std::size_t reserved) {
 	Growth& growth = *tree.growth;
 	if (growth.scene.tiles.empty()) {
 		return;
 	}
-	reserveParts(growth.slots, 1);
-	reserveParts(growth.boxes.boxes, 2);
+	reserveParts(growth.slots, reserved, 1);
+	reserveParts(growth.boxes.boxes, reserved, 2);
 	growth.scene.tileLeaves->leaves.clear();
-	reserveParts(growth.scene.tileLeaves->leaves, 1);
+	reserveParts(growth.scene.tileLeaves->leaves, reserved, 1);
 }
 
 TileSource tileSource(const LazyInput& input) {
@@ -814,6 +814,7 @@ TileSource tileSource(const LazyInput& input) {
 		.least     = input.detail.least,
 		.eye       = openReach(input.region).eye,
 		.forgiving = input.forgiving,
+		.keepPages = input.keepPages,
 	};
 }
 
@@ -835,7 +836,7 @@ Tree lazyTree(const LazyInput& input) {
 		.boxes       = input.boxes,
 		.formerRoots = {},
 		.forwarded   = {},
-		.stores      = emptyStores(),
+		.stores      = emptyStores(input.keepPages),
 		.shared      = emptySharedPrograms(),
 		.tiles       = noTiles(tileSource(input)),
 		.reach       = openReach(input.region),
@@ -848,11 +849,13 @@ Tree lazyTree(const LazyInput& input) {
 		.swept       = 0,
 		.lock        = {},
 		.idle        = 0,
+		.keepStale   = input.keepStale,
+		.tilePlaced  = {},
 	};
 
 	tree.growth   = std::shared_ptr<Growth>(growth);
 	growth->slots = sceneSlots(input.scene, growth->reached);
-	reserveTree(tree);
+	reserveTree(tree, input.reserve);
 
 	const PendingChild whole = {
 		.slot    = 0,
@@ -871,8 +874,8 @@ void freedNodes(Tree& tree, const Span& span) {
 	}
 	SpanStore& store  = tree.growth->stores.nodes;
 	const Span joined = givenSpan(store, span);
-	releasedRow(tree.nodes, joined, span);
-	releasedRow(tree.growth->records, joined, span);
+	releasedRow(tree.nodes, store, span);
+	releasedRow(tree.growth->records, store, span);
 	droppedEnd(store, joined, tree.nodes.size());
 }
 
@@ -983,6 +986,23 @@ void collapseForwards(Tree& tree) {
 	}
 }
 
+void unforwarded(Tree& tree, std::uint32_t node) {
+	Growth& growth            = *tree.growth;
+	const std::uint32_t finer = growth.records[node].forward;
+	growth.reset += droppedBelow(tree, finer);
+	growth.records[finer].objects = spanOf(0, 0);
+	freedNodes(tree, spanOf(finer, 1));
+	growth.records[node].forward = noNode;
+	tree.nodes[node].state       = std::uint8_t(NodeState::Loose);
+}
+
+void loosenedStale(Tree& tree, std::uint32_t node) {
+	std::atomic_ref<std::uint8_t> state(tree.nodes[node].state);
+	if (NodeState(state.load(std::memory_order_acquire)) == NodeState::Fine) {
+		state.store(std::uint8_t(NodeState::Loose), std::memory_order_release);
+	}
+}
+
 void resetStale(Tree& tree, const Visit& visit) {
 	const Growth& growth  = *tree.growth;
 	const NodeState state = NodeState(tree.nodes[visit.node].state);
@@ -991,6 +1011,10 @@ void resetStale(Tree& tree, const Visit& visit) {
 	}
 	const double asked = state == NodeState::Loose ? cellTolerance(growth.detail, visit.box) : sharpTolerance(growth.detail, visit.box);
 	if (growth.records[visit.node].tolerance > 2 * asked) {
+		if (growth.keepStale) {
+			loosenedStale(tree, visit.node);
+			return;
+		}
 		resetNode(tree, visit.node);
 		return;
 	}
@@ -1295,6 +1319,7 @@ void reachedTiles(Tree& tree) {
 }
 
 void followTiles(Tree& tree);
+std::vector<bool> namedSlots(const Tree& tree);
 
 void moveReach(Tree& tree, const Reach& reach) {
 	if (!tree.growth || sameReach(reach, tree.growth->reach)) {
@@ -1324,6 +1349,9 @@ void prepareTree(Tree& tree, const Shot& shot, bool moved) {
 		resetStale(tree, rootVisit(tree));
 	}
 	forgetOld(tree);
+	if (!tree.growth->tiles.retired.empty() && tree.frame % retiredEvery == 0) {
+		releasedRetired(tree, namedSlots(tree));
+	}
 	if (tree.growth->opened - tree.growth->trimmed >= trimEvery) {
 		releasedFreeMemory();
 		tree.growth->trimmed = tree.growth->opened;
@@ -1617,9 +1645,9 @@ std::vector<Moved> movedInto(const MovedIn& in, int slot) {
 	return moved;
 }
 
-void followMoved(Tree& tree, const Visit& visit, const std::vector<Moved>& arriving);
+void followMoved(Tree& tree, const Visit& visit, const std::vector<Moved>& arriving, bool stale);
 
-void followBelow(Tree& tree, const Visit& visit, const MovedIn& in) {
+void followBelow(Tree& tree, const Visit& visit, const MovedIn& in, bool stale) {
 	for (int slot = 0; slot < 64; ++slot) {
 		if (slotKind(tree.nodes[visit.node], slot) != CellKind::Branch) {
 			continue;
@@ -1630,11 +1658,34 @@ void followBelow(Tree& tree, const Visit& visit, const MovedIn& in) {
 			.box  = childBox(tree, visit.box, slot),
 		};
 
-		followMoved(tree, below, movedInto(in, slot));
+		followMoved(tree, below, movedInto(in, slot), stale);
 	}
 }
 
-void followMoved(Tree& tree, const Visit& visit, const std::vector<Moved>& arriving) {
+void followForward(Tree& tree, const Visit& visit, const std::vector<Moved>& moved, bool stale) {
+	const std::uint32_t finer = tree.growth->records[visit.node].forward;
+	if (finer == noNode || !builtState(tree.nodes[finer].state)) {
+		return;
+	}
+
+	const Visit at = {
+		.node = finer,
+		.box  = visit.box,
+	};
+
+	const MovedIn in   = movedIn(tree, at, moved);
+	const bool touched = !stale && touchedNode(tree, finer, in);
+	if (touched && !tree.growth->keepStale) {
+		unforwarded(tree, visit.node);
+		return;
+	}
+	if (touched) {
+		loosenedStale(tree, finer);
+	}
+	followBelow(tree, at, in, stale);
+}
+
+void followMoved(Tree& tree, const Visit& visit, const std::vector<Moved>& arriving, bool stale) {
 	Growth& growth                 = *tree.growth;
 	const std::vector<Moved> moved = movedAt(growth, visit.node, arriving);
 	if (moved.empty()) {
@@ -1644,12 +1695,39 @@ void followMoved(Tree& tree, const Visit& visit, const std::vector<Moved>& arriv
 	if (!builtState(tree.nodes[visit.node].state)) {
 		return;
 	}
-	const MovedIn in = movedIn(tree, visit, moved);
-	if (touchedNode(tree, visit.node, in)) {
+	const MovedIn in   = movedIn(tree, visit, moved);
+	const bool touched = !stale && touchedNode(tree, visit.node, in);
+	if (touched && !growth.keepStale) {
 		resetNode(tree, visit.node);
 		return;
 	}
-	followBelow(tree, visit, in);
+	if (touched && NodeState(tree.nodes[visit.node].state) == NodeState::Forwarded) {
+		unforwarded(tree, visit.node);
+	}
+	if (touched) {
+		loosenedStale(tree, visit.node);
+	}
+	followForward(tree, visit, moved, stale || touched);
+	followBelow(tree, visit, in, stale || touched);
+}
+
+std::vector<bool> namedSlots(const Tree& tree) {
+	std::vector<bool> named(tree.growth->slots.size(), false);
+	std::vector<bool> seen(tree.lists.size(), false);
+	for (std::uint32_t node = 0; node < tree.nodes.size(); ++node) {
+		for (int slot = 0; slot < 64 && builtState(tree.nodes[node].state); ++slot) {
+			const std::uint32_t list = slotList(tree, tree.nodes[node], slot);
+			if (list == noList || seen[list]) {
+				continue;
+			}
+			seen[list]                  = true;
+			const ProgramList& programs = tree.lists[list];
+			for (std::uint32_t k = 0; k < programs.count; ++k) {
+				named[referencedSlot(tree, tree.references[programs.first + k])] = true;
+			}
+		}
+	}
+	return named;
 }
 
 void followSlots(Tree& tree, const std::vector<std::uint32_t>& changed) {
@@ -1666,7 +1744,7 @@ void followSlots(Tree& tree, const std::vector<std::uint32_t>& changed) {
 
 		moved.push_back(one);
 	}
-	followMoved(tree, rootVisit(tree), moved);
+	followMoved(tree, rootVisit(tree), moved, false);
 }
 
 void followTiles(Tree& tree) {

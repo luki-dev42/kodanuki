@@ -108,6 +108,26 @@ struct Choices {
 	 * broken edit sets it.
 	 */
 	bool forgiving;
+	/**
+	 * Whether `geometry/tree` keeps stale nodes: a built node that a
+	 * changed object touches, or that the view asks finer, stays walkable
+	 * and loose until it is built again, instead of being dropped, and the
+	 * shapes it names are not given back while it stands. The renderer
+	 * leaves it off; a program that draws while the tree grows sets it.
+	 */
+	bool keepStale;
+	/**
+	 * Whether `geometry/tree` keeps the memory pages of the spans its
+	 * nodes free instead of handing them back to the system. The renderer
+	 * leaves it off; a program that maps the tree's arrays where they lie
+	 * sets it.
+	 */
+	bool keepPages;
+	/**
+	 * How many megabytes `geometry/tree` reserves for its arrays, 0 for a
+	 * quarter of the machine's memory; at most 16 GiB either way.
+	 */
+	double reserve;
 };
 
 /**

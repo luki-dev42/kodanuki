@@ -47,15 +47,21 @@ struct FacedFace {
  * Return the words the faced hits write after a run's table: a word of
  * owners (four bits a face), then up to three words of exact faces (an
  * 8-bit mask, then the scene leaf they paint in 24 bits: the first
- * program of the cell's list that names the leaf, 8 bits, and how far
- * the leaf stands from its object's least leaf, 16 bits, so that the
- * leaf follows the object when the scene lists it elsewhere). A face
- * whose leaf does not fit is left to the field. The leaf of a face is
- * read by the field's own source rule at points of the face that lie on
- * the cell's surface; faces whose leaf is not one (pieces of several
- * leaves on one side, merged faces, duplicated surfaces, ties that are
- * not hidden contact) are left to the field. Nothing is written where
- * nothing is known.
+ * program of the cell's list that names the leaf, 7 bits (the top bit
+ * marks paint only), and how far the leaf stands from its object's
+ * least leaf, 16 bits, so that the leaf follows the object when the
+ * scene lists it elsewhere). A face whose leaf does not fit is left to
+ * the field. The leaf of a face is read by the field's own source rule
+ * at points of the face that lie on the cell's surface; faces whose
+ * leaf is not one (pieces of several leaves on one side, merged faces,
+ * duplicated surfaces, ties that are not hidden contact) are left to
+ * the field. Then up to three words of paint only, alike with the top
+ * bit set: the leaf a face that is not exact paints (the cell's one
+ * leaf, else the one most of 27 points projected onto the face read)
+ * where it is not the last leaf of the face's owner object, which a
+ * reader that evaluates no program (the GPU viewer) wears otherwise;
+ * facedFace() passes them by, so the CPU reads such a face's leaf from
+ * the field. Nothing is written where nothing is known.
  *
  * @param query The run's faces, its cell and the cell's cut programs.
  */
