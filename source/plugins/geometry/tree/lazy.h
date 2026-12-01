@@ -248,8 +248,9 @@ struct Growth {
 	 */
 	Reach reach;
 	/**
-	 * How many bytes the tree may hold (heldBytes()) before the nodes
-	 * no ray entered for a few frames are forgotten (prepareTree()).
+	 * How many bytes the tree may hold (heldBytes()) before its tiles
+	 * and the nodes no ray entered for a few frames are forgotten
+	 * (prepareTree()).
 	 */
 	std::size_t memory;
 	/**
@@ -500,9 +501,8 @@ void growRegion(Tree& tree, const Box& held);
  * dropped and waits again, to be built with its tiles when a ray next
  * enters it. Every node whose cell the new reach no longer meets and
  * that ran its tiles, or branched to wait for them, is dropped, lists
- * its tiles no more and waits again, to be built beyond the reach; the
- * held tiles are then swept (sweptTiles()), so a walk holds only the
- * tiles about its camera.
+ * its tiles no more and waits again, to be built beyond the reach. The
+ * held tiles stay until the tree is over its memory (prepareTree()).
  *
  * The tiles then see the reach's eye (HeldTiles::eye). Where that moved
  * the eye snapped to a step some tile read it at (eyeMoved()), the stale
@@ -526,14 +526,14 @@ void moveReach(Tree& tree, const Reach& reach);
  * begins a shot, every built node that was allowed more than twice
  * what the shot allows its cell is dropped, from the root down. Where
  * the tree holds more than Growth::memory (heldBytes()) or any of its
- * arrays is three quarters full, the topmost built nodes no ray entered
- * in the last 3 frames are forgotten, farthest from the eye first,
- * until neither holds: they turn unbuilt, to be built again when a ray
- * enters them; one that ran its tiles lists them no more and waits for
- * them again. Where nodes were dropped or forgotten since the last
- * time, the held tiles no node lists or ran are forgotten, and those
- * only a node that ran them keeps drop their shapes (sweptTiles()),
- * between the rounds of forgetting too. The tree's frame
+ * arrays is three quarters full, the held tiles no node lists or ran
+ * are forgotten and those only a node that ran them keeps drop their
+ * shapes (sweptTiles()); then the topmost built nodes no ray entered in
+ * the last 3 frames are forgotten, farthest from the eye first, until
+ * both are below 7/8 of their limits: they turn unbuilt, to be built
+ * again when a ray enters them; one that ran its tiles lists them no
+ * more and waits for them again, and the tiles are swept between the
+ * rounds of forgetting. Nothing is forgotten below the memory. The tree's frame
  * is counted on, and after every 256 nodes built the heap's free
  * memory is handed back to the system (releasedFreeMemory()).
  *

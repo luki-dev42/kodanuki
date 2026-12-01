@@ -113,10 +113,10 @@ struct HeldTile {
  * A tile is run the first time a node whose cell meets it is built
  * narrow enough (cellAboveTiles()), on the thread that builds the node,
  * outside the growth lock; its objects then take slots and its leaves a
- * span of the scene's tile leaves under the lock. It is held while a
- * node lists one of its objects; while only nodes that ran it stand, it
- * keeps what it was run from and drops its shapes, and with the last of
- * them it is forgotten (sweptTiles()).
+ * span of the scene's tile leaves under the lock. It is held until the
+ * tree is over its memory; then, where no node lists one of its objects
+ * but nodes that ran it stand, it keeps what it was run from and drops
+ * its shapes, and where neither, it is forgotten (sweptTiles()).
  */
 struct HeldTiles {
 	/**

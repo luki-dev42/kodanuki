@@ -26,6 +26,7 @@ constexpr std::size_t mostReserved  = std::size_t(16) << 30;
 constexpr std::size_t reservedParts = 64;
 constexpr std::uint64_t trimEvery   = 256;
 constexpr std::uint8_t forgetAge    = 3;
+constexpr double forgetDownTo       = 0.875;
 constexpr double formerShare        = 1e-6;
 constexpr int deepestCap            = 250;
 constexpr std::size_t followedChunk = 4096;
@@ -994,19 +995,23 @@ std::size_t heldBytes(const Tree& tree) {
 }
 
 template <typename T>
-bool nearlyFull(const std::vector<T>& held, const SpanStore& store) {
-	return (held.size() - store.free) * 4 > held.capacity() * 3;
+bool filledOver(const std::vector<T>& held, const SpanStore& store, double share) {
+	return double(held.size() - store.free) > 0.75 * share * double(held.capacity());
 }
 
-bool arraysNearlyFull(const Tree& tree) {
+bool arraysFilledOver(const Tree& tree, double share) {
 	const TreeStores& stores = tree.growth->stores;
-	const bool leaves        = nearlyFull(tree.nodes, stores.nodes) || nearlyFull(tree.surfaces, stores.surfaces) || nearlyFull(tree.solids, stores.solids) || nearlyFull(tree.runs, stores.runs);
-	const bool programs      = nearlyFull(tree.lists, stores.lists) || nearlyFull(tree.references, stores.references) || nearlyFull(tree.cuts, stores.cuts) || nearlyFull(tree.cutSteps, stores.cutSteps);
-	return leaves || programs || nearlyFull(tree.growth->objects, stores.objects);
+	const bool leaves        = filledOver(tree.nodes, stores.nodes, share) || filledOver(tree.surfaces, stores.surfaces, share) || filledOver(tree.solids, stores.solids, share) || filledOver(tree.runs, stores.runs, share);
+	const bool programs      = filledOver(tree.lists, stores.lists, share) || filledOver(tree.references, stores.references, share) || filledOver(tree.cuts, stores.cuts, share) || filledOver(tree.cutSteps, stores.cutSteps, share);
+	return leaves || programs || filledOver(tree.growth->objects, stores.objects, share);
+}
+
+bool heldOver(const Tree& tree, double share) {
+	return double(heldBytes(tree)) > share * double(tree.growth->memory) || arraysFilledOver(tree, share);
 }
 
 bool overMemory(const Tree& tree) {
-	return heldBytes(tree) > tree.growth->memory || arraysNearlyFull(tree);
+	return heldOver(tree, 1);
 }
 
 bool enteredLately(const Tree& tree, std::uint32_t node) {
@@ -1106,10 +1111,13 @@ void forgetOld(Tree& tree) {
 	if (!overMemory(tree)) {
 		return;
 	}
+	if (!tree.growth->scene.tiles.empty()) {
+		sweepTiles(tree);
+	}
 	std::stable_sort(aged.begin(), aged.end(), [](const Aged& a, const Aged& b) {
 		return a.footprint > b.footprint;
 	});
-	for (std::size_t k = 0; k < aged.size() && overMemory(tree);) {
+	for (std::size_t k = 0; k < aged.size() && heldOver(tree, forgetDownTo);) {
 		const std::size_t round = k + std::max<std::size_t>(1, (aged.size() - k) / 4);
 		for (; k < round; ++k) {
 			tree.growth->forgotten += clearedNode(tree, aged[k].node);
@@ -1239,7 +1247,6 @@ void reachedTiles(Tree& tree) {
 		return;
 	}
 	reachedBelow(tree, rootVisit(tree));
-	sweepTiles(tree);
 }
 
 void followTiles(Tree& tree);
@@ -1271,7 +1278,6 @@ void prepareTree(Tree& tree, const Shot& shot, bool moved) {
 		resetStale(tree, rootVisit(tree));
 	}
 	forgetOld(tree);
-	forgetTiles(tree);
 	if (tree.growth->opened - tree.growth->trimmed >= trimEvery) {
 		releasedFreeMemory();
 		tree.growth->trimmed = tree.growth->opened;
@@ -1622,7 +1628,9 @@ void followTiles(Tree& tree) {
 	for (std::size_t first = 0; first < stale.size(); first += followedChunk) {
 		const std::vector<std::uint32_t> chunk(stale.begin() + std::ptrdiff_t(first), stale.begin() + std::ptrdiff_t(std::min(stale.size(), first + followedChunk)));
 		followSlots(tree, followedTiles(tree, chunk));
-		sweepTiles(tree);
+		if (overMemory(tree)) {
+			sweepTiles(tree);
+		}
 	}
 }
 
