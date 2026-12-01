@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <utility>
@@ -113,9 +114,15 @@ Tree& growingTree(const Geometry& geometry) {
 	return const_cast<Tree&>(treeOf(geometry));
 }
 
+std::size_t reservedBytes() {
+	const char* cap        = std::getenv("KODANUKI_RESERVE_MB");
+	const std::size_t most = cap ? std::size_t(std::atof(cap) * 1048576.0) : machineMemory() / 4;
+	return std::min(most, mostReserved);
+}
+
 template <typename T>
 void reserveParts(std::vector<T>& held, std::size_t parts) {
-	const std::size_t bytes = std::min(machineMemory() / 4, mostReserved) / reservedParts * parts;
+	const std::size_t bytes = reservedBytes() / reservedParts * parts;
 	held.reserve(bytes / sizeof(T));
 }
 

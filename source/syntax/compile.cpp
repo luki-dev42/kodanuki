@@ -40,7 +40,7 @@ void describeShape(std::ostringstream& out, const Value& value);
 void describeFields(std::ostringstream& out, const Value& record) {
 	out << '{';
 	for (std::size_t i = 0; i < record.items.size(); ++i) {
-		out << (*record.fields)[i] << '=';
+		out << recordFields(record)[i] << '=';
 		describeShape(out, record.items[i]);
 		out << ',';
 	}

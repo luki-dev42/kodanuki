@@ -38,10 +38,8 @@ Value numberValue(double number) {
 		.coat     = 0,
 		.number   = number,
 		.items    = {},
-		.fields   = nullptr,
-		.pattern  = nullptr,
+		.shared   = nullptr,
 		.word     = nullptr,
-		.network  = nullptr,
 	};
 }
 
@@ -58,10 +56,8 @@ Value listValue(std::vector<Value> items) {
 		.coat     = 0,
 		.number   = 0,
 		.items    = std::move(items),
-		.fields   = nullptr,
-		.pattern  = nullptr,
+		.shared   = nullptr,
 		.word     = nullptr,
-		.network  = nullptr,
 	};
 }
 
@@ -90,10 +86,8 @@ Value recordValue(const std::vector<std::string>& names, const std::vector<Value
 		.coat     = 0,
 		.number   = 0,
 		.items    = std::move(values),
-		.fields   = std::make_shared<const std::vector<std::string>>(std::move(fields)),
-		.pattern  = nullptr,
+		.shared   = std::make_shared<const std::vector<std::string>>(std::move(fields)),
 		.word     = nullptr,
-		.network  = nullptr,
 	};
 }
 
@@ -105,10 +99,8 @@ Value slotValue(std::uint32_t slot) {
 		.coat     = 0,
 		.number   = 0,
 		.items    = {},
-		.fields   = nullptr,
-		.pattern  = nullptr,
+		.shared   = nullptr,
 		.word     = nullptr,
-		.network  = nullptr,
 	};
 }
 
@@ -120,10 +112,8 @@ Value networkValue(std::shared_ptr<const Network> network) {
 		.coat     = 0,
 		.number   = 0,
 		.items    = {},
-		.fields   = nullptr,
-		.pattern  = nullptr,
+		.shared   = std::move(network),
 		.word     = nullptr,
-		.network  = std::move(network),
 	};
 }
 
@@ -135,11 +125,21 @@ Value patternValue(const Pattern& pattern) {
 		.coat     = 0,
 		.number   = 0,
 		.items    = {},
-		.fields   = nullptr,
-		.pattern  = std::make_shared<const Pattern>(pattern),
+		.shared   = std::make_shared<const Pattern>(pattern),
 		.word     = nullptr,
-		.network  = nullptr,
 	};
+}
+
+const std::vector<std::string>& recordFields(const Value& record) {
+	return *static_cast<const std::vector<std::string>*>(record.shared.get());
+}
+
+const Pattern& valuePattern(const Value& value) {
+	return *static_cast<const Pattern*>(value.shared.get());
+}
+
+const Network& valueNetwork(const Value& value) {
+	return *static_cast<const Network*>(value.shared.get());
 }
 
 const std::string& wordOf(const Value& value) {
@@ -151,8 +151,12 @@ bool isKnown(const Value& value) {
 	return value.kind == ValueKind::Number && value.slot < 0;
 }
 
+bool isRecord(const Value& value) {
+	return value.kind == ValueKind::Record;
+}
+
 bool sameFields(const Value& a, const Value& b) {
-	return a.fields == b.fields || (a.fields && b.fields && *a.fields == *b.fields);
+	return a.shared == b.shared || (isRecord(a) && isRecord(b) && recordFields(a) == recordFields(b));
 }
 
 bool sameValue(const Value& a, const Value& b);
@@ -171,7 +175,7 @@ bool sameItems(const Value& a, const Value& b) {
 
 bool sameValue(const Value& a, const Value& b) {
 	const bool sameScalar = a.kind == b.kind && a.slot == b.slot && a.number == b.number;
-	const bool sameObject = a.material == b.material && a.coat == b.coat && a.pattern == b.pattern && wordOf(a) == wordOf(b) && a.network == b.network && sameFields(a, b);
+	const bool sameObject = a.material == b.material && a.coat == b.coat && wordOf(a) == wordOf(b) && sameFields(a, b);
 	return sameScalar && sameObject && sameItems(a, b);
 }
 
@@ -504,7 +508,7 @@ Value swizzle(const Value& value, const std::string& members, const Location& lo
 }
 
 Value fieldOf(const Value& record, const std::string& name, const Location& location) {
-	const std::vector<std::string>& fields = *record.fields;
+	const std::vector<std::string>& fields = recordFields(record);
 	const auto found                       = std::find(fields.begin(), fields.end(), name);
 	if (found == fields.end()) {
 		fail(location, "the record has no field '" + name + "'");
@@ -536,7 +540,8 @@ std::size_t visibleStart(const Evaluator& evaluator) {
 }
 
 bool namedAs(const Binding& binding, const std::string& name) {
-	return binding.name == &name || *binding.name == name;
+	const std::string& bound = *binding.name;
+	return &bound == &name || (bound.size() == name.size() && bound[0] == name[0] && bound == name);
 }
 
 Value* findLocal(Evaluator& evaluator, const std::string& name) {
@@ -678,10 +683,8 @@ Value unboundName(Evaluator& evaluator, const Expression& expression) {
 		.coat     = 0,
 		.number   = 0,
 		.items    = {},
-		.fields   = nullptr,
-		.pattern  = nullptr,
+		.shared   = nullptr,
 		.word     = &name,
-		.network  = nullptr,
 	};
 }
 
@@ -722,95 +725,13 @@ Opcode binaryOpcode(const std::string& symbol) {
 		case '-': return Opcode::Subtract;
 		case '*': return Opcode::Multiply;
 		case '/': return Opcode::Divide;
-		case '<': return symbol.size() == 1 ? Opcode::Less : Opcode::LessEqual;
+		case '<':
+		case '>': return symbol.size() == 1 ? Opcode::Less : Opcode::LessEqual;
 		case '=': return Opcode::Equal;
 		case '!': return Opcode::NotEqual;
 		case '&': return Opcode::And;
 		default: return Opcode::Or;
 	}
-}
-
-bool decidesAlone(const Value& a, const std::string& symbol) {
-	if (!isKnown(a)) {
-		return false;
-	}
-	return (symbol[0] == '&' && a.number == 0) || (symbol[0] == '|' && a.number != 0);
-}
-
-bool readsOnly(const Expression& expression) {
-	return expression.kind == ExpressionKind::Number || expression.kind == ExpressionKind::Name;
-}
-
-const Value& operandValue(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held) {
-	if (expression.kind != ExpressionKind::Name || failed()) {
-		return held.emplace(evaluateExpression(evaluator, expression));
-	}
-	if (const Value* found = namedPlace(evaluator, expression.text)) {
-		return *found;
-	}
-	return held.emplace(unboundName(evaluator, expression));
-}
-
-const Value& firstOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held) {
-	if (readsOnly(expression.items[1])) {
-		return operandValue(evaluator, expression.items[0], held);
-	}
-	return held.emplace(evaluateExpression(evaluator, expression.items[0]));
-}
-
-Value evaluateBinary(Evaluator& evaluator, const Expression& expression) {
-	std::optional<Value> heldA;
-	std::optional<Value> heldB;
-	const Value& a = firstOperand(evaluator, expression, heldA);
-	if (decidesAlone(a, expression.text)) {
-		return numberValue(a.number == 0 ? 0 : 1);
-	}
-	const Value& b = operandValue(evaluator, expression.items[1], heldB);
-	if (expression.text[0] == '.') {
-		fail(expression.location, "a range is only for 'for'");
-		return numberValue(0);
-	}
-	if (expression.text[0] == '>') {
-		const Opcode opcode = expression.text.size() == 1 ? Opcode::Less : Opcode::LessEqual;
-
-		const Operation combined = {
-			.opcode   = opcode,
-			.a        = b,
-			.b        = a,
-			.c        = zeroValue(),
-			.location = expression.location,
-		};
-
-		return apply(evaluator, combined);
-	}
-
-	const Operation combined2 = {
-		.opcode   = binaryOpcode(expression.text),
-		.a        = a,
-		.b        = b,
-		.c        = zeroValue(),
-		.location = expression.location,
-	};
-
-	return apply(evaluator, combined2);
-}
-
-Value evaluateUnary(Evaluator& evaluator, const Expression& expression) {
-	const Value a = evaluateExpression(evaluator, expression.items[0]);
-
-	const Operation combined = {
-		.opcode   = expression.text == "-" ? Opcode::Negate : Opcode::Not,
-		.a        = a,
-		.b        = zeroValue(),
-		.c        = zeroValue(),
-		.location = expression.location,
-	};
-
-	return apply(evaluator, combined);
-}
-
-bool isRecord(const Value& value) {
-	return value.kind == ValueKind::Record;
 }
 
 bool matchingRecords(const Value& first, const Value& item, const Location& location) {
@@ -870,7 +791,7 @@ const Value* fieldPlace(const Value* record, const std::string& name) {
 	if (!record || !isRecord(*record)) {
 		return nullptr;
 	}
-	const std::vector<std::string>& fields = *record->fields;
+	const std::vector<std::string>& fields = recordFields(*record);
 	const auto found                       = std::find(fields.begin(), fields.end(), name);
 	return found == fields.end() ? nullptr : &record->items[std::size_t(found - fields.begin())];
 }
@@ -899,25 +820,183 @@ Value memberOf(const Value& value, const Expression& member) {
 	return swizzle(value, member.text, member.location);
 }
 
-Value evaluateMember(Evaluator& evaluator, const Expression& member) {
-	if (const Value* value = placeOf(evaluator, member.items[0])) {
-		return memberOf(*value, member);
-	}
-	return memberOf(evaluateExpression(evaluator, member.items[0]), member);
+Value compiledIndex(Evaluator& evaluator, const Expression& expression) {
+	const Value list  = evaluateExpression(evaluator, expression.items[0]);
+	const Value index = evaluateExpression(evaluator, expression.items[1]);
+	return listItem(list, constantIndex(index, expression.items[1].location), expression.location);
 }
 
-Value evaluateIndex(Evaluator& evaluator, const Expression& expression) {
+bool decidesAlone(double a, const std::string& symbol) {
+	return (symbol[0] == '&' && a == 0) || (symbol[0] == '|' && a != 0);
+}
+
+bool readsOnly(const Expression& expression) {
+	return expression.kind == ExpressionKind::Number || expression.kind == ExpressionKind::Name;
+}
+
+bool heldIn(const Value* value, const std::optional<Value>& held) {
+	return held && value == &*held;
+}
+
+const Value* knownOrHeld(const Value& value, double& number) {
+	if (!isKnown(value)) {
+		return &value;
+	}
+	number = value.number;
+	return nullptr;
+}
+
+const Value* evaluatedOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number);
+
+const Value* namedOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
+	if (const Value* found = namedPlace(evaluator, expression.text)) {
+		return knownOrHeld(*found, number);
+	}
+	return knownOrHeld(held.emplace(unboundName(evaluator, expression)), number);
+}
+
+const Value& operandOf(const Value* value, double number, std::optional<Value>& held) {
+	return value ? *value : held.emplace(numberValue(number));
+}
+
+const Value* unaryOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
+	std::optional<Value> heldA;
+	double a            = 0;
+	const Value* value  = evaluatedOperand(evaluator, expression.items[0], heldA, a);
+	const Opcode opcode = expression.text == "-" ? Opcode::Negate : Opcode::Not;
+	if (!value) {
+		number = fold(opcode, { .a = a, .b = 0, .c = 0 });
+		return nullptr;
+	}
+
+	const Operation combined = {
+		.opcode   = opcode,
+		.a        = *value,
+		.b        = zeroValue(),
+		.c        = zeroValue(),
+		.location = expression.location,
+	};
+
+	return knownOrHeld(held.emplace(apply(evaluator, combined)), number);
+}
+
+const Value* firstOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
+	const Value* value = evaluatedOperand(evaluator, expression.items[0], held, number);
+	if (!value || readsOnly(expression.items[1]) || heldIn(value, held)) {
+		return value;
+	}
+	return &held.emplace(*value);
+}
+
+struct Operands {
+	const Value* a;
+	double numberA;
+	const Value* b;
+	double numberB;
+};
+
+const Value* combinedOperands(Evaluator& evaluator, const Expression& expression, const Operands& operands, std::optional<Value>& held, double& number) {
+	const bool swapped = expression.text[0] == '>';
+	if (!operands.a && !operands.b) {
+		const Numbers ordered = {
+			.a = swapped ? operands.numberB : operands.numberA,
+			.b = swapped ? operands.numberA : operands.numberB,
+			.c = 0,
+		};
+
+		number = fold(binaryOpcode(expression.text), ordered);
+		return nullptr;
+	}
+	std::optional<Value> heldA;
+	std::optional<Value> heldB;
+	const Value& a = operandOf(operands.a, operands.numberA, heldA);
+	const Value& b = operandOf(operands.b, operands.numberB, heldB);
+
+	const Operation combined = {
+		.opcode   = binaryOpcode(expression.text),
+		.a        = swapped ? b : a,
+		.b        = swapped ? a : b,
+		.c        = zeroValue(),
+		.location = expression.location,
+	};
+
+	return knownOrHeld(held.emplace(apply(evaluator, combined)), number);
+}
+
+const Value* binaryOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
+	std::optional<Value> heldA;
+	std::optional<Value> heldB;
+	double a       = 0;
+	double b       = 0;
+	const Value* x = firstOperand(evaluator, expression, heldA, a);
+	if (!x && decidesAlone(a, expression.text)) {
+		number = a == 0 ? 0 : 1;
+		return nullptr;
+	}
+	const Value* y = evaluatedOperand(evaluator, expression.items[1], heldB, b);
+	if (expression.text[0] == '.') {
+		fail(expression.location, "a range is only for 'for'");
+		number = 0;
+		return nullptr;
+	}
+	return combinedOperands(evaluator, expression, { .a = x, .numberA = a, .b = y, .numberB = b }, held, number);
+}
+
+const Value* memberOperand(Evaluator& evaluator, const Expression& member, std::optional<Value>& held, double& number) {
+	const Value* value = placeOf(evaluator, member.items[0]);
+	if (const Value* field = fieldPlace(value, member.text)) {
+		return knownOrHeld(*field, number);
+	}
+	if (value) {
+		return knownOrHeld(held.emplace(memberOf(*value, member)), number);
+	}
+	return knownOrHeld(held.emplace(memberOf(evaluateExpression(evaluator, member.items[0]), member)), number);
+}
+
+const Value* inRange(const Value* list, std::size_t index) {
+	return list && list->kind == ValueKind::List && index < list->items.size() ? &list->items[index] : nullptr;
+}
+
+const Value* indexOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
 	if (evaluator.compiler) {
-		const Value list  = evaluateExpression(evaluator, expression.items[0]);
-		const Value index = evaluateExpression(evaluator, expression.items[1]);
-		return listItem(list, constantIndex(index, expression.items[1].location), expression.location);
+		return knownOrHeld(held.emplace(compiledIndex(evaluator, expression)), number);
 	}
-	const Value index        = evaluateExpression(evaluator, expression.items[1]);
-	const std::size_t number = failed() ? 0 : constantIndex(index, expression.items[1].location);
-	if (const Value* list = failed() ? nullptr : placeOf(evaluator, expression.items[0])) {
-		return listItem(*list, number, expression.location);
+	const Value index    = evaluateExpression(evaluator, expression.items[1]);
+	const std::size_t at = failed() ? 0 : constantIndex(index, expression.items[1].location);
+	const Value* list    = failed() ? nullptr : placeOf(evaluator, expression.items[0]);
+	if (const Value* item = inRange(list, at)) {
+		return knownOrHeld(*item, number);
 	}
-	return listItem(evaluateExpression(evaluator, expression.items[0]), number, expression.location);
+	if (list) {
+		return knownOrHeld(held.emplace(listItem(*list, at, expression.location)), number);
+	}
+	return knownOrHeld(held.emplace(listItem(evaluateExpression(evaluator, expression.items[0]), at, expression.location)), number);
+}
+
+const Value* evaluatedOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
+	if (failed()) {
+		number = 0;
+		return nullptr;
+	}
+	switch (expression.kind) {
+		case ExpressionKind::Number: number = expression.number; return nullptr;
+		case ExpressionKind::Name: return namedOperand(evaluator, expression, held, number);
+		case ExpressionKind::Unary: return unaryOperand(evaluator, expression, held, number);
+		case ExpressionKind::Binary: return binaryOperand(evaluator, expression, held, number);
+		case ExpressionKind::Member: return memberOperand(evaluator, expression, held, number);
+		case ExpressionKind::Index: return indexOperand(evaluator, expression, held, number);
+		default: return knownOrHeld(held.emplace(evaluateExpression(evaluator, expression)), number);
+	}
+}
+
+Value evaluateOperation(Evaluator& evaluator, const Expression& expression) {
+	std::optional<Value> held;
+	double number      = 0;
+	const Value* value = evaluatedOperand(evaluator, expression, held, number);
+	if (!value) {
+		return numberValue(number);
+	}
+	return heldIn(value, held) ? std::move(*held) : *value;
 }
 
 Value evaluateCall(Evaluator& evaluator, const Expression& expression);
@@ -934,10 +1013,10 @@ Value evaluateExpression(Evaluator& evaluator, const Expression& expression) {
 		case ExpressionKind::Name: return lookup(evaluator, expression);
 		case ExpressionKind::List: return evaluateList(evaluator, expression);
 		case ExpressionKind::Call: return evaluateCall(evaluator, expression);
-		case ExpressionKind::Index: return evaluateIndex(evaluator, expression);
-		case ExpressionKind::Member: return evaluateMember(evaluator, expression);
-		case ExpressionKind::Unary: return evaluateUnary(evaluator, expression);
-		case ExpressionKind::Binary: return evaluateBinary(evaluator, expression);
+		case ExpressionKind::Index: return evaluateOperation(evaluator, expression);
+		case ExpressionKind::Member: return evaluateOperation(evaluator, expression);
+		case ExpressionKind::Unary: return evaluateOperation(evaluator, expression);
+		case ExpressionKind::Binary: return evaluateOperation(evaluator, expression);
 		case ExpressionKind::Comprehension: return evaluateComprehension(evaluator, expression);
 		case ExpressionKind::Record: return evaluateRecord(evaluator, expression);
 	}
@@ -1720,7 +1799,7 @@ Value nearestCall(const Call& call) {
 		.reach = reach,
 	};
 
-	return nearestValue(*positional[0].network, query);
+	return nearestValue(valueNetwork(positional[0]), query);
 }
 
 Value withinCall(const Call& call) {
@@ -1740,7 +1819,7 @@ Value withinCall(const Call& call) {
 		.upper = { std::max(a[0], b[0]), std::max(a[1], b[1]) },
 	};
 
-	return withinValue(*positional[0].network, box);
+	return withinValue(valueNetwork(positional[0]), box);
 }
 
 std::vector<float> floats(const Value& value, std::size_t count, const Location& location) {
@@ -1810,7 +1889,7 @@ Albedo makeAlbedo(Evaluator& evaluator, const Value& value, const Location& loca
 			.world     = false,
 		};
 	}
-	return rampAlbedo(evaluator, *value.pattern);
+	return rampAlbedo(evaluator, valuePattern(value));
 }
 
 struct MaterialField {
@@ -1889,10 +1968,8 @@ Value pushMaterial(Evaluator& evaluator, const Material& material) {
 		.coat     = 0,
 		.number   = 0,
 		.items    = {},
-		.fields   = nullptr,
-		.pattern  = nullptr,
+		.shared   = nullptr,
 		.word     = nullptr,
-		.network  = nullptr,
 	};
 }
 
@@ -1943,7 +2020,7 @@ std::optional<Pattern> patternArgument(const Call& call) {
 		fail(call.expression.location, call.expression.text + " takes a pattern first");
 		return std::nullopt;
 	}
-	return *first.pattern;
+	return valuePattern(first);
 }
 
 Value worldPattern(const Call& call) {
@@ -2117,12 +2194,105 @@ const Value* countedPlace(Evaluator& evaluator, const Expression& call) {
 	return list && list->kind == ValueKind::List ? list : nullptr;
 }
 
+Opcode elementwiseOpcode(Builtin builtin) {
+	switch (builtin) {
+		case Builtin::SquareRoot: return Opcode::SquareRoot;
+		case Builtin::Absolute: return Opcode::Absolute;
+		case Builtin::Floor: return Opcode::Floor;
+		case Builtin::Sine: return Opcode::Sine;
+		case Builtin::Cosine: return Opcode::Cosine;
+		case Builtin::Sign: return Opcode::Sign;
+		case Builtin::ArcTangent: return Opcode::ArcTangent;
+		case Builtin::Power: return Opcode::Power;
+		case Builtin::Minimum: return Opcode::Minimum;
+		case Builtin::Maximum: return Opcode::Maximum;
+		default: return Opcode::Constant;
+	}
+}
+
+std::size_t numericCount(Builtin builtin) {
+	if (builtin == Builtin::Clamp || builtin == Builtin::Mix || builtin == Builtin::Select) {
+		return 3;
+	}
+	const Opcode opcode = elementwiseOpcode(builtin);
+	return opcode == Opcode::Constant ? 0 : elementwiseCount(opcode);
+}
+
+double clampedNumber(const Numbers& n) {
+	const double low = fold(Opcode::Maximum, { .a = n.a, .b = n.b, .c = 0 });
+	return fold(Opcode::Minimum, { .a = low, .b = n.c, .c = 0 });
+}
+
+double mixedNumber(const Numbers& n) {
+	const double span = fold(Opcode::Subtract, { .a = n.b, .b = n.a, .c = 0 });
+	const double step = fold(Opcode::Multiply, { .a = span, .b = n.c, .c = 0 });
+	return fold(Opcode::Add, { .a = n.a, .b = step, .c = 0 });
+}
+
+double numericBuiltin(Builtin builtin, const Numbers& n) {
+	switch (builtin) {
+		case Builtin::Clamp: return clampedNumber(n);
+		case Builtin::Mix: return mixedNumber(n);
+		case Builtin::Select: return n.a != 0 ? n.b : n.c;
+		default: return fold(elementwiseOpcode(builtin), n);
+	}
+}
+
+bool unnamedItems(const Expression& modifier);
+
+bool numericCall(const Expression& call) {
+	const std::size_t count = numericCount(call.builtin);
+	return count > 0 && call.items.size() == count && unnamedItems(call);
+}
+
+struct NumericArguments {
+	std::optional<Value> held[3];
+	const Value* values[3];
+	double numbers[3];
+};
+
+bool evaluateNumbers(Evaluator& evaluator, const Expression& call, NumericArguments& arguments) {
+	bool known = true;
+	for (std::size_t i = 0; i < call.items.size(); ++i) {
+		std::optional<Value>& held = arguments.held[i];
+		const Value* value         = evaluatedOperand(evaluator, call.items[i], held, arguments.numbers[i]);
+		arguments.values[i]        = value && !heldIn(value, held) ? &held.emplace(*value) : value;
+		known                      = known && !value;
+	}
+	return known;
+}
+
+Value numericCallValue(Evaluator& evaluator, const Expression& call) {
+	NumericArguments numeric = {};
+	if (evaluateNumbers(evaluator, call, numeric)) {
+		const Numbers numbers = {
+			.a = numeric.numbers[0],
+			.b = numeric.numbers[1],
+			.c = numeric.numbers[2],
+		};
+
+		return numberValue(numericBuiltin(call.builtin, numbers));
+	}
+	Arguments arguments = {
+		.positional = {},
+		.named      = {},
+	};
+
+	for (std::size_t i = 0; i < call.items.size(); ++i) {
+		arguments.positional.push_back(numeric.values[i] ? std::move(*numeric.held[i]) : numberValue(numeric.numbers[i]));
+	}
+	return builtinValue(evaluator, { .arguments = arguments, .expression = call });
+}
+
 Value evaluateCall(Evaluator& evaluator, const Expression& expression) {
 	if (expression.text == "coat") {
 		return coatValue(evaluator, expression);
 	}
 	if (const Value* list = countedPlace(evaluator, expression)) {
 		return numberValue(double(list->items.size()));
+	}
+	if (numericCall(expression)) {
+		return numericCallValue(evaluator, expression);
 	}
 	Arguments arguments = evaluateArguments(evaluator, expression);
 	if (expression.builtin == Builtin::None) {
@@ -2373,7 +2543,7 @@ Coat bumpEffect(Evaluator& evaluator, const Coat& base, const Call& call) {
 	Coat coat          = base;
 	coat.effect        = CoatEffect::Bump;
 	coat.relief        = pattern ? Relief::Pattern : reliefOf(relief, call.expression.location);
-	coat.height        = pattern ? patternAlbedo(evaluator, *relief.pattern) : coat.height;
+	coat.height        = pattern ? patternAlbedo(evaluator, valuePattern(relief)) : coat.height;
 	coat.amount        = floatOf(positional(call, 1), call.expression.location);
 	coat.span          = namedFloat(call, "span", 1);
 	coat.along         = math::vectorFromFloats(namedUnit(call, "along", { 1, 0, 0 }));
@@ -2420,7 +2590,7 @@ Albedo maskPattern(Evaluator& evaluator, const Value& value, const Location& loc
 		fail(location, "a coat's mask reads a surface");
 		return colourAlbedo({ 0, 0, 0 });
 	}
-	return patternAlbedo(evaluator, *value.pattern);
+	return patternAlbedo(evaluator, valuePattern(value));
 }
 
 Coat raggedMask(const Coat& base, const Call& call) {
@@ -2508,10 +2678,8 @@ Value pushCoat(Evaluator& evaluator, const Coat& coat) {
 		.coat     = std::uint32_t(evaluator.looks.coats.size() - 1),
 		.number   = 0,
 		.items    = {},
-		.fields   = nullptr,
-		.pattern  = nullptr,
+		.shared   = nullptr,
 		.word     = nullptr,
-		.network  = nullptr,
 	};
 }
 
@@ -3399,7 +3567,7 @@ void printItems(std::ostringstream& out, const Value& value) {
 	for (std::size_t i = 0; i < value.items.size(); ++i) {
 		out << (i > 0 ? ", " : "");
 		if (value.kind == ValueKind::Record) {
-			out << (*value.fields)[i] << " = ";
+			out << recordFields(value)[i] << " = ";
 		}
 		printValue(out, value.items[i]);
 	}
@@ -3472,7 +3640,7 @@ void runCall(Evaluator& evaluator, const Statement& statement, const Context& co
 		fail(call.location, "only a surface or a shape can stand as a statement");
 		return;
 	}
-	emitLeaf(evaluator, *value.pattern, context);
+	emitLeaf(evaluator, valuePattern(value), context);
 }
 
 void runShape(Evaluator& evaluator, const ShapeCall& shapeCall, const Context& context) {
@@ -4011,10 +4179,10 @@ std::uint64_t patternKey(const Pattern& pattern) {
 }
 
 std::uint64_t fieldsKey(std::uint64_t key, const Value& value) {
-	if (!value.fields) {
+	if (!isRecord(value)) {
 		return key;
 	}
-	for (const std::string& field : *value.fields) {
+	for (const std::string& field : recordFields(value)) {
 		key = textKey(key, field);
 	}
 	return key;
@@ -4023,9 +4191,9 @@ std::uint64_t fieldsKey(std::uint64_t key, const Value& value) {
 std::uint64_t valueKey(const Value& value) {
 	std::uint64_t key = mixedKey(std::uint64_t(value.kind), std::bit_cast<std::uint64_t>(value.number));
 	key               = textKey(mixedKey(mixedKey(mixedKey(key, std::uint64_t(value.slot)), value.material), value.coat), wordOf(value));
-	key               = value.pattern ? mixedKey(key, patternKey(*value.pattern)) : key;
+	key               = value.kind == ValueKind::Pattern ? mixedKey(key, patternKey(valuePattern(value))) : key;
 	key               = fieldsKey(key, value);
-	key               = value.network ? mixedKey(key, value.network->key) : key;
+	key               = value.kind == ValueKind::Network ? mixedKey(key, valueNetwork(value).key) : key;
 	for (const Value& item : value.items) {
 		key = mixedKey(key, valueKey(item));
 	}

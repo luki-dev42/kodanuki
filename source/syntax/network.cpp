@@ -20,7 +20,7 @@ struct ReadLine {
 };
 
 const Value* fieldNamed(const Value& record, const std::string& name) {
-	const std::vector<std::string>& names = *record.fields;
+	const std::vector<std::string>& names = recordFields(record);
 	const auto found                      = std::find(names.begin(), names.end(), name);
 	return found == names.end() ? nullptr : &record.items[std::size_t(found - names.begin())];
 }
@@ -29,8 +29,8 @@ Value otherFields(const Value& record) {
 	std::vector<std::string> names;
 	std::vector<Value> items;
 	for (std::size_t i = 0; i < record.items.size(); ++i) {
-		if ((*record.fields)[i] != "points") {
-			names.push_back((*record.fields)[i]);
+		if (recordFields(record)[i] != "points") {
+			names.push_back(recordFields(record)[i]);
 			items.push_back(record.items[i]);
 		}
 	}

@@ -90,23 +90,19 @@ struct Value {
 	 */
 	std::vector<Value> items;
 	/**
-	 * The field names of a record, sorted, one per item; shared by its
-	 * copies, so a record copies as cheaply as a list.
+	 * What a record, a pattern or a network holds besides its items, by
+	 * kind, shared by every copy and never changed: a record's field
+	 * names, sorted, one per item (a std::vector<std::string>,
+	 * recordFields()), so a record copies as cheaply as a list; the
+	 * pattern (valuePattern()); the network (valueNetwork()). Null for
+	 * every other kind.
 	 */
-	std::shared_ptr<const std::vector<std::string>> fields;
-	/**
-	 * The pattern.
-	 */
-	std::shared_ptr<const Pattern> pattern;
+	std::shared_ptr<const void> shared;
 	/**
 	 * The word, as written in the parsed statements, which outlive every
 	 * value; null for every other kind.
 	 */
 	const std::string* word;
-	/**
-	 * The network, shared by every copy of the value and never changed.
-	 */
-	std::shared_ptr<const Network> network;
 };
 
 /**
@@ -789,6 +785,27 @@ Value networkValue(std::shared_ptr<const Network> network);
  * @param share How far from that stop to the next, from 0 to 1.
  */
 std::vector<double> hermiteValues(const std::vector<TimedStop>& stops, std::size_t at, double share);
+
+/**
+ * Return the field names of a record, sorted, one per item.
+ *
+ * @param record The record.
+ */
+const std::vector<std::string>& recordFields(const Value& record);
+
+/**
+ * Return the pattern of a value of the kind Pattern.
+ *
+ * @param value The value.
+ */
+const Pattern& valuePattern(const Value& value);
+
+/**
+ * Return the network of a value of the kind Network.
+ *
+ * @param value The value.
+ */
+const Network& valueNetwork(const Value& value);
 
 /**
  * Return the word of a value, empty for a value that is not a word.

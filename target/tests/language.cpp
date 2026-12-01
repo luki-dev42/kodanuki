@@ -1004,8 +1004,8 @@ Waypoints loopLine() {
 }
 
 Value networkField(const Value& record, const std::string& name) {
-	const auto found = std::find(record.fields->begin(), record.fields->end(), name);
-	return record.items.at(std::size_t(found - record.fields->begin()));
+	const auto found = std::find(recordFields(record).begin(), recordFields(record).end(), name);
+	return record.items.at(std::size_t(found - recordFields(record).begin()));
 }
 
 struct SegmentPoint {
