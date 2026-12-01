@@ -39,6 +39,7 @@ RootRecord blankRecord() {
 
 	const SolidLeaf solid = {
 		.programs = 0,
+		.sides    = { 0xFFFFFFFFu, 0xFFFFFFFFu },
 	};
 
 	return RootRecord {
@@ -87,12 +88,13 @@ Plan planAt(const GrowContext& context, const Place& place) {
 	const bool deeper      = place.depth < context.depthCap;
 
 	const CellQuery query = {
-		.programs  = place.programs,
-		.slots     = context.slots,
-		.box       = place.box,
-		.tolerance = tolerance,
-		.deeper    = deeper,
-		.faces     = context.faces,
+		.programs   = place.programs,
+		.slots      = context.slots,
+		.box        = place.box,
+		.tolerance  = tolerance,
+		.deeper     = deeper,
+		.faces      = context.faces,
+		.paintWords = context.paintWords,
 	};
 
 	Plan plan     = classifyCell(query);
@@ -183,6 +185,7 @@ void writeSurface(Subtree& subtree, std::uint32_t cell, const Plan& plan) {
 void writeSolid(Subtree& subtree, std::uint32_t cell, const Plan& plan) {
 	const SolidLeaf leaf = {
 		.programs = listOf(subtree, plan.programs.objects),
+		.sides    = plan.sides,
 	};
 
 	subtree.cells[cell] = entryOf(CellKind::Filled, subtree.solids.size());

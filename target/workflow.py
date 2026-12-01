@@ -186,20 +186,33 @@ def render(scene, config):
 
 
 def viewer(scene, config):
-    unpacked('viewer')
-    run([program(config, 'kodanuki_view')])
+    allowed = len(os.sched_getaffinity(0))
+    shown = program(config, 'kodanuki_view')
+    libraries = {'LD_LIBRARY_PATH': str(BINARIES)} if PACKED else {}
+    run([shown, scene, '--threads', min(3, allowed), '--builders', max(1, allowed - 3)], env={**os.environ, **libraries})
 
 
 def clean(scene, config):
     shutil.rmtree(OUTPUT, ignore_errors=True)
 
 
+def linked(binary):
+    listed = subprocess.run(['ldd', binary], capture_output=True, text=True).stdout
+    words = [line.split() for line in listed.splitlines()]
+    return [(Path(word[2]), word[0]) for word in words if len(word) >= 3 and word[0].startswith('libSDL') and word[1] == '=>']
+
+
+def programs(directory):
+    return [(directory / name, 'bin/%s/%s' % (directory.name, name)) for name in ('kodanuki', 'kodanuki_view')]
+
+
 def packed(directories):
-    found = [(directory / 'kodanuki', 'bin/%s/kodanuki' % directory.name) for directory in directories]
+    found = [entry for directory in directories for entry in programs(directory)]
+    libraries = [(path, 'bin/' + name) for path, name in linked(directories[0] / 'kodanuki_view')]
     configs = [(path, 'target/configs/' + path.name) for path in sorted((TARGET / 'configs').glob('*.toml'))]
     scenes = [(path, 'scenes/' + path.name) for path in sorted((ROOT / 'scenes').glob('*.sdf'))]
     carried = [(TARGET / 'workflow.py', 'target/workflow.py'), (TARGET / 'export' / 'Makefile', 'Makefile'), (TARGET / 'export' / 'README.md', 'README.md')]
-    return found + configs + scenes + carried
+    return found + libraries + configs + scenes + carried
 
 
 def zipped(out, name, files):
@@ -222,7 +235,7 @@ def export(scene, config):
     directories = []
     for named, variant in variants():
         directory = OUTPUT / 'export' / named
-        compiled(variant, directory, portable, ('kodanuki',))
+        compiled(variant, directory, portable, ('kodanuki', 'kodanuki_view'))
         directories.append(directory)
     name = 'kodanuki-' + VERSION
     out = OUTPUT / (name + '.zip')

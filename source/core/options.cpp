@@ -133,6 +133,7 @@ Choices defaultChoices() {
 		.forgiving   = false,
 		.keepStale   = false,
 		.keepPages   = false,
+		.paintWords  = false,
 		.reserve     = 0,
 	};
 }

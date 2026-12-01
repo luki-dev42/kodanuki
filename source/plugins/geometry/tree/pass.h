@@ -194,6 +194,15 @@ struct LandedFace {
 std::vector<std::uint32_t> passRunWords(const RunQuery& query);
 
 /**
+ * Return what a filled cell's sides wear for a reader that evaluates no
+ * program (SolidLeaf::sides): build/faced_hits' side paints, none where
+ * it is not built.
+ *
+ * @param query The cell and its cut programs; it has no faces.
+ */
+std::array<std::uint32_t, 2> passSolidSides(const RunQuery& query);
+
+/**
  * Return a run's pass words once its faces are folded to those kept.
  *
  * @param words The run's pass words.

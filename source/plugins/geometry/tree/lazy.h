@@ -301,6 +301,14 @@ struct Growth {
 	 */
 	bool keepStale;
 	/**
+	 * Whether the cells' runs and filled leaves carry the paint a reader
+	 * that evaluates no program needs (Choices.paintWords): paint-only
+	 * and split words (build/faced_hits) and SolidLeaf::sides. False from
+	 * lazyTree(); a program that draws the tree on the GPU sets it before
+	 * the first node grows (builtGeometry() from its Choices).
+	 */
+	bool paintWords;
+	/**
 	 * Called with a tile's number once it is placed (run or run again),
 	 * before any node names its objects, on the thread that placed it:
 	 * under the growth lock while rays grow the tree, or between frames
@@ -597,6 +605,21 @@ void moveReach(Tree& tree, const Reach& reach);
  *        (Change::Moved, Change::Cut).
  */
 void prepareTree(Tree& tree, const Shot& shot, bool moved);
+
+/**
+ * Fold one refined node into its place: where it is forwarded, its
+ * finer node and that one's record are copied to its index, its own
+ * cells are dropped and the finer node's index is freed; nothing
+ * otherwise. prepareTree() folds every forwarded node this way; a
+ * program that draws the tree while it grows may fold them one at a
+ * time between its frames instead.
+ *
+ * It must not run while rays grow the tree.
+ *
+ * @param tree The tree.
+ * @param loose The refined node.
+ */
+void collapseForward(Tree& tree, std::uint32_t loose);
 
 /**
  * Return how many bytes a tree holds: the elements of its arrays that

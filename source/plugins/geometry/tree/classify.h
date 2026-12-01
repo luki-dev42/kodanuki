@@ -5,6 +5,7 @@
 #include "plugins/geometry/tree/patch.h"
 #include "plugins/geometry/tree/tree.h"
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -39,6 +40,11 @@ struct CellQuery {
 	 * patch or a seam pair of patches.
 	 */
 	bool faces;
+	/**
+	 * Whether the cell carries the paint a reader that evaluates no
+	 * program needs (Growth::paintWords).
+	 */
+	bool paintWords;
 };
 
 /**
@@ -83,6 +89,11 @@ struct Plan {
 	 * classifyCell, set by the grow.
 	 */
 	double loosened;
+	/**
+	 * What a filled cell's sides wear (SolidLeaf::sides), 0xFFFFFFFF
+	 * where none.
+	 */
+	std::array<std::uint32_t, 2> sides;
 };
 
 /**
@@ -129,6 +140,11 @@ struct RunQuery {
 	 * How far a face may stray.
 	 */
 	double tolerance;
+	/**
+	 * Whether the run carries the paint a reader that evaluates no
+	 * program needs (Growth::paintWords).
+	 */
+	bool paintWords;
 };
 
 /**

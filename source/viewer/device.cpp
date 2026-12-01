@@ -1,7 +1,9 @@
 #include "viewer/device.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <vector>
 
 namespace kodanuki::viewer {
@@ -156,11 +158,49 @@ PickedDevice pickedDevice(const Instance& instance, VkSurfaceKHR surface) {
 	std::exit(1);
 }
 
-std::vector<const char*> deviceExtensions(VkSurfaceKHR surface) {
-	if (surface == VK_NULL_HANDLE) {
-		return {};
+bool importsHost(VkPhysicalDevice physical) {
+	std::uint32_t count = 0;
+	vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, nullptr);
+	std::vector<VkExtensionProperties> available(count);
+	vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, available.data());
+	return std::ranges::any_of(available, [](const VkExtensionProperties& extension) {
+		return std::string(extension.extensionName) == VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME;
+	});
+}
+
+VkDeviceSize importAlignmentOf(VkPhysicalDevice physical) {
+	VkPhysicalDeviceExternalMemoryHostPropertiesEXT host = {};
+	host.sType                                           = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_MEMORY_HOST_PROPERTIES_EXT;
+	VkPhysicalDeviceProperties2 properties               = {};
+	properties.sType                                     = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+	properties.pNext                                     = &host;
+	vkGetPhysicalDeviceProperties2(physical, &properties);
+	return host.minImportedHostPointerAlignment;
+}
+
+std::vector<const char*> deviceExtensions(VkPhysicalDevice physical, VkSurfaceKHR surface) {
+	std::vector<const char*> extensions;
+	if (surface != VK_NULL_HANDLE) {
+		extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 	}
-	return { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
+	if (importsHost(physical)) {
+		extensions.push_back(VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME);
+	}
+	return extensions;
+}
+
+VkPhysicalDeviceVulkan12Features byteFeatures() {
+	VkPhysicalDeviceVulkan12Features features = {};
+	features.sType                            = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+	features.storageBuffer8BitAccess          = VK_TRUE;
+	features.shaderInt8                       = VK_TRUE;
+	return features;
+}
+
+VkPhysicalDeviceFeatures imageFeatures() {
+	VkPhysicalDeviceFeatures features          = {};
+	features.shaderStorageImageExtendedFormats = VK_TRUE;
+	return features;
 }
 
 VkDevice createdLogicalDevice(const PickedDevice& picked, VkSurfaceKHR surface) {
@@ -173,10 +213,12 @@ VkDevice createdLogicalDevice(const PickedDevice& picked, VkSurfaceKHR surface) 
 		.queueCount       = 1,
 		.pQueuePriorities = &priority,
 	};
-	const std::vector<const char*> extensions = deviceExtensions(surface);
-	const VkDeviceCreateInfo info             = {
+	const std::vector<const char*> extensions       = deviceExtensions(picked.physical, surface);
+	const VkPhysicalDeviceVulkan12Features features = byteFeatures();
+	const VkPhysicalDeviceFeatures images           = imageFeatures();
+	const VkDeviceCreateInfo info                   = {
 		.sType                   = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-		.pNext                   = nullptr,
+		.pNext                   = &features,
 		.flags                   = 0,
 		.queueCreateInfoCount    = 1,
 		.pQueueCreateInfos       = &queue,
@@ -184,7 +226,7 @@ VkDevice createdLogicalDevice(const PickedDevice& picked, VkSurfaceKHR surface) 
 		.ppEnabledLayerNames     = nullptr,
 		.enabledExtensionCount   = std::uint32_t(extensions.size()),
 		.ppEnabledExtensionNames = extensions.data(),
-		.pEnabledFeatures        = nullptr,
+		.pEnabledFeatures        = &images,
 	};
 	VkDevice logical = VK_NULL_HANDLE;
 	checkedVulkan(vkCreateDevice(picked.physical, &info, nullptr, &logical), "vkCreateDevice");
@@ -234,14 +276,16 @@ Device openedDevice(const Instance& instance, VkSurfaceKHR surface) {
 	vkGetDeviceQueue(logical, picked.family, 0, &queue);
 	const VkCommandPool pool = createdCommandPool(logical, picked.family);
 	return Device {
-		.physical    = picked.physical,
-		.properties  = picked.properties,
-		.logical     = logical,
-		.family      = picked.family,
-		.queue       = queue,
-		.commandPool = pool,
-		.commands    = allocatedCommands(logical, pool),
-		.done        = createdFence(logical),
+		.physical        = picked.physical,
+		.properties      = picked.properties,
+		.logical         = logical,
+		.family          = picked.family,
+		.queue           = queue,
+		.commandPool     = pool,
+		.commands        = allocatedCommands(logical, pool),
+		.done            = createdFence(logical),
+		.hostImport      = importsHost(picked.physical),
+		.importAlignment = importsHost(picked.physical) ? importAlignmentOf(picked.physical) : 0,
 	};
 }
 

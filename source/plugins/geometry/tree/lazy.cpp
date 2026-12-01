@@ -516,12 +516,13 @@ BuiltNode builtNode(Tree& tree, const Opening& opening) {
 	const Box box            = nodeBox(tree, opening.node);
 
 	const GrowContext context = {
-		.scene    = growth.scene,
-		.slots    = growth.slots,
-		.detail   = growth.detail,
-		.depthCap = growth.depthCap,
-		.faces    = growth.faces,
-		.sharp    = opening.sharp,
+		.scene      = growth.scene,
+		.slots      = growth.slots,
+		.detail     = growth.detail,
+		.depthCap   = growth.depthCap,
+		.faces      = growth.faces,
+		.paintWords = growth.paintWords,
+		.sharp      = opening.sharp,
 	};
 
 	const NodePlanning planning = {
@@ -850,6 +851,7 @@ Tree lazyTree(const LazyInput& input) {
 		.lock        = {},
 		.idle        = 0,
 		.keepStale   = input.keepStale,
+		.paintWords  = false,
 		.tilePlaced  = {},
 	};
 

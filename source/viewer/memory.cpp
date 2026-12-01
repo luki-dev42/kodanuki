@@ -62,6 +62,20 @@ Buffer createdHostBuffer(const Device& device, VkDeviceSize size, VkBufferUsageF
 	};
 }
 
+Buffer createdDeviceBuffer(const Device& device, VkDeviceSize size, VkBufferUsageFlags usage) {
+	const VkBuffer buffer = createdBuffer(device, size, usage);
+	VkMemoryRequirements needs;
+	vkGetBufferMemoryRequirements(device.logical, buffer, &needs);
+	const VkDeviceMemory memory = allocatedMemory(device, needs, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+	checkedVulkan(vkBindBufferMemory(device.logical, buffer, memory, 0), "vkBindBufferMemory");
+	return Buffer {
+		.buffer = buffer,
+		.memory = memory,
+		.size   = needs.size,
+		.mapped = nullptr,
+	};
+}
+
 void destroyBuffer(const Device& device, const Buffer& buffer) {
 	vkDestroyBuffer(device.logical, buffer.buffer, nullptr);
 	vkFreeMemory(device.logical, buffer.memory, nullptr);
@@ -98,7 +112,7 @@ VkImage createdImage(const Device& device, const ImageShape& shape) {
 		.arrayLayers           = 1,
 		.samples               = VK_SAMPLE_COUNT_1_BIT,
 		.tiling                = VK_IMAGE_TILING_OPTIMAL,
-		.usage                 = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+		.usage                 = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
 		.sharingMode           = VK_SHARING_MODE_EXCLUSIVE,
 		.queueFamilyIndexCount = 0,
 		.pQueueFamilyIndices   = nullptr,
@@ -189,6 +203,32 @@ void destroyStorageImage(const Device& device, const StorageImage& image) {
 	vkFreeMemory(device.logical, image.memory, nullptr);
 }
 
+VkSampler createdBilinearSampler(const Device& device) {
+	const VkSamplerCreateInfo info = {
+		.sType                   = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+		.pNext                   = nullptr,
+		.flags                   = 0,
+		.magFilter               = VK_FILTER_LINEAR,
+		.minFilter               = VK_FILTER_LINEAR,
+		.mipmapMode              = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+		.addressModeU            = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+		.addressModeV            = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+		.addressModeW            = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+		.mipLodBias              = 0,
+		.anisotropyEnable        = VK_FALSE,
+		.maxAnisotropy           = 0,
+		.compareEnable           = VK_FALSE,
+		.compareOp               = VK_COMPARE_OP_NEVER,
+		.minLod                  = 0,
+		.maxLod                  = 0,
+		.borderColor             = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK,
+		.unnormalizedCoordinates = VK_FALSE,
+	};
+	VkSampler sampler = VK_NULL_HANDLE;
+	checkedVulkan(vkCreateSampler(device.logical, &info, nullptr, &sampler), "vkCreateSampler");
+	return sampler;
+}
+
 void recordBarrier(VkCommandBuffer commands, const Access& from, const Access& to) {
 	const VkMemoryBarrier barrier = {
 		.sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
@@ -230,6 +270,15 @@ void recordReadback(VkCommandBuffer commands, const StorageImage& image, const B
 	recordBarrier(commands, shaderWrites(), transferRead);
 	vkCmdCopyImageToBuffer(commands, image.image, VK_IMAGE_LAYOUT_GENERAL, buffer.buffer, 1, &region);
 	recordBarrier(commands, transferWrite, hostRead);
+}
+
+Image readBackImage(const Buffer& readback, VkExtent2D size) {
+	Image image               = blankImage(int(size.width), int(size.height));
+	const unsigned char* rgba = static_cast<const unsigned char*>(readback.mapped);
+	for (std::size_t i = 0; i < image.rgb.size(); ++i) {
+		image.rgb[i] = float(rgba[4 * (i / 3) + i % 3]) / 255.0f;
+	}
+	return image;
 }
 
 }

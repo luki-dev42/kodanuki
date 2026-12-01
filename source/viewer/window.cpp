@@ -1,16 +1,28 @@
 #include "viewer/window.h"
+#include "shared/image.h"
+#include "viewer/clip.h"
 #include "viewer/device.h"
+#include "viewer/fly.h"
+#include "viewer/input.h"
+#include "viewer/scene_view.h"
 #include "viewer/swapchain.h"
 #include "viewer/test_pattern.h"
 #include "viewer/timing.h"
+#include "viewer/watch.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -19,18 +31,11 @@ namespace kodanuki::viewer {
 
 using Clock = std::chrono::steady_clock;
 
-struct WindowEvents {
-	bool quit;
-	bool resized;
-};
-
 struct WindowView {
 	SDL_Window* window;
 	Instance instance;
 	VkSurfaceKHR surface;
 	Device device;
-	TestFrame frame;
-	Timing timing;
 };
 
 struct WindowLoop {
@@ -39,8 +44,55 @@ struct WindowLoop {
 	int presented;
 };
 
+struct FrameDraw {
+	const StorageImage& shown;
+	std::function<void(VkCommandBuffer)> record;
+};
+
+struct AcquiredImage {
+	const Swapchain& swapchain;
+	std::uint32_t index;
+};
+
+struct Flight {
+	Fly fly;
+	bool flying;
+};
+
+struct SceneWindow {
+	Playback playback;
+	Flight flight;
+	Watch watch;
+	FrameView shown;
+	Camera camera;
+	AskedNodes asks;
+	std::vector<double> gpu;
+	std::vector<double> walls;
+	Clock::time_point titled;
+};
+
+struct SceneFrame {
+	const WindowView& view;
+	SceneView& scene;
+	const Buffer* readback;
+};
+
+struct SceneStep {
+	WindowLoop loop;
+	SceneWindow state;
+};
+
+struct WindowTick {
+	const WindowInput& input;
+	double seconds;
+};
+
 constexpr std::chrono::microseconds frameInterval { 1'000'000 / 30 };
+constexpr std::chrono::milliseconds titleInterval { 500 };
 constexpr std::uint64_t acquireTimeout = 1'000'000'000ull;
+constexpr std::uint32_t patternWidth   = 960;
+constexpr std::uint32_t patternHeight  = 600;
+constexpr std::size_t recentFrames     = 15;
 
 void exitWithSdlError(const char* what) {
 	std::fprintf(stderr, "kodanuki_view: %s: %s\n", what, SDL_GetError());
@@ -62,12 +114,23 @@ std::vector<const char*> windowInstanceExtensions() {
 	return std::vector<const char*>(names, names + count);
 }
 
-SDL_Window* openedSdlWindow(const ViewerOptions& options) {
+int pointsOf(std::uint32_t pixels, float density) {
+	return int(std::lround(double(pixels) / double(density)));
+}
+
+void sizedInPixels(SDL_Window* window, VkExtent2D size) {
+	const float found   = SDL_GetWindowPixelDensity(window);
+	const float density = found > 0 ? found : 1;
+	SDL_SetWindowSize(window, pointsOf(size.width, density), pointsOf(size.height, density));
+}
+
+SDL_Window* openedSdlWindow(VkExtent2D size) {
 	checkedSdl(SDL_Init(SDL_INIT_VIDEO), "cannot start SDL");
-	SDL_Window* window = SDL_CreateWindow("kodanuki_view", int(options.width), int(options.height), SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+	SDL_Window* window = SDL_CreateWindow("kodanuki_view", int(size.width), int(size.height), SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
 	if (window == nullptr) {
 		exitWithSdlError("cannot open a window");
 	}
+	sizedInPixels(window, size);
 	return window;
 }
 
@@ -77,8 +140,8 @@ VkSurfaceKHR createdSurface(SDL_Window* window, const Instance& instance) {
 	return surface;
 }
 
-WindowView openedWindowView(const ViewerOptions& options) {
-	SDL_Window* window        = openedSdlWindow(options);
+WindowView openedWindowView(const ViewerOptions& options, VkExtent2D size) {
+	SDL_Window* window        = openedSdlWindow(size);
 	const InstanceInput input = {
 		.extensions = windowInstanceExtensions(),
 		.validate   = options.validate,
@@ -92,36 +155,15 @@ WindowView openedWindowView(const ViewerOptions& options) {
 		.instance = instance,
 		.surface  = surface,
 		.device   = device,
-		.frame    = createdTestFrame(device, options.width, options.height),
-		.timing   = createdTiming(device, std::uint32_t(testFramePasses().size())),
 	};
 }
 
 void closeWindowView(const WindowView& view) {
-	destroyTiming(view.device, view.timing);
-	destroyTestFrame(view.device, view.frame);
 	closeDevice(view.device);
 	SDL_Vulkan_DestroySurface(view.instance.instance, view.surface, nullptr);
 	closeInstance(view.instance);
 	SDL_DestroyWindow(view.window);
 	SDL_Quit();
-}
-
-bool endsView(const SDL_Event& event) {
-	return event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE);
-}
-
-WindowEvents polledEvents() {
-	WindowEvents events = {
-		.quit    = false,
-		.resized = false,
-	};
-	SDL_Event event;
-	while (SDL_PollEvent(&event)) {
-		events.quit    = events.quit || endsView(event);
-		events.resized = events.resized || event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED;
-	}
-	return events;
 }
 
 VkExtent2D windowPixels(SDL_Window* window) {
@@ -131,36 +173,36 @@ VkExtent2D windowPixels(SDL_Window* window) {
 	return { std::uint32_t(width), std::uint32_t(height) };
 }
 
-void drawIntoSwapchain(const WindowView& view, const Swapchain& swapchain, std::uint32_t index) {
+void drawIntoSwapchain(const WindowView& view, const AcquiredImage& acquired, const FrameDraw& draw) {
 	const VkCommandBuffer commands = begunCommands(view.device);
 	const SwapchainBlit blit       = {
-		.index = index,
-		.shown = view.frame.present.shown,
+		.index = acquired.index,
+		.shown = draw.shown,
 	};
 	const Submission submission = {
-		.wait   = swapchain.acquired,
-		.signal = swapchain.rendered[index],
+		.wait   = acquired.swapchain.acquired,
+		.signal = acquired.swapchain.rendered[acquired.index],
 	};
-	recordTestFrame(commands, view.frame, view.timing);
-	recordSwapchainBlit(commands, swapchain, blit);
+	draw.record(commands);
+	recordSwapchainBlit(commands, acquired.swapchain, blit);
 	submitAndWait(view.device, submission);
 }
 
-VkResult queuedPresent(const Device& device, const Swapchain& swapchain, std::uint32_t index) {
+VkResult queuedPresent(const Device& device, const AcquiredImage& image) {
 	const VkPresentInfoKHR present = {
 		.sType              = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
 		.pNext              = nullptr,
 		.waitSemaphoreCount = 1,
-		.pWaitSemaphores    = &swapchain.rendered[index],
+		.pWaitSemaphores    = &image.swapchain.rendered[image.index],
 		.swapchainCount     = 1,
-		.pSwapchains        = &swapchain.swapchain,
-		.pImageIndices      = &index,
+		.pSwapchains        = &image.swapchain.swapchain,
+		.pImageIndices      = &image.index,
 		.pResults           = nullptr,
 	};
 	return vkQueuePresentKHR(device.queue, &present);
 }
 
-bool presentedFrame(const WindowView& view, const Swapchain& swapchain) {
+bool presentedFrame(const WindowView& view, const Swapchain& swapchain, const FrameDraw& draw) {
 	std::uint32_t index     = 0;
 	const VkResult acquired = vkAcquireNextImageKHR(view.device.logical, swapchain.swapchain, acquireTimeout, swapchain.acquired, VK_NULL_HANDLE, &index);
 	if (acquired == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -169,8 +211,12 @@ bool presentedFrame(const WindowView& view, const Swapchain& swapchain) {
 	if (acquired != VK_SUBOPTIMAL_KHR) {
 		checkedVulkan(acquired, "vkAcquireNextImageKHR");
 	}
-	drawIntoSwapchain(view, swapchain, index);
-	const VkResult presented = queuedPresent(view.device, swapchain, index);
+	const AcquiredImage image = {
+		.swapchain = swapchain,
+		.index     = index,
+	};
+	drawIntoSwapchain(view, image, draw);
+	const VkResult presented = queuedPresent(view.device, image);
 	if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR) {
 		return false;
 	}
@@ -178,11 +224,11 @@ bool presentedFrame(const WindowView& view, const Swapchain& swapchain) {
 	return acquired != VK_SUBOPTIMAL_KHR;
 }
 
-WindowLoop drawnStep(const WindowView& view, const WindowLoop& loop) {
+WindowLoop drawnStep(const WindowView& view, const WindowLoop& loop, const FrameDraw& draw) {
 	if ((SDL_GetWindowFlags(view.window) & SDL_WINDOW_MINIMIZED) != 0) {
 		return loop;
 	}
-	if (!loop.resized && presentedFrame(view, loop.swapchain)) {
+	if (!loop.resized && presentedFrame(view, loop.swapchain, draw)) {
 		return WindowLoop {
 			.swapchain = loop.swapchain,
 			.resized   = false,
@@ -201,9 +247,8 @@ bool timeIsUp(const ViewerOptions& options, Clock::time_point started) {
 	return options.seconds > 0 && Clock::now() - started > std::chrono::duration<double>(options.seconds);
 }
 
-void printPassTimes(const WindowView& view) {
-	const std::vector<std::string> names = testFramePasses();
-	const std::vector<double> times      = passTimes(view.device, view.timing);
+void printPassTimes(const Device& device, const Timing& timing, const std::vector<std::string>& names) {
+	const std::vector<double> times = passTimes(device, timing);
 	std::printf("last frame:");
 	for (std::size_t pass = 0; pass < names.size(); ++pass) {
 		std::printf(" %s %.3f ms", names[pass].c_str(), times[pass]);
@@ -211,35 +256,274 @@ void printPassTimes(const WindowView& view) {
 	std::printf("\n");
 }
 
-void printWindowSummary(const WindowView& view, const WindowLoop& loop, Clock::time_point started) {
+void printWindowSummary(const WindowLoop& loop, Clock::time_point started) {
 	const double seconds = std::chrono::duration<double>(Clock::now() - started).count();
 	std::printf("window: %d frames in %.1f s, swapchain %ux%u\n", loop.presented, seconds, loop.swapchain.extent.width, loop.swapchain.extent.height);
-	if (loop.presented > 0) {
-		printPassTimes(view);
-	}
 }
 
-void runWindowLoop(const WindowView& view, const ViewerOptions& options) {
-	const Clock::time_point started = Clock::now();
-	Clock::time_point nextFrame     = started;
-	WindowLoop loop                 = {
+WindowLoop freshLoop(const WindowView& view) {
+	return WindowLoop {
 		.swapchain = createdSwapchain(view.device, view.surface, windowPixels(view.window)),
 		.resized   = false,
 		.presented = 0,
 	};
-	for (WindowEvents events = polledEvents(); !events.quit && !timeIsUp(options, started); events = polledEvents()) {
-		loop.resized = loop.resized || events.resized;
-		std::this_thread::sleep_until(nextFrame);
-		nextFrame = std::max(nextFrame + frameInterval, Clock::now());
-		loop      = drawnStep(view, loop);
+}
+
+void pacedFrame(Clock::time_point& next) {
+	std::this_thread::sleep_until(next);
+	next = std::max(next + frameInterval, Clock::now());
+}
+
+void runPatternLoop(const WindowView& view, const ViewerOptions& options, VkExtent2D size) {
+	const TestFrame frame = createdTestFrame(view.device, size.width, size.height);
+	const Timing timing   = createdTiming(view.device, std::uint32_t(testFramePasses().size()));
+	const FrameDraw draw  = {
+		.shown  = frame.present.shown,
+		.record = [&](VkCommandBuffer commands) {
+			recordTestFrame(commands, frame, timing);
+		},
+	};
+	const Clock::time_point started = Clock::now();
+	Clock::time_point next          = started;
+	WindowLoop loop                 = freshLoop(view);
+	for (WindowInput input = polledInput(view.window); !input.closed && !timeIsUp(options, started); input = polledInput(view.window)) {
+		loop.resized = loop.resized || input.resized;
+		pacedFrame(next);
+		loop = drawnStep(view, loop, draw);
 	}
-	printWindowSummary(view, loop, started);
+	printWindowSummary(loop, started);
+	if (loop.presented > 0) {
+		printPassTimes(view.device, timing, testFramePasses());
+	}
 	destroySwapchain(view.device, loop.swapchain);
+	destroyTiming(view.device, timing);
+	destroyTestFrame(view.device, frame);
+}
+
+Flight flownBy(const Flight& before, const WindowTick& tick, const Camera& shown) {
+	const Flight landed = {
+		.fly    = before.fly,
+		.flying = false,
+	};
+	const Flight& flight = tick.input.landed ? landed : before;
+	if (!steers(tick.input.steering)) {
+		return flight;
+	}
+	const Fly from = flight.flying ? flight.fly : startedFly(shown);
+	return Flight {
+		.fly    = flown(from, tick.input.steering, tick.seconds),
+		.flying = true,
+	};
+}
+
+SceneWindow startedSceneWindow(const SceneView& scene, const ViewerOptions& options) {
+	const Clock::time_point now = Clock::now();
+	return SceneWindow {
+		.playback = startedPlayback(options.time.value_or(0), options.time.has_value()),
+		.flight   = Flight {
+			.fly    = startedFly(scene.scene.camera),
+			.flying = false,
+		},
+		.watch  = startedWatch(options.scene, now),
+		.shown  = options.view,
+		.camera = scene.scene.camera,
+		.asks   = AskedNodes {
+			.count    = 0,
+			.standIns = 0,
+			.nodes    = {},
+			.near     = 0,
+		},
+		.gpu    = {},
+		.walls  = {},
+		.titled = now,
+	};
+}
+
+FrameView toggledView(FrameView shown, const std::optional<FrameView>& chosen) {
+	if (!chosen.has_value()) {
+		return shown;
+	}
+	return *chosen == shown ? FrameView::Shaded : *chosen;
+}
+
+SceneWindow steeredWindow(const SceneWindow& state, const WindowTick& tick, const SceneFrame& frame) {
+	const PlayInput play = {
+		.pause   = tick.input.pause,
+		.step    = tick.input.step,
+		.seconds = tick.seconds,
+	};
+	SceneWindow steered = state;
+	steered.playback    = playedOn(state.playback, play, frame.scene.scene.clip);
+	steered.flight      = flownBy(state.flight, tick, tick.input.landed ? frame.scene.scene.camera : state.camera);
+	steered.watch       = watchedOn(state.watch, frame.scene.link->path, Clock::now());
+	steered.shown       = toggledView(state.shown, tick.input.view);
+	return steered;
+}
+
+double recentMedian(const std::vector<double>& values) {
+	std::vector<double> recent(values.end() - std::ptrdiff_t(std::min(values.size(), recentFrames)), values.end());
+	if (recent.empty()) {
+		return 0;
+	}
+	std::sort(recent.begin(), recent.end());
+	return recent[recent.size() / 2];
+}
+
+std::string windowTitle(const SceneWindow& state, const SceneView& scene) {
+	if (!scene.scene.error.empty()) {
+		return scene.name + " · " + scene.scene.error;
+	}
+	const double wall = recentMedian(state.walls);
+	char text[256];
+	std::snprintf(text, sizeof(text), " · t %.2f s · gpu %.1f ms · %.0f fps · asks %u · stand-ins %u · nodes %zu%s%s", state.playback.at, recentMedian(state.gpu), wall > 0 ? 1000.0 / wall : 0.0, state.asks.count, state.asks.standIns, scene.link->built->tree.nodes.size(), state.flight.flying ? " · flying" : "", state.playback.paused && scene.scene.clip.duration > 0 ? " · paused" : "");
+	return scene.name + text;
+}
+
+SceneWindow titledWindow(const SceneWindow& state, const SceneFrame& frame) {
+	const Clock::time_point now = Clock::now();
+	if (now - state.titled < titleInterval) {
+		return state;
+	}
+	SceneWindow titled = state;
+	titled.titled      = now;
+	SDL_SetWindowTitle(frame.view.window, windowTitle(state, frame.scene).c_str());
+	return titled;
+}
+
+FrameDraw sceneDraw(const SceneFrame& frame, const SceneWindow& state) {
+	return FrameDraw {
+		.shown  = frame.scene.passes.images.shown,
+		.record = [&frame, camera = state.camera, shown = state.shown](VkCommandBuffer commands) {
+			recordScene(commands, frame.scene, camera, shown);
+			if (frame.readback != nullptr) {
+				recordReadback(commands, frame.scene.passes.images.shown, *frame.readback);
+			}
+		},
+	};
+}
+
+std::vector<double> recentWith(const std::vector<double>& values, double value) {
+	std::vector<double> recent(values.end() - std::ptrdiff_t(std::min(values.size(), recentFrames - 1)), values.end());
+	recent.push_back(value);
+	return recent;
+}
+
+SceneWindow measuredFrame(const SceneWindow& state, const SceneFrame& frame, double seconds) {
+	SceneWindow measured            = state;
+	const std::vector<double> times = passTimes(frame.scene.device, frame.scene.timing);
+	measured.gpu                    = recentWith(state.gpu, sumOf(times));
+	measured.walls                  = recentWith(state.walls, seconds * 1000);
+	return measured;
+}
+
+std::optional<Camera> flownCamera(const Flight& flight) {
+	if (!flight.flying) {
+		return std::nullopt;
+	}
+	return flight.fly.camera;
+}
+
+SceneStep drawnSceneStep(const SceneFrame& frame, const SceneStep& before, const WindowTick& tick) {
+	SceneWindow state                    = steeredWindow(before.state, tick, frame);
+	frame.scene.maintenance.reloadWanted = frame.scene.maintenance.reloadWanted || tick.input.reload || state.watch.changed;
+	frame.scene.history                  = tick.input.landed ? freshHistory() : frame.scene.history;
+	const TreeStep step                  = {
+		.flown  = flownCamera(state.flight),
+		.time   = frameTime(state.playback, frame.scene.scene.clip),
+		.forced = false,
+	};
+	state.asks          = steppedTree(frame.scene, step);
+	state.camera        = shownCamera(frame.scene, step);
+	WindowLoop loop     = before.loop;
+	loop.resized        = loop.resized || tick.input.resized;
+	const int presented = loop.presented;
+	{
+		const std::lock_guard drawing(frame.scene.link->drawing);
+		loop = drawnStep(frame.view, loop, sceneDraw(frame, state));
+	}
+	state = loop.presented > presented ? measuredFrame(state, frame, tick.seconds) : state;
+	return SceneStep {
+		.loop  = loop,
+		.state = titledWindow(state, frame),
+	};
+}
+
+void writtenScreenshot(const SceneFrame& frame, const ViewerOptions& options) {
+	if (frame.readback == nullptr) {
+		return;
+	}
+	writeUngradedPpm(readBackImage(*frame.readback, frame.scene.size), options.out);
+	std::printf("window: wrote %s (the last frame shown)\n", options.out.c_str());
+}
+
+SceneStep ranSceneSteps(const SceneFrame& frame, const ViewerOptions& options) {
+	const Clock::time_point started = Clock::now();
+	Clock::time_point next          = started;
+	Clock::time_point last          = started;
+	SceneStep step                  = {
+		.loop  = freshLoop(frame.view),
+		.state = startedSceneWindow(frame.scene, options),
+	};
+	for (WindowInput input = polledInput(frame.view.window); !input.closed && !timeIsUp(options, started); input = polledInput(frame.view.window)) {
+		pacedFrame(next);
+		const Clock::time_point now = Clock::now();
+		const WindowTick tick       = {
+			.input   = input,
+			.seconds = std::chrono::duration<double>(now - last).count(),
+		};
+		step = drawnSceneStep(frame, step, tick);
+		last = now;
+	}
+	printWindowSummary(step.loop, started);
+	return step;
+}
+
+void runSceneLoop(const WindowView& view, SceneView& scene, const ViewerOptions& options) {
+	const bool screenshot  = !options.out.empty();
+	const Buffer readback  = createdHostBuffer(view.device, VkDeviceSize(scene.size.width) * scene.size.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+	const SceneFrame frame = {
+		.view     = view,
+		.scene    = scene,
+		.readback = screenshot ? &readback : nullptr,
+	};
+	const SceneStep step = ranSceneSteps(frame, options);
+	finishMaintenance(scene);
+	droppedQueue(*scene.link);
+	waitForBuilds(*scene.link);
+	if (step.loop.presented > 0) {
+		printPassTimes(view.device, scene.timing, runningPassNames(scene.passes));
+		writtenScreenshot(frame, options);
+	}
+	printTreeSummary(scene);
+	destroySwapchain(view.device, step.loop.swapchain);
+	destroyBuffer(view.device, readback);
+}
+
+void viewSceneInWindow(const ViewerOptions& options) {
+	const VkExtent2D opening = {
+		std::max(options.width, patternWidth),
+		std::max(options.height, patternHeight),
+	};
+	const WindowView view            = openedWindowView(options, opening);
+	std::unique_ptr<SceneView> scene = openedSceneView(view.device, options);
+	sizedInPixels(view.window, scene->size);
+	SDL_SetWindowTitle(view.window, (scene->name + " · building the tree").c_str());
+	runSceneLoop(view, *scene, options);
+	closeSceneView(*scene);
+	closeWindowView(view);
 }
 
 void viewInWindow(const ViewerOptions& options) {
-	const WindowView view = openedWindowView(options);
-	runWindowLoop(view, options);
+	if (!options.scene.empty()) {
+		viewSceneInWindow(options);
+		return;
+	}
+	const VkExtent2D size = {
+		options.width > 0 ? options.width : patternWidth,
+		options.height > 0 ? options.height : patternHeight,
+	};
+	const WindowView view = openedWindowView(options, size);
+	runPatternLoop(view, options, size);
 	closeWindowView(view);
 }
 

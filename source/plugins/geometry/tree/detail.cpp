@@ -167,6 +167,7 @@ Plan pendingPlan() {
 		.seamed   = false,
 		.leafKind = LeafKind::Held,
 		.loosened = 0,
+		.sides    = { 0xFFFFFFFFu, 0xFFFFFFFFu },
 	};
 }
 

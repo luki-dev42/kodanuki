@@ -1,0 +1,59 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "tree.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = hitsBinding, rgba32f) uniform readonly image2D hits;
+layout(binding = visibilityBinding, r16f) uniform writeonly image2D visibility;
+
+const float sharpFootprints = 32.0;
+
+float traced(uvec2 pixel) {
+	const vec4 record = imageLoad(hits, ivec2(pixel));
+	if (record.x < 0.0) {
+		return 1.0;
+	}
+	const vec3 sun = treeFrame.sun.xyz;
+	const vec3 n   = recordNormal(record);
+	if (dot(n, sun) <= 0.0) {
+		return 0.0;
+	}
+	if (floatBitsToUint(record.z) == standInMaterial) {
+		return 1.0;
+	}
+	const float footprint = record.x * 2.0 * length(camera.up.xyz) / float(camera.height);
+	const vec3 start      = pixelRay(pixel) * record.x + n * max(max(2.0 * footprint, 2.0 * record.w), 1e-3);
+	const TreeRay ray     = TreeRay(start, sun, 3.0e38, false, true, sharpFootprints * footprint + 1.0, noWithin);
+	return walkedTree(ray).hit ? 0.0 : 1.0;
+}
+
+void tracedPixel(uvec2 pixel) {
+	if (pixel.x >= camera.width || pixel.y >= camera.height) {
+		return;
+	}
+	imageStore(visibility, ivec2(pixel), vec4(traced(pixel)));
+}
+
+void tracedBlock(uvec2 block) {
+	if (block.x >= camera.width || block.y >= camera.height) {
+		return;
+	}
+	const uint turn    = blockTurn();
+	const uvec2 chosen = min(block + uvec2(turn & 1u, turn >> 1), uvec2(camera.width, camera.height) - 1u);
+	const float lit    = traced(chosen);
+	for (uint k = 0u; k < 4u; ++k) {
+		const uvec2 pixel = block + uvec2(k & 1u, k >> 1);
+		if (pixel.x < camera.width && pixel.y < camera.height) {
+			imageStore(visibility, ivec2(pixel), vec4(lit));
+		}
+	}
+}
+
+void main() {
+	if ((camera.flags & halfFlag) != 0u) {
+		tracedBlock(gl_GlobalInvocationID.xy * 2u);
+		return;
+	}
+	tracedPixel(gl_GlobalInvocationID.xy);
+}

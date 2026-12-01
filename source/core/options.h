@@ -4,6 +4,7 @@
 #include "core/pixels.h"
 #include "core/stopping.h"
 #include "sdf/scene.h"
+#include "shared/command_line.h"
 #include "syntax/evaluator.h"
 
 #include <cstdint>
@@ -124,24 +125,17 @@ struct Choices {
 	 */
 	bool keepPages;
 	/**
+	 * Whether `geometry/tree` writes the paint a reader that evaluates
+	 * no program needs (Growth::paintWords): `build/faced_hits`'
+	 * paint-only and split words and a filled leaf's side paints. The
+	 * renderer leaves it off and reads the field; the GPU viewer sets it.
+	 */
+	bool paintWords;
+	/**
 	 * How many megabytes `geometry/tree` reserves for its arrays, 0 for a
 	 * quarter of the machine's memory; at most 16 GiB either way.
 	 */
 	double reserve;
-};
-
-/**
- * A program's command line, as main() receives it.
- */
-struct CommandLine {
-	/**
-	 * How many words.
-	 */
-	int count;
-	/**
-	 * The words; the first is the program.
-	 */
-	char** values;
 };
 
 /**

@@ -634,12 +634,13 @@ Plan classified(const std::vector<Program>& programs, const Asked& asked) {
 	const std::vector<ObjectSlot> slots;
 
 	const CellQuery query = {
-		.programs  = cell,
-		.slots     = slots,
-		.box       = asked.box,
-		.tolerance = asked.tolerance,
-		.deeper    = asked.deeper,
-		.faces     = true,
+		.programs   = cell,
+		.slots      = slots,
+		.box        = asked.box,
+		.tolerance  = asked.tolerance,
+		.deeper     = asked.deeper,
+		.faces      = true,
+		.paintWords = false,
 	};
 
 	return classifyCell(query);
@@ -941,12 +942,13 @@ void checkPackRoundTrip() {
 	const std::vector<ObjectSlot> slots;
 
 	const GrowContext context = {
-		.scene    = file.scene,
-		.slots    = slots,
-		.detail   = detail,
-		.depthCap = 7,
-		.faces    = true,
-		.sharp    = false,
+		.scene      = file.scene,
+		.slots      = slots,
+		.detail     = detail,
+		.depthCap   = 7,
+		.faces      = true,
+		.paintWords = false,
+		.sharp      = false,
 	};
 
 	const Subtree octree = growSubtree(context, rootSprout(context, region));
@@ -1025,12 +1027,13 @@ Plan seamPlan(const std::vector<Program>& programs, const Box& box) {
 	const std::vector<ObjectSlot> slots;
 
 	const CellQuery query = {
-		.programs  = cell,
-		.slots     = slots,
-		.box       = box,
-		.tolerance = 2e-4,
-		.deeper    = true,
-		.faces     = false,
+		.programs   = cell,
+		.slots      = slots,
+		.box        = box,
+		.tolerance  = 2e-4,
+		.deeper     = true,
+		.faces      = false,
+		.paintWords = false,
 	};
 
 	return classifyCell(query);
@@ -1193,12 +1196,13 @@ CellKind plannedKind(const Scene& scene, const Detail& detail) {
 	const std::vector<ObjectSlot> slots;
 
 	const GrowContext context = {
-		.scene    = scene,
-		.slots    = slots,
-		.detail   = detail,
-		.depthCap = 8,
-		.faces    = false,
-		.sharp    = false,
+		.scene      = scene,
+		.slots      = slots,
+		.detail     = detail,
+		.depthCap   = 8,
+		.faces      = false,
+		.paintWords = false,
+		.sharp      = false,
 	};
 
 	return planCell(context, rootSprout(context, region)).kind;

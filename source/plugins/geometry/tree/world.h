@@ -25,7 +25,8 @@ struct BuiltGeometry {
  * Make the tree a scene is drawn with: its objects' boxes
  * (objectBoxes()), its region from them and its tiles (boxedRegion(),
  * heldBoxes()), the Detail of its frame and a tree over them that grows
- * where rays go (lazyTree()).
+ * where rays go (lazyTree()), carrying the paint words where the
+ * choices ask for them (Choices.paintWords, Growth::paintWords).
  *
  * @param file The scene.
  * @param choices The members and settings.

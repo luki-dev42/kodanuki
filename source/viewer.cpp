@@ -1,4 +1,4 @@
-#include "core/options.h"
+#include "shared/command_line.h"
 #include "viewer/headless.h"
 #include "viewer/options.h"
 #include "viewer/window.h"
@@ -9,15 +9,12 @@ using namespace kodanuki;
 using namespace kodanuki::viewer;
 
 int main(int argc, char** argv) {
+	std::setvbuf(stdout, nullptr, _IOLBF, 0);
 	const CommandLine arguments = {
 		.count  = argc,
 		.values = argv,
 	};
 	const ViewerOptions options = viewerOptions(arguments);
-	if (!options.scene.empty()) {
-		std::fprintf(stderr, "kodanuki_view: %s: scenes are not drawn yet, only the test pattern\n", options.scene.c_str());
-		return 1;
-	}
 	if (options.headless) {
 		drawHeadless(options);
 		return 0;

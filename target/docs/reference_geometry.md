@@ -239,14 +239,26 @@ across frames.
   cell's list it comes from (7 bits) and how far it stands from that
   object's least leaf (16 bits), so it follows the object wherever the
   scene lists it; a face whose leaf does not fit reads it from the field.
-  A face that is not exact gets a paint-only word where its leaf is not
-  its object's last leaf: a reader that evaluates no program (the GPU
-  viewer) wears it, the CPU passes it by and reads the field.
+- **Paint words** (`Choices.paintWords`, `Growth::paintWords`, off by
+  default). A reader that evaluates no program (the GPU viewer) cannot
+  read a leaf from the field, so with the option on the tree also
+  writes what such a reader wears; the CPU passes it all by and reads
+  the field. A face that is not exact, or an exact face whose leaf is
+  not one, gets a paint-only word: the leaf most points of the face on
+  the cell's surface read, else the leaf of the programs whose own
+  surface the face is, where it is not its object's last leaf. A face
+  whose points read two leaves, one on each side of another face of the
+  run, gets a paint word for each and a split word that says which side
+  wears which. A filled leaf keeps up to two paints of its sides
+  (`SolidLeaf::sides`), read where the surface lies on a side, for a ray
+  that enters it from a neighbour. With the option off, none of this is
+  sampled or written; `SolidLeaf` keeps the two side words either way
+  (8 bytes a filled leaf).
 - **Drawn while it grows.** A program that draws the tree while it
   grows (the GPU viewer) sets, besides `Choices.forgiving`,
-  `keepStale`, `keepPages` and `reserve`, and takes each tile's leaves as
-  it is placed, before any node names them (`Growth::tilePlaced`). The
-  renderer sets none of them.
+  `keepStale`, `keepPages`, `paintWords` and `reserve`, and takes each
+  tile's leaves as it is placed, before any node names them
+  (`Growth::tilePlaced`). The renderer sets none of them.
 - **Counters.** `bytes.tree` (what the tree holds, free spans left out,
   tiles in), `nodes.opened`, `nodes.reset`, `nodes.forgotten`,
   `tree.rooted`, `tiles.evaluated`, `tiles.seconds` (the wall time of the

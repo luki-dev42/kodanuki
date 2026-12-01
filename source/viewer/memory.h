@@ -1,5 +1,6 @@
 #pragma once
 
+#include "shared/image.h"
 #include "viewer/device.h"
 
 #include <vulkan/vulkan.h>
@@ -50,9 +51,9 @@ struct ImageShape {
 };
 
 /**
- * A device-local 2D image that shaders write and transfers read and
- * write, with its own allocation and a view; it lives in the GENERAL
- * layout.
+ * A device-local 2D image that shaders write and sample and transfers
+ * read and write, with its own allocation and a view; it lives in the
+ * GENERAL layout.
  */
 struct StorageImage {
 	/**
@@ -124,6 +125,16 @@ struct LayoutChange {
 Buffer createdHostBuffer(const Device& device, VkDeviceSize size, VkBufferUsageFlags usage);
 
 /**
+ * Return a buffer in the device's own memory, which only the GPU
+ * reads and writes; `mapped` is null.
+ *
+ * @param device The device.
+ * @param size The size in bytes.
+ * @param usage What the buffer is used for.
+ */
+Buffer createdDeviceBuffer(const Device& device, VkDeviceSize size, VkBufferUsageFlags usage);
+
+/**
  * Destroy a buffer and free its allocation.
  *
  * @param device The device.
@@ -147,6 +158,14 @@ StorageImage createdStorageImage(const Device& device, const ImageShape& shape);
  * @param image The image.
  */
 void destroyStorageImage(const Device& device, const StorageImage& image);
+
+/**
+ * Return a sampler that reads an image's one level bilinearly, clamped
+ * at its edges; destroyed with vkDestroySampler.
+ *
+ * @param device The device.
+ */
+VkSampler createdBilinearSampler(const Device& device);
 
 /**
  * Return the subresource range of a colour image's one level and layer.
@@ -193,5 +212,15 @@ void recordLayoutChange(VkCommandBuffer commands, const LayoutChange& change);
  * @param buffer The buffer, four bytes a texel for rgba8.
  */
 void recordReadback(VkCommandBuffer commands, const StorageImage& image, const Buffer& buffer);
+
+/**
+ * Return the rgba8 bytes a read back left in a host buffer as an image
+ * of shares (byte / 255), alpha dropped: writeUngradedPpm() writes the
+ * same bytes back.
+ *
+ * @param readback The host buffer, four bytes a pixel.
+ * @param size The image's size in pixels.
+ */
+Image readBackImage(const Buffer& readback, VkExtent2D size);
 
 }

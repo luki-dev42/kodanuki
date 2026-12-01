@@ -77,6 +77,15 @@ struct Device {
 	 * Signalled when the submitted commands are done.
 	 */
 	VkFence done;
+	/**
+	 * Whether the device maps host memory as buffers
+	 * (VK_EXT_external_memory_host), which a scene's tree needs.
+	 */
+	bool hostImport;
+	/**
+	 * The alignment a host pointer it maps must have, in bytes.
+	 */
+	VkDeviceSize importAlignment;
 };
 
 /**
@@ -121,6 +130,10 @@ void closeInstance(const Instance& instance);
  * Return the first GPU that is not a CPU, with a queue family that
  * computes, does graphics, writes timestamps and presents to the
  * surface, opened with its queue, command buffer and fence.
+ *
+ * Its shaders may store single bytes (8-bit storage, 8-bit integers),
+ * and it maps host memory as buffers where it can
+ * (VK_EXT_external_memory_host).
  *
  * No such GPU prints a message and exits 1.
  *

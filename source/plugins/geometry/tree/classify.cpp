@@ -56,6 +56,7 @@ Plan blankPlan(CellKind kind, const CellPrograms& programs) {
 		.seamed   = false,
 		.leafKind = LeafKind::Held,
 		.loosened = 0,
+		.sides    = { 0xFFFFFFFFu, 0xFFFFFFFFu },
 	};
 }
 
@@ -229,6 +230,33 @@ Faces faceSearch(const CellQuery& query, const Cell& cell) {
 	return provedFaces(mergedFaces(cell), cell);
 }
 
+Plan leafPlan(const CellQuery& query, CellKind kind, const CellPrograms& programs) {
+	Plan plan = blankPlan(kind, programs);
+	if (kind != CellKind::Filled || !query.paintWords) {
+		return plan;
+	}
+	const Faces none = {
+		.faces      = {},
+		.table      = {},
+		.candidates = 0,
+		.crowded    = false,
+		.trimmed    = false,
+	};
+
+	const RunQuery sided = {
+		.faces      = none,
+		.programs   = programs.programs,
+		.objects    = programs.objects,
+		.slots      = query.slots,
+		.box        = query.box,
+		.tolerance  = query.tolerance,
+		.paintWords = query.paintWords,
+	};
+
+	plan.sides = passSolidSides(sided);
+	return plan;
+}
+
 std::optional<Plan> facedPlan(const CellQuery& query, const CellPrograms& programs) {
 	const Cell cell = {
 		.programs  = programs.programs,
@@ -241,16 +269,17 @@ std::optional<Plan> facedPlan(const CellQuery& query, const CellPrograms& progra
 		return std::nullopt;
 	}
 	if (faces.faces.empty()) {
-		return blankPlan((faces.table[0] & 1u) != 0 ? CellKind::Filled : CellKind::Empty, programs);
+		return leafPlan(query, (faces.table[0] & 1u) != 0 ? CellKind::Filled : CellKind::Empty, programs);
 	}
 
 	const RunQuery written = {
-		.faces     = faces,
-		.programs  = programs.programs,
-		.objects   = programs.objects,
-		.slots     = query.slots,
-		.box       = query.box,
-		.tolerance = query.tolerance,
+		.faces      = faces,
+		.programs   = programs.programs,
+		.objects    = programs.objects,
+		.slots      = query.slots,
+		.box        = query.box,
+		.tolerance  = query.tolerance,
+		.paintWords = query.paintWords,
 	};
 
 	const FaceRun run = facesRun(written);
@@ -469,7 +498,7 @@ bool patchSkipped(const CellQuery& query, const CellPrograms& programs) {
 Plan classifyCell(const CellQuery& query) {
 	const CellCut cut = cutCell(query.programs, query.box);
 	if (cut.occupancy != Occupancy::Surface) {
-		return blankPlan(cutKind(cut.occupancy), cut.programs);
+		return leafPlan(query, cutKind(cut.occupancy), cut.programs);
 	}
 	if (query.faces) {
 		const std::optional<Plan> faced = facedPlan(query, cut.programs);

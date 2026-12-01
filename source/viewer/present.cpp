@@ -59,7 +59,8 @@ void recordPresent(VkCommandBuffer commands, const Present& present) {
 	recordBarrier(commands, before, after);
 	recordPipeline(commands, present.pipeline);
 	vkCmdPushConstants(commands, present.pipeline.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(flags), &flags);
-	recordDispatch(commands, present.shown.shape.width, present.shown.shape.height);
+	const VkExtent2D lanes = { present.shown.shape.width, present.shown.shape.height };
+	recordDispatch(commands, lanes, workgroupSide);
 }
 
 }

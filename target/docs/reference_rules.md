@@ -16,8 +16,9 @@ a dropped rule is deleted.
    on its own.
 3. No dependencies beyond the C++ standard library for the core and
    the plugins. The viewer alone also uses Vulkan, SDL3 and glslc
-   (which compiles its shaders at build time); the renderer and the
-   tests build without them. The scripts under `target/` use the
+   (which compiles its shaders at build time, and its light pass with
+   the scene's patterns at load; without glslc at load the patterns
+   show flat colours); the renderer and the tests build without them. The scripts under `target/` use the
    Python standard library only.
 4. Colour is spectral (hero wavelengths), with dispersion, thin films
    and media.
@@ -97,7 +98,8 @@ a dropped rule is deleted.
     viewer's program; it reads its flags and opens the window or draws
     headless. The viewer's C++ lives in `source/viewer/`, its GLSL
     compute shaders in `source/shader/` (a `.comp` is a pass, a `.glsl`
-    a part passes include). The core lives in
+    a part passes include, a `_layout.h` the binding numbers and GPU
+    structs the GLSL and the C++ share, with no source of its own). The core lives in
     `source/core/`, the foundation in `source/shared/`, `math/`,
     `sdf/` and `syntax/` (rule 57), and each plugin in
     `source/plugins/<point>/<name>/`, as `feature/clouds`
@@ -156,8 +158,10 @@ a dropped rule is deleted.
 40. Structs have no default member values, and every initialiser names
     every field (enforced by -Werror=missing-field-initializers), except
     the positional initialisers of primitive-like types that rule 39
-    allows. Common values come from functions (`rootContext()`,
-    `defaultRender()`).
+    allows, and Vulkan's feature and property structs
+    (`VkPhysicalDevice*Features`, `VkPhysicalDevice*Properties`), which
+    start from `{}` and name only the fields they turn on. Common values
+    come from functions (`rootContext()`, `defaultRender()`).
 41. `template <...>` stands on its own line above the function.
 42. The number types and their functions live in `kodanuki::math`.
 43. Every enum, struct, field and function in a header has a
@@ -181,9 +185,26 @@ a dropped rule is deleted.
     A comment says what the code is and does; where it came from belongs
     in the commit message and the notes.
 48. The interactive viewer is its own program, `kodanuki_view`, on
-    the GPU (Vulkan compute passes, an SDL3 window). It draws a test
-    pattern, in a window or headless into a PPM. The CPU renderer holds
-    no viewer, and no plugin serves one.
+    the GPU (Vulkan compute passes, an SDL3 window). It loads a scene
+    with the renderer's own front end and grows the renderer's lazy
+    tree where the GPU's rays ask for it; it draws the first hit of
+    each pixel's camera ray shaded (its colour or pattern lit by the
+    sun where the sun sees it and by the sky, glass by its mirror and
+    refraction), or as its normal or the cells the ray walked, in a
+    window or headless into a PPM, and a test pattern without a
+    scene. It draws at half the shown size each way by a jittered
+    camera, and a temporal upscaler on the GPU fills the shown frame
+    from this frame and the last (`--upscale off` draws the shown
+    size). It flies: W/S along the view, A/D to its right and left,
+    E/Space and Q/Ctrl along the camera's up and down, Shift four times as fast, the
+    right mouse button turns the view, the wheel scales the speed, and
+    any of them starts the flight from the camera shown; C ends it, and
+    the scene's camera shows again. It plays the scene's clip by the
+    wall clock and loops it; P pauses, the arrows step one clip frame.
+    It loads the scene file again on R and when the file's write time
+    changes (polled every 500 ms); a file that fails keeps the scene
+    shown, with its error on stderr and in the window's title. The CPU
+    renderer holds no viewer, and no plugin serves one.
 49. No local variable that only shortens a name: write
     `coat.axis`, not `const math::Vector& axis = coat.axis;` followed
     by `axis`. A local names a computed value or a step. A local that
@@ -261,3 +282,7 @@ a dropped rule is deleted.
     stamp bytes, which walks read and write at once, go through
     `std::atomic_ref`; every other field of a node is written before its
     state says it is built.
+59. Shaders in `source/shader/` follow the C++ naming, brace, `else`
+    and parameter rules where GLSL allows. A `.glsl` is documented as a
+    header; a `.comp` has no comments, and its pass is described in the
+    C++ header that runs it.

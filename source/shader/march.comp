@@ -1,0 +1,27 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "tree.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = hitsBinding, rgba32f) uniform writeonly image2D hits;
+
+void main() {
+	const uvec2 pixel = gl_GlobalInvocationID.xy;
+	if (pixel.x >= camera.width || pixel.y >= camera.height) {
+		return;
+	}
+	const vec3 direction = pixelRay(pixel);
+	const TreeRay ray    = TreeRay(vec3(0.0), direction, 3.0e38, true, false, 0.0, noWithin);
+	const TreeHit hit    = walkedTree(ray);
+	if (!hit.hit && hit.material == passedMaterial && direction.z < 0.0) {
+		atomicAdd(standInPixels, 1u);
+	}
+	if (hit.hit && hit.material == standInMaterial) {
+		atomicAdd(standInPixels, 1u);
+	}
+	const float last  = camera.view == stepsView ? float(hit.steps) : hit.loosened;
+	const vec4 missed = vec4(-1.0, 0.0, uintBitsToFloat(hit.material), float(hit.steps));
+	const vec4 met    = vec4(hit.t, uintBitsToFloat(packSnorm2x16(octahedral(hit.normal))), uintBitsToFloat(hit.material), last);
+	imageStore(hits, ivec2(pixel), hit.hit ? met : missed);
+}

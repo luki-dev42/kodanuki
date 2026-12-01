@@ -6,6 +6,7 @@
 #include "plugins/geometry/tree/build.h"
 #include "plugins/geometry/tree/detail.h"
 #include "plugins/geometry/tree/walk.h"
+#include "shared/command_line.h"
 #include "shared/image.h"
 
 #include <algorithm>
@@ -127,11 +128,8 @@ std::vector<std::string> runWords(const GenericRun& run, int seed) {
 
 void drawnRun(const GenericRun& run, int seed) {
 	std::vector<std::string> words = runWords(run, seed);
-	std::vector<char*> values;
-	for (std::string& word : words) {
-		values.push_back(word.data());
-	}
-	const CommandLine arguments = {
+	std::vector<char*> values      = wordValues(words);
+	const CommandLine arguments    = {
 		.count  = int(values.size()),
 		.values = values.data(),
 	};

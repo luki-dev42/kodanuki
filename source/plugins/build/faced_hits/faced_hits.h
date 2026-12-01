@@ -55,20 +55,51 @@ struct FacedFace {
  * at points of the face that lie on the cell's surface; faces whose
  * leaf is not one (pieces of several leaves on one side, merged faces,
  * duplicated surfaces, ties that are not hidden contact) are left to
- * the field. Then up to three words of paint only, alike with the top
- * bit set: the leaf a face that is not exact paints (the cell's one
- * leaf, else the one most of 27 points projected onto the face read)
- * where it is not the last leaf of the face's owner object, which a
- * reader that evaluates no program (the GPU viewer) wears otherwise;
- * facedFace() passes them by, so the CPU reads such a face's leaf from
- * the field. Nothing is written where nothing is known.
+ * the field. Where the run carries the paint a reader that evaluates
+ * no program needs (RunQuery::paintWords, off for the renderer), up to
+ * three words of paint only follow, alike with the top bit set, for a
+ * face that is not exact or an exact face left to the field: the
+ * cell's one leaf, else the leaf most of 27 points projected onto the
+ * face read where they lie on the cell's surface; else the
+ * leaf of the programs whose own surface the points are on; else the
+ * leaf the field reads within 5% of the cell's width. It is written
+ * where it is not the last leaf of the face's owner object (of the
+ * list's first program where no one program gives the face), which a
+ * reader that evaluates no program (the GPU viewer) wears otherwise.
+ * Where the points on the cell's surface read two leaves, one on each
+ * side of another face, the face gets a paint word for each instead,
+ * and a split word (no faces in its low byte; up to two splits of 10
+ * bits from bit 8: the face, the other face, the place of the word
+ * worn where the other face is negative, and a set bit) tells which a
+ * hit wears; it is left out where the run has seven pass words
+ * already. facedFace() passes paint-only and split words by, so the CPU
+ * reads such a face's leaf from the field. Nothing is written where
+ * nothing is known.
  *
  * @param query The run's faces, its cell and the cell's cut programs.
  */
 std::vector<std::uint32_t> facedWords(const RunQuery& query);
 
 /**
- * Return the faced words of a run whose faces are folded to those kept.
+ * Return what a filled cell's sides wear for a reader that evaluates no
+ * program (SolidLeaf::sides). Each side reads the field's own source
+ * rule at 9 points of it, those within 5% of the cell's width of the
+ * surface (none where the side's centre reads deeper than 0.76 of the
+ * cell's width, which no point of the side can then be); its paint is
+ * the leaf most of them read. Two of the paints
+ * are kept, the one most sides wear first, each with the mask of its
+ * sides; a side with no reading, or with a paint left out, has none.
+ * None where the build leaves this plugin out or the cell carries no
+ * paint words (RunQuery::paintWords).
+ *
+ * @param query The cell and its cut programs; its faces are not read.
+ */
+std::array<std::uint32_t, 2> solidSides(const RunQuery& query);
+
+/**
+ * Return the faced words of a run whose faces are folded to those kept:
+ * masks and split faces renumbered, a word left with no face cleared,
+ * and a split whose face or other face is gone dropped.
  *
  * @param words The run's faced words.
  * @param count How many there are.

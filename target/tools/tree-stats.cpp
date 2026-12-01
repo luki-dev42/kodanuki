@@ -514,6 +514,9 @@ int main(int argc, char** argv) {
 		.faces     = options.faces,
 		.memory    = std::size_t(1) << 40,
 		.forgiving = false,
+		.keepStale = false,
+		.keepPages = false,
+		.reserve   = 0,
 	};
 
 	const Clock::time_point start = Clock::now();

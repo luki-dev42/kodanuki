@@ -52,6 +52,10 @@ std::vector<std::uint32_t> passRunWords(const RunQuery& query) {
 	return facedWords(query);
 }
 
+std::array<std::uint32_t, 2> passSolidSides(const RunQuery& query) {
+	return solidSides(query);
+}
+
 std::vector<std::uint32_t> passFoldedWords(const std::uint32_t* words, std::uint32_t count, std::uint32_t kept) {
 	return foldedFacedWords(words, count, kept);
 }

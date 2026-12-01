@@ -1,0 +1,184 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "tree.glsl"
+#include "shading.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = hitsBinding, rgba32f) uniform readonly image2D hits;
+layout(binding = specularBinding, rgba16f) uniform writeonly image2D specular;
+
+const uint glassInterfaces = 4u;
+
+struct Arrival {
+	vec3 direction;
+	float span;
+	vec3 kept;
+	float lit;
+};
+
+struct GlassPath {
+	vec3 origin;
+	vec3 direction;
+	float side;
+	vec3 through;
+	float span;
+	uint glass;
+	uint crossings;
+	float inside;
+};
+
+struct GlassEntry {
+	vec3 at;
+	vec3 view;
+	vec3 normal;
+	float span;
+	float loosened;
+	uint material;
+	float lit;
+};
+
+float lift(float span, float loosened) {
+	return max(max(4.0 * span * length(camera.up.xyz) / float(camera.height), 2.0 * loosened), 1e-3);
+}
+
+float dielectric(float facing, float ratio) {
+	const float leftover = 1.0 - ratio * ratio * (1.0 - facing * facing);
+	if (leftover <= 0.0) {
+		return 1.0;
+	}
+	const float onward        = sqrt(leftover);
+	const float perpendicular = (ratio * facing - onward) / (ratio * facing + onward);
+	const float parallel      = (ratio * onward - facing) / (ratio * onward + facing);
+	return 0.5 * (perpendicular * perpendicular + parallel * parallel);
+}
+
+vec3 brought(TreeHit hit, Arrival arrival) {
+	if (!hit.hit) {
+		return skySeen(arrival.direction);
+	}
+	const vec3 albedo  = hit.material < treeFrame.flags.w ? materials[hit.material].albedo.xyz : vec3(0.4);
+	const vec3 sun     = arrival.lit * treeFrame.sunPower.xyz * (max(dot(hit.normal, treeFrame.sun.xyz), 0.0) / 3.14159265);
+	const vec3 ambient = ambientLight(hit.normal);
+	const vec3 light   = albedo * arrival.kept * (sun + ambient);
+	return mix(light, skySeen(horizonward(arrival.direction)), 1.0 - exp(-arrival.span / 30000.0));
+}
+
+void crossedInterface(inout GlassPath path, vec3 q, vec3 normal, float loosened) {
+	const vec3 facing   = dot(normal, path.direction) <= 0.0 ? normal : -normal;
+	const float index   = materials[path.glass].absorb.w;
+	const float ratio   = path.side > 0.0 ? 1.0 / index : index;
+	const vec3 onward   = refract(path.direction, facing, ratio);
+	const float off     = lift(path.span, loosened);
+	path.crossings     += 1u;
+	if (dot(onward, onward) == 0.0) {
+		path.direction = reflect(path.direction, facing);
+		path.origin    = q + facing * off;
+		return;
+	}
+	if (path.crossings > 1u) {
+		path.through *= 1.0 - dielectric(max(dot(-path.direction, facing), 0.0), ratio);
+	}
+	path.direction = normalize(onward);
+	path.origin    = q - facing * off;
+	path.side      = -path.side;
+	if (path.side < 0.0) {
+		path.inside += off;
+	}
+}
+
+vec3 refracted(GlassEntry entry) {
+	GlassPath path = GlassPath(entry.at, entry.view, 1.0, vec3(1.0), entry.span, entry.material, 0u, 0.0);
+	crossedInterface(path, entry.at, entry.normal, entry.loosened);
+	for (uint segment = 0u; segment < 2u * glassInterfaces + 1u; ++segment) {
+		const bool inGlass = path.side < 0.0;
+		const TreeRay ray  = TreeRay(path.origin, path.direction, 3.0e38, true, false, 0.0, inGlass ? path.glass : noWithin);
+		TreeHit hit        = walkedTree(ray);
+		const vec3 q       = path.origin + path.direction * hit.t;
+		if (hit.hit) {
+			path.span += hit.t;
+		}
+		if (hit.hit && inGlass) {
+			path.inside  += hit.t;
+			path.through *= exp(-materials[path.glass].absorb.xyz * hit.t);
+		}
+		const bool more = hit.hit && path.crossings <= glassInterfaces;
+		if (more && inGlass && hit.material == path.glass) {
+			crossedInterface(path, q, hit.normal, hit.loosened);
+			continue;
+		}
+		if (more && !inGlass && isGlass(hit.material) && path.crossings < glassInterfaces) {
+			path.glass = hit.material;
+			crossedInterface(path, q, hit.normal, hit.loosened);
+			continue;
+		}
+		if (inGlass && !hit.hit) {
+			return vec3(0.0);
+		}
+		hit.hit               = hit.hit && !(inGlass && hit.material == path.glass);
+		const Arrival arrival = Arrival(path.direction, path.span, exp(-materials[entry.material].absorb.xyz * path.inside), entry.lit);
+		return path.through * brought(hit, arrival);
+	}
+	return vec3(0.0);
+}
+
+vec4 glassLight(uvec2 pixel) {
+	const vec4 record = imageLoad(hits, ivec2(pixel));
+	if (record.x < 0.0) {
+		return vec4(0.0);
+	}
+	const uint material = floatBitsToUint(record.z);
+	if (!isGlass(material)) {
+		return vec4(0.0);
+	}
+	const vec3 n            = recordNormal(record);
+	const vec3 direction    = pixelRay(pixel);
+	const vec3 r            = normalize(reflect(direction, n));
+	const vec3 at           = direction * record.x;
+	const TreeRay ray       = TreeRay(at + n * lift(record.x, record.w), r, 3.0e38, true, false, 0.0, noWithin);
+	const TreeHit hit       = walkedTree(ray);
+	const vec3 mirror       = brought(hit, Arrival(r, hit.t + record.x, vec3(1.0), 1.0));
+	const float reflectance = dielectric(max(dot(-direction, n), 0.0), 1.0 / materials[material].absorb.w);
+	const GlassEntry entry  = GlassEntry(at, direction, n, record.x, record.w, material, sunVisibility(pixel));
+	const vec3 through      = refracted(entry);
+	return vec4(reflectance * mirror + (1.0 - reflectance) * through, 1.0);
+}
+
+void tracedPixel(uvec2 pixel) {
+	if (pixel.x >= camera.width || pixel.y >= camera.height) {
+		return;
+	}
+	const vec4 light = glassLight(pixel);
+	if (light.w > 0.0) {
+		imageStore(specular, ivec2(pixel), light);
+	}
+}
+
+void tracedBlock(uvec2 block) {
+	if (block.x >= camera.width || block.y >= camera.height) {
+		return;
+	}
+	const uint turn = blockTurn();
+	vec4 light      = vec4(0.0);
+	for (uint k = 0u; k < 4u && light.w == 0.0; ++k) {
+		const uint chosen = (turn + k) & 3u;
+		light             = glassLight(min(block + uvec2(chosen & 1u, chosen >> 1), uvec2(camera.width, camera.height) - 1u));
+	}
+	if (light.w == 0.0) {
+		return;
+	}
+	for (uint k = 0u; k < 4u; ++k) {
+		const uvec2 pixel = block + uvec2(k & 1u, k >> 1);
+		if (pixel.x < camera.width && pixel.y < camera.height) {
+			imageStore(specular, ivec2(pixel), light);
+		}
+	}
+}
+
+void main() {
+	if ((camera.flags & halfFlag) != 0u) {
+		tracedBlock(gl_GlobalInvocationID.xy * 2u);
+		return;
+	}
+	tracedPixel(gl_GlobalInvocationID.xy);
+}

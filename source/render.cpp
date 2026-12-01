@@ -1,5 +1,6 @@
 #include "core/render.h"
 #include "core/options.h"
+#include "shared/command_line.h"
 
 #include <cstdio>
 #include <utility>

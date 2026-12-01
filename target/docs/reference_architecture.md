@@ -29,10 +29,13 @@ output/           everything generated: build*/, frames, the zip
 
 `make render` builds and draws `SCENE` with `CONFIG`'s plugins and
 settings into `output/<scene>.ppm` (graded) and `.pfm` (linear);
-`make viewer` builds the viewer and opens its window;
-`make test` runs the checks; `make export` builds the renderer for any
-x86-64 with AVX2, once for each set of plugins the configs build off,
-and zips them with the scenes, the configs and the workflow into
+`make viewer` builds the viewer and opens `SCENE` in its window,
+upscaled (the tree's work on 3 threads, its builders on the rest the
+caller allows);
+`make test` runs the checks; `make export` builds the renderer and the
+viewer for any x86-64 with AVX2, once for each set of plugins the
+configs build off, and zips them with the viewer's SDL3 libraries, the
+scenes, the configs and the workflow into
 `output/kodanuki-<version>.zip`; `make clean` deletes `output/`. Three
 configs come with it: `render_final.toml` (final frames, no plugin
 whose effect is Biased), `render_fast.toml` (quick frames at tolerance
@@ -51,7 +54,7 @@ syntax                   lexer, parser, evaluator, compiler
 sdf                      programs, number types, scene data
 math                     vectors, frames, random numbers; wavelengths,
                          Spectrum4, RGB upsampling, CIE
-shared                   grade, PPM, PFM; inParallel()
+shared                   grade, PPM, PFM; inParallel(); the command line
 ```
 
 `shared` and `math` sit side by side at the bottom: neither includes
@@ -287,13 +290,114 @@ function returns the struct, and any files of its own.
 ## The viewer
 
 `kodanuki_view` (`source/viewer.cpp`) is the interactive viewer, on
-the GPU: Vulkan compute passes and an SDL3 window. It draws a test
-pattern: with no scene it opens a window that shows it until Escape,
-the window's close or `--seconds`; `--headless --out image.ppm`
-draws `--frames` frames without a window and writes the last one's
-bytes, `--report` their GPU and wall times as JSON. `--size w h` sets
-the frame (960 by 600 by default), `--validate` runs the Khronos
-validation layer. A scene on its command line is refused.
+the GPU: Vulkan compute passes and an SDL3 window. With a scene it
+draws the first hit of each pixel's camera ray through the scene's
+tree, shaded; without one, a test pattern.
+
+```
+kodanuki_view scene.sdf [--size w h] [--time t] [--view shaded|steps|normals]
+              [--shadows on|off] [--shadow-half on|off] [--specular on|off]
+              [--upscale on|off] [--near metres] [--threads n] [--builders n]
+              [--reserve MB] [--memory MB]
+              [--seconds s] [--validate] [--out image.ppm]
+              [--headless --out image.ppm [--frames n] [--wait] [--report report.json]]
+```
+
+- **The scene.** The renderer's own front end loads it (`readOptions()`
+  with the viewer's size, threads and memory), and the tree is the
+  renderer's lazy tree (reference_geometry.md, Drawn while it grows):
+  stale nodes kept (not in a headless `--wait` run), its pages kept,
+  `--reserve` megabytes reserved (768 by default), tile errors
+  forgiven. The shown frame is the scene's render size unless `--size`
+  says otherwise; it is drawn at half that each way, rounded up, and
+  upscaled, unless `--upscale off` draws it at the shown size.
+  A scene that fails to load at the start prints its error and exits
+  1. The tree's detail follows the shown size.
+- **The frame.** A fixed list of passes (`passes.h`), each a compute
+  shader over the frame with the same bindings
+  (`source/shader/frame_layout.h`), run in order with one barrier
+  after each; a pass the options turn off does not run, and with
+  upscaling the shadow and specular passes run one lane a 2 by 2 block
+  at half rate.
+  - `march`: one camera ray a pixel through the tree's arrays, which
+    the GPU maps where they lie, into the hits; a node the ray meets
+    that is not built is asked for and passed.
+  - `shadow` (`--shadows`, on): a ray from each hit toward the sun,
+    into the sun's visibility; sharp near the surface, loose beyond.
+  - `specular` (`--specular`, on): from each hit on a glass, the
+    mirror ray and the refracted path through the glass and on, mixed
+    by Fresnel.
+  - `light`: each pixel's colour: a hit's material colour, or its
+    pattern's value through its ramp, lit by the sun (Lambert, where
+    the sun sees it) and by the sky and the ground around; a glass its
+    specular light (without that pass, the sky by Fresnel); a miss the
+    sky; far hits fade into the horizon; a Hable filmic curve and the
+    sRGB encoding into the shown bytes. With upscaling it writes each
+    pixel's linear colour and its hit's distance into the lit frame
+    instead (the pass's own flag, `litFlag`).
+  - `upscale` (`--upscale`, on): the lit frame to the shown size, with
+    last frame's upscaled frame. The camera is jittered a subpixel a
+    frame through the four shown pixels' centres within a drawn pixel
+    in turn (`upscale.*`), so each shown pixel is sampled every fourth
+    frame. A shown pixel finds its point in last frame's upscaled frame
+    through last frame's camera, keeps it where the distance matches,
+    clamps it to its drawn neighbours' colours and blends this frame's
+    samples in by how near they land and how far the point moved; where
+    nothing matches it is this frame upsampled (Catmull-Rom). It writes
+    this frame's upscaled frame, which the next frame reads (two history
+    images trade places, a pipeline for each way), and the shown bytes
+    through the filmic curve, dithered. The history starts again at the
+    first frame, on a reload, when C ends the flight, and where the
+    drawn size changed; for a few frames after the camera stops a still
+    pixel takes its own sample over the moving frames' history.
+
+  `--shadow-half` (on with upscaling, off without) traces the shadow
+  and specular rays of one pixel of each 2 by 2 block, the four in
+  turn over the frames, and the block takes it; only the upscaler's
+  history blends the four turns. The light pass also shows the steps view (the
+  cells a camera ray walked, key 1) and the normals view (key 2); the
+  same key again shows the shaded view; `--view` headless. The
+  scene's patterns become GLSL at load (`looks.*`), which glslc
+  compiles into the light pass through memory files; a reload whose
+  patterns changed compiles it again, and where glslc fails the light
+  pass keeps the last ones and the error shows as a load's would.
+  Where glslc fails at the start (none on the `PATH`), stderr says so
+  and the light pass is the one built without the patterns, which
+  shows each patterned material at its ramp's middle.
+  `--near` metres (1000): asks met that near are built first.
+- **The tree's work.** Between frames the GPU's asks go to the
+  builders (`--builders` threads), nearest first, each building two
+  levels of its children in view after it. A maintenance thread readies
+  the tree for the view (the reach, the tiles, refinement, forgetting)
+  while the GPU draws on; the builders wait for it. The tiles' leaves
+  reach the GPU as each tile is placed.
+- **Flight.** W/S along the view, A/D to its right and left, E/Space and
+  Q/Ctrl along the camera's up and down, Shift four times as fast; the right mouse
+  button held turns the view; the wheel scales the speed (1.25 a step).
+  Any of them starts the flight from the camera shown, at the distance
+  from the eye to the target in two seconds; C ends the flight, and the
+  scene's (or the clip's) camera shows again.
+- **Clip.** The scene's clip plays by the wall clock and loops; P
+  pauses, Left and Right step one clip frame; `--time` shows a still.
+  A scene that reads `time` is loaded again at each clip frame's time
+  by the maintenance, and the tree follows it; the frame that takes
+  the load shows its camera, unless the flight steers.
+- **Reload.** R, or a change of the file's write time (polled every
+  500 ms), loads the scene again at the clip's time and the tree
+  follows it (or is built anew where it cannot). A file that fails
+  keeps the scene shown; its error goes to stderr as `reload:
+  file:line:column: message` and stays in the window's title until a
+  load succeeds.
+- **Window.** At most 30 frames a second; the title shows the clip's
+  time, the GPU time, frames a second, the asks, the pixels that showed
+  a node not built yet and the tree's nodes. Escape or the window's
+  close quits; `--out` writes the last frame shown.
+- **Headless.** `--headless --out` draws `--frames` frames (frame k at
+  the clip's k / 30 s, through its camera: a scene that reads `time`
+  takes each frame's load before the frame is drawn) and writes the
+  last one's bytes, `--report` their GPU and wall times as JSON;
+  `--wait` draws each frame again, the builds it asked for waited for,
+  until it asks for nothing.
 
 ```
 source/viewer.cpp    reads the flags (ViewerOptions), runs the window or headless
@@ -302,19 +406,50 @@ source/viewer/
   device.*           Vulkan instance, device, its one queue, command buffer, fence
   memory.*           buffers, storage images, barriers, the read back
   pipeline.*         compute pipelines, their sets, the shaders' SPIR-V words
+                     (and the light pass built without the scene's patterns)
   timing.*           GPU timestamps around each pass, the headless report
+  link.*             the scene and its tree on the CPU: load, reload, ready for a view
+  builders.*         the threads that build the nodes the GPU asks for
+  maintenance.*      the tree's work between frames, on a thread of its own
+  leaves.*           tile leaves' materials and slots' last leaves for the GPU
+  tops.*             the highest point over each column, for skipping air
+  upload.*           the tree's arrays mapped for the GPU, its buffers, the frame block
+  looks.*            the materials, the ramps' stops, the patterns as GLSL, glslc
+  passes.*           the frame's passes as data: march, shadow, specular, light, upscale
+  upscale.*          the upscale pass's jittered camera and last frame's camera
+  scene_view.*       a scene drawn on the GPU: link, buffers, passes, step
+  fly.*              the flight
+  clip.*             the clip's play: pause, step, loop
+  watch.*            the scene file's write time
+  input.*            the window's events as the person's input
   present.*          the present pass: linear frame to dithered 8-bit levels
   test_pattern.*     the frame without a scene: pattern and present passes
   swapchain.*        the window's swapchain and the blit into it
-  window.*           the SDL window and its loop (30 frames a second at most)
-  headless.*         the same frame without a window, into a PPM
-source/shader/       GLSL: test_pattern.comp, present.comp, dither.glsl
+  window.*           the SDL window and its loop
+  headless.*         the same frames without a window, into a PPM
+source/shader/       GLSL: march.comp, shadow.comp, specular.comp, light.comp,
+                     upscale.comp, tree.glsl, frame.glsl, shading.glsl,
+                     screen.glsl, upscale.glsl, frame_layout.h
+                     (bindings and GPU structs shared with the C++),
+                     test_pattern.comp, present.comp, dither.glsl
 ```
 
-The window blits the present pass's rgba8 image into its swapchain,
-and a headless run reads the same image back, so both show the same
-bytes. glslc compiles the shaders at build time into SPIR-V words the
-program carries; nothing is cached on disk. The build makes
-`kodanuki_view` only where SDL3, Vulkan and glslc are found, and skips
-it with a notice otherwise; `kodanuki` and the tests never need them.
-A Vulkan or SDL error prints its message and exits 1 (rule 19).
+Threads: the main thread owns the window, the input and the GPU's
+submissions, and holds the link's drawing lock while the GPU draws;
+the builders and the maintenance thread belong to the link, and the
+locks they share are named in `link.h` alone.
+
+The window blits the shown rgba8 image into its swapchain, and a
+headless run reads the same image back, so both show the same bytes.
+glslc compiles the shaders at build time into SPIR-V words the program
+carries, and preprocesses the light pass into source the program
+carries for the compile at load; nothing is cached on disk. The build makes `kodanuki_view`
+only where SDL3, Vulkan and glslc are found, and skips it with a
+notice otherwise; `kodanuki` and the tests never need them (the tests
+check the flight, `viewer/fly.cpp`, alone). A Vulkan or SDL error
+prints its message and exits 1 (rule 19); so does a GPU that cannot
+map host memory (VK_EXT_external_memory_host) when a scene is drawn,
+or whose push constants cannot hold the passes' camera block (160
+bytes; Vulkan promises only 128). The export carries `kodanuki_view`
+with the SDL3 libraries it links, which the workflow finds through
+`LD_LIBRARY_PATH`; the Vulkan loader and driver come from the system.

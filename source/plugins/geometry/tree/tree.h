@@ -4,6 +4,7 @@
 #include "sdf/program.h"
 #include "sdf/scene.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -293,6 +294,15 @@ struct SolidLeaf {
 	 * Tree::lists.
 	 */
 	std::uint32_t programs;
+	/**
+	 * What the leaf's sides wear for a reader that evaluates no program
+	 * (the GPU viewer), written by `build/faced_hits`: up to two paints,
+	 * each the program's place in the list (7 bits) and its leaf's
+	 * offset from its object's least leaf (16 bits) under the mask of
+	 * the sides it covers from bit 24 (bit 2 * axis, plus 1 for the
+	 * upper side), 0xFFFFFFFF where none. The CPU reads the field.
+	 */
+	std::array<std::uint32_t, 2> sides;
 };
 
 /**

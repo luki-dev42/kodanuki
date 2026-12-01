@@ -46,7 +46,8 @@ void recordTestFrame(VkCommandBuffer commands, const TestFrame& frame, const Tim
 	recordTimingReset(commands, timing);
 	recordPassStart(commands, timing, 0);
 	recordPipeline(commands, frame.pattern);
-	recordDispatch(commands, frame.frame.shape.width, frame.frame.shape.height);
+	const VkExtent2D lanes = { frame.frame.shape.width, frame.frame.shape.height };
+	recordDispatch(commands, lanes, workgroupSide);
 	recordPassEnd(commands, timing, 0);
 	recordPassStart(commands, timing, 1);
 	recordPresent(commands, frame.present);

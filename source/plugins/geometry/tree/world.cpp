@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace kodanuki {
@@ -64,9 +65,11 @@ BuiltGeometry builtGeometry(const SceneFile& file, const Choices& choices, bool 
 		.reserve   = std::size_t(choices.reserve * 1048576.0),
 	};
 
+	Tree tree               = lazyTree(input);
+	tree.growth->paintWords = choices.paintWords;
 	return BuiltGeometry {
 		.detail = detail,
-		.tree   = lazyTree(input),
+		.tree   = std::move(tree),
 	};
 }
 

@@ -13,6 +13,7 @@ namespace kodanuki {
 
 void checkExecution();
 void checkFaces();
+void checkFlight();
 void checkGeneric();
 void checkLanguage();
 void checkLight();
@@ -202,6 +203,7 @@ int main() {
 	kodanuki::checkSequence();
 	kodanuki::checkRun();
 	kodanuki::checkGeneric();
+	kodanuki::checkFlight();
 	if (kodanuki::failures() == 0) {
 		std::printf("all checks passed\n");
 	}

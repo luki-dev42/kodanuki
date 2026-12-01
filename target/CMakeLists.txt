@@ -77,7 +77,7 @@ add_executable(kodanuki ${root}/source/render.cpp ${sources})
 
 file(GLOB tests CONFIGURE_DEPENDS tests/*.cpp)
 if(tests)
-	add_executable(kodanuki_tests ${tests} ${sources})
+	add_executable(kodanuki_tests ${tests} ${sources} ${root}/source/viewer/fly.cpp)
 endif()
 
 add_executable(kodanuki_dump tools/dump.cpp ${sources})
@@ -93,8 +93,22 @@ find_program(GLSLC glslc)
 if(SDL3_FOUND AND Vulkan_FOUND AND GLSLC)
 	file(GLOB viewerSources CONFIGURE_DEPENDS ${root}/source/viewer/*.cpp)
 	file(GLOB shaders CONFIGURE_DEPENDS ${root}/source/shader/*.comp)
-	file(GLOB shaderParts CONFIGURE_DEPENDS ${root}/source/shader/*.glsl)
-	set(shaderWords "")
+	file(GLOB shaderParts CONFIGURE_DEPENDS ${root}/source/shader/*.glsl ${root}/source/shader/*.h)
+	list(FILTER shaders EXCLUDE REGEX "/light\\.comp$")
+	set(lightSource ${CMAKE_BINARY_DIR}/shader/light.source.inc)
+	add_custom_command(OUTPUT ${lightSource}
+		COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/shader
+		COMMAND ${GLSLC} -E -o ${lightSource} light.comp
+		WORKING_DIRECTORY ${root}/source/shader
+		DEPENDS ${root}/source/shader/light.comp ${shaderParts}
+		COMMENT "glslc -E light.comp")
+	set(flatLightWords ${CMAKE_BINARY_DIR}/shader/flat_light.spv.inc)
+	add_custom_command(OUTPUT ${flatLightWords}
+		COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/shader
+		COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=num -DFLAT_PATTERNS -o ${flatLightWords} ${root}/source/shader/light.comp
+		DEPENDS ${root}/source/shader/light.comp ${shaderParts}
+		COMMENT "glslc light.comp without the scene's patterns")
+	set(shaderWords ${lightSource} ${flatLightWords})
 	foreach(shader IN LISTS shaders)
 		get_filename_component(name ${shader} NAME_WE)
 		set(words ${CMAKE_BINARY_DIR}/shader/${name}.spv.inc)
@@ -105,8 +119,9 @@ if(SDL3_FOUND AND Vulkan_FOUND AND GLSLC)
 			COMMENT "glslc ${name}.comp")
 		list(APPEND shaderWords ${words})
 	endforeach()
-	add_executable(kodanuki_view ${root}/source/viewer.cpp ${viewerSources} ${root}/source/shared/image.cpp ${shaderWords})
+	add_executable(kodanuki_view ${root}/source/viewer.cpp ${viewerSources} ${sources} ${shaderWords})
 	target_include_directories(kodanuki_view PRIVATE ${CMAKE_BINARY_DIR}/shader)
+	target_compile_options(kodanuki_view PRIVATE --embed-dir=${CMAKE_BINARY_DIR}/shader)
 	target_link_libraries(kodanuki_view PRIVATE Vulkan::Vulkan SDL3::SDL3)
 else()
 	message(NOTICE "kodanuki_view is skipped: it needs SDL3, Vulkan and glslc")

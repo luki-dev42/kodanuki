@@ -10,7 +10,25 @@ const std::uint32_t testPatternShader[] = {
 #include "test_pattern.spv.inc"
 };
 
-constexpr std::uint32_t workgroupSide = 8;
+const std::uint32_t marchShader[] = {
+#include "march.spv.inc"
+};
+
+const std::uint32_t shadowShader[] = {
+#include "shadow.spv.inc"
+};
+
+const std::uint32_t specularShader[] = {
+#include "specular.spv.inc"
+};
+
+const std::uint32_t upscaleShader[] = {
+#include "upscale.spv.inc"
+};
+
+const std::uint32_t flatLightShader[] = {
+#include "flat_light.spv.inc"
+};
 
 std::vector<VkDescriptorSetLayoutBinding> layoutBindings(const std::vector<VkDescriptorType>& types) {
 	std::vector<VkDescriptorSetLayoutBinding> bindings;
@@ -181,13 +199,55 @@ void bindStorageImage(const Device& device, const ComputePipeline& pipeline, con
 	vkUpdateDescriptorSets(device.logical, 1, &write, 0, nullptr);
 }
 
+void bindSampledImage(const Device& device, const ComputePipeline& pipeline, const SampledBinding& binding) {
+	const VkDescriptorImageInfo image = {
+		.sampler     = binding.sampler,
+		.imageView   = binding.view,
+		.imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+	};
+	const VkWriteDescriptorSet write = {
+		.sType            = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+		.pNext            = nullptr,
+		.dstSet           = pipeline.set,
+		.dstBinding       = binding.binding,
+		.dstArrayElement  = 0,
+		.descriptorCount  = 1,
+		.descriptorType   = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+		.pImageInfo       = &image,
+		.pBufferInfo      = nullptr,
+		.pTexelBufferView = nullptr,
+	};
+	vkUpdateDescriptorSets(device.logical, 1, &write, 0, nullptr);
+}
+
+void bindStorageBuffer(const Device& device, const ComputePipeline& pipeline, const BufferBinding& binding) {
+	const VkDescriptorBufferInfo buffer = {
+		.buffer = binding.buffer,
+		.offset = binding.offset,
+		.range  = binding.range,
+	};
+	const VkWriteDescriptorSet write = {
+		.sType            = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+		.pNext            = nullptr,
+		.dstSet           = pipeline.set,
+		.dstBinding       = binding.binding,
+		.dstArrayElement  = 0,
+		.descriptorCount  = 1,
+		.descriptorType   = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+		.pImageInfo       = nullptr,
+		.pBufferInfo      = &buffer,
+		.pTexelBufferView = nullptr,
+	};
+	vkUpdateDescriptorSets(device.logical, 1, &write, 0, nullptr);
+}
+
 void recordPipeline(VkCommandBuffer commands, const ComputePipeline& pipeline) {
 	vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.pipeline);
 	vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.layout, 0, 1, &pipeline.set, 0, nullptr);
 }
 
-void recordDispatch(VkCommandBuffer commands, std::uint32_t width, std::uint32_t height) {
-	vkCmdDispatch(commands, (width + workgroupSide - 1) / workgroupSide, (height + workgroupSide - 1) / workgroupSide, 1);
+void recordDispatch(VkCommandBuffer commands, VkExtent2D lanes, std::uint32_t side) {
+	vkCmdDispatch(commands, (lanes.width + side - 1) / side, (lanes.height + side - 1) / side, 1);
 }
 
 std::span<const std::uint32_t> presentWords() {
@@ -196,6 +256,26 @@ std::span<const std::uint32_t> presentWords() {
 
 std::span<const std::uint32_t> testPatternWords() {
 	return testPatternShader;
+}
+
+std::span<const std::uint32_t> marchWords() {
+	return marchShader;
+}
+
+std::span<const std::uint32_t> shadowWords() {
+	return shadowShader;
+}
+
+std::span<const std::uint32_t> specularWords() {
+	return specularShader;
+}
+
+std::span<const std::uint32_t> upscaleWords() {
+	return upscaleShader;
+}
+
+std::span<const std::uint32_t> flatLightWords() {
+	return flatLightShader;
 }
 
 }

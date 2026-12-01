@@ -39,6 +39,11 @@ struct GrowContext {
 	 */
 	bool faces;
 	/**
+	 * Whether the cells carry the paint a reader that evaluates no
+	 * program needs (Growth::paintWords).
+	 */
+	bool paintWords;
+	/**
 	 * Whether the cells are grown for a sharp ray, and so held to
 	 * sharpTolerance(): as finely outside the frame as inside it.
 	 */

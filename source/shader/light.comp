@@ -1,0 +1,118 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "frame.glsl"
+#include "shading.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = hitsBinding, rgba32f) uniform readonly image2D hits;
+layout(binding = specularBinding, rgba16f) uniform readonly image2D specular;
+layout(binding = shownBinding, rgba8) uniform writeonly image2D shown;
+layout(binding = litBinding, rgba16f) uniform writeonly image2D lit;
+
+float scenePattern(uint pattern, vec3 p, vec3 n);
+
+#ifdef FLAT_PATTERNS
+float scenePattern(uint pattern, vec3 p, vec3 n) {
+	return 0.5;
+}
+#endif
+
+vec3 albedoAt(uint material, vec3 p, vec3 n) {
+	const MaterialRecord record = materials[material];
+	if (record.pattern == noPattern || record.stopCount == 0u) {
+		return record.albedo.xyz;
+	}
+	if (record.stopCount == 1u) {
+		return stops[record.firstStop].xyz;
+	}
+	const float place = clamp(scenePattern(record.pattern, p, n), 0.0, 1.0) * float(record.stopCount - 1u);
+	const uint lower  = min(uint(place), record.stopCount - 2u);
+	return mix(stops[record.firstStop + lower].xyz, stops[record.firstStop + lower + 1u].xyz, place - float(lower));
+}
+
+vec3 skyColour(vec3 d) {
+	const float sun = max(dot(d, treeFrame.sun.xyz), 0.0);
+	return skySeen(d) + vec3(1.0, 0.85, 0.6) * (0.08 * pow(sun, 64.0) + (sun > cos(treeFrame.sun.w * 4.0) ? 20.0 : 0.0));
+}
+
+vec3 filmic(vec3 x) {
+	const float A     = 0.22;
+	const float B     = 0.3;
+	const float C     = 0.1;
+	const float D     = 0.2;
+	const float E     = 0.01;
+	const float F     = 0.3;
+	const vec3 y      = ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+	const float w     = 11.2;
+	const float white = ((w * (A * w + C * B) + D * E) / (w * (A * w + B) + D * F)) - E / F;
+	return y / white;
+}
+
+vec3 encoded(vec3 linear) {
+	const vec3 c = clamp(linear, 0.0, 1.0);
+	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}
+
+vec3 stepsColour(float s) {
+	const vec3 high = mix(vec3(1, 0, 0), vec3(1), min((s - 256.0) / 768.0, 1.0));
+	const vec3 mid  = mix(vec3(0, 1, 0), vec3(1, 0, 0), (s - 64.0) / 192.0);
+	return s < 64.0 ? vec3(0.0, s / 64.0, 0.0) : (s < 256.0 ? mid : high);
+}
+
+vec3 missColour(vec4 record, vec3 direction) {
+	const bool passed = floatBitsToUint(record.z) == passedMaterial;
+	return passed ? skyColour(horizonward(direction)) : skyColour(direction);
+}
+
+vec3 glassColour(uint material, vec3 direction, vec3 n) {
+	const float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(-direction, n), 0.0), 5.0);
+	return mix(exp(-materials[material].absorb.xyz) * skyColour(direction), skyColour(reflect(direction, n)), fresnel);
+}
+
+vec3 surfaceColour(vec4 record, vec3 direction, uvec2 pixel) {
+	const vec3 n        = recordNormal(record);
+	const uint material = floatBitsToUint(record.z);
+	const bool held     = material < treeFrame.flags.w;
+	const vec3 at       = camera.eye.xyz + direction * record.x;
+	const vec3 albedo   = material == standInMaterial ? vec3(0.35, 0.3, 0.38) : (held ? albedoAt(material, at, n) : vec3(0.5));
+	const float lit     = sunVisibility(pixel);
+	const vec3 sun      = treeFrame.sunPower.xyz * (max(dot(n, treeFrame.sun.xyz), 0.0) * lit / 3.14159265);
+	if (!held || materials[material].kind != glassKind) {
+		return albedo * (sun + ambientLight(n));
+	}
+	return (camera.flags & specularFlag) != 0u ? imageLoad(specular, ivec2(pixel)).xyz : glassColour(material, direction, n);
+}
+
+vec3 hitColour(vec4 record, vec3 direction, uvec2 pixel) {
+	const vec3 colour = camera.view == normalsView ? 0.5 + 0.5 * recordNormal(record) : surfaceColour(record, direction, pixel);
+	return mix(colour, skyColour(horizonward(direction)), 1.0 - exp(-record.x / 30000.0));
+}
+
+void storeLit(uvec2 pixel, vec3 colour, vec4 record) {
+	imageStore(lit, ivec2(pixel), vec4(colour, record.x >= 0.0 ? record.x : -1.0));
+}
+
+void main() {
+	const uvec2 pixel = gl_GlobalInvocationID.xy;
+	if (pixel.x >= camera.width || pixel.y >= camera.height) {
+		return;
+	}
+	const vec4 record    = imageLoad(hits, ivec2(pixel));
+	const vec3 direction = pixelRay(pixel);
+	const bool forUpscale = (camera.flags & litFlag) != 0u;
+	if (camera.view == stepsView && forUpscale) {
+		storeLit(pixel, stepsColour(record.w), record);
+		return;
+	}
+	if (camera.view == stepsView) {
+		imageStore(shown, ivec2(pixel), vec4(stepsColour(record.w), 1.0));
+		return;
+	}
+	const vec3 colour = record.x < 0.0 ? missColour(record, direction) : hitColour(record, direction, pixel);
+	if (forUpscale) {
+		storeLit(pixel, colour, record);
+		return;
+	}
+	imageStore(shown, ivec2(pixel), vec4(encoded(filmic(colour * 4.0)), 1.0));
+}
