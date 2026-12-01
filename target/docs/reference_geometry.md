@@ -217,7 +217,7 @@ across frames.
   is followed (`keptGeometry()`, with the frame's eye first) and where
   the reach moves (`moveReach()`), which runs the stale tiles only where
   the eye moved to another cell at a step some tile read
-  (`eyeMoved()`); a flown camera thus runs again the tiles that read
+  (`eyeMoved()`); a moving camera thus runs again the tiles that read
   the eye there and no other. Between frames, the stale tiles run a few
   thousand at a time, and each batch is followed down the tree and the
   tiles swept before the next, so the old and new shapes of every tile

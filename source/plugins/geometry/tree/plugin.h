@@ -20,9 +20,9 @@ namespace kodanuki {
  * `tree.rooted`, and how many tiles were run, the seconds their runs
  * took (summed over the threads), how many it holds and their shapes'
  * size as `tiles.evaluated`, `tiles.seconds`, `tiles.held` and
- * `bytes.tiles`. A tile's error ends the program, or, where a Sink
- * hosts the renderer (the viewer), is printed once and leaves the tile
- * empty.
+ * `bytes.tiles`. A tile's error ends the program, or, where the
+ * choices forgive it (Choices.forgiving), is printed once and leaves the
+ * tile empty.
  */
 Plugin geometryTreePlugin();
 

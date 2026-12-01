@@ -15,10 +15,8 @@ struct CountQuery;
 struct Counter;
 struct Geometry;
 struct Image;
-struct ReconstructionQuery;
 struct Renderer;
 struct StepEvent;
-struct Surface;
 struct Stopping;
 struct TransportFrame;
 struct TrialPixel;
@@ -53,10 +51,6 @@ enum class Point : std::uint8_t {
 	 * What a path does at its hits: arrive, connect to lights, scatter.
 	 */
 	Transport,
-	/**
-	 * How a frame's estimates and history become the shown image.
-	 */
-	Reconstruction,
 	/**
 	 * Where a finished frame goes.
 	 */
@@ -94,8 +88,7 @@ enum class Effect : std::uint8_t {
 
 /**
  * What a plugin's work reads of a frame, as flags that combine: what
- * the core reruns a preparation by, and what it records for a
- * reconstruction.
+ * the core reruns a preparation by.
  */
 enum class Reads : std::uint8_t {
 	/**
@@ -111,16 +104,6 @@ enum class Reads : std::uint8_t {
 	 * The lens: a preparation runs again when the camera moved.
 	 */
 	Camera = 2,
-	/**
-	 * Each drawn pixel's first surface, traced for the frame (the
-	 * G-buffer, ShownFrame.surfaces).
-	 */
-	Surfaces = 4,
-	/**
-	 * What the frame's samples left (ShownFrame.record's light and first
-	 * surfaces).
-	 */
-	Records = 8,
 	/**
 	 * The materials, coats and groups: a preparation runs again on a
 	 * Looks change.
@@ -212,32 +195,9 @@ struct Hooks {
 	 */
 	bool (*walkBranched)(const Worker& worker, std::uint32_t slot);
 	/**
-	 * A Transport's hook for a pass's fold: returns what the slot's
-	 * walk's camera ray met first (Renderer.drawing.recording).
-	 */
-	Surface (*firstSurface)(const Worker& worker, std::uint32_t slot);
-	/**
-	 * A Transport's hook for the surface pass's fold: returns what the
-	 * slot's answered camera ray met.
-	 */
-	Surface (*cameraSurface)(const Renderer& renderer, Worker& worker, std::uint32_t slot);
-	/**
 	 * A Sink's step: hands the shown frame out.
 	 */
 	void (*deliverFrame)(Renderer& renderer, const Image& shown);
-	/**
-	 * A Sink that must keep the main thread (a window): runs the frames
-	 * (runFrames) on a thread of its own while it serves the main
-	 * thread, and returns the run's exit code once both are done.
-	 */
-	int (*hostRenderer)(Renderer& renderer);
-	/**
-	 * A Sink that plays a clip as it is watched: returns the time of the
-	 * clip it shows, in seconds since the clip first started, never
-	 * wrapped. A Sink that fills it says the run is interactive, and
-	 * `source/scene` loops the clip by it.
-	 */
-	double (*playedClip)(Renderer& renderer);
 	/**
 	 * Closes the plugin's state for the run, after the last frame.
 	 */
@@ -306,12 +266,6 @@ struct Hooks {
 	 */
 	int (*allottedSplit)(const Stopping& stopping, const CountQuery& query);
 	/**
-	 * A Reconstruction's step: the shown image from the image the
-	 * plugins before show, the frame and the plugin's state among the
-	 * kept states.
-	 */
-	Image (*reconstructFrame)(States& states, Image shown, const ReconstructionQuery& query);
-	/**
 	 * Returns the plugins it reads beside the core, the foundation and
 	 * the owner of its point, as `geometry/tree`; a run that chooses it
 	 * without them is refused.
@@ -341,7 +295,7 @@ struct Plugin {
 	Hooks hooks;
 	/**
 	 * What its work reads: Camera, Lights, Looks or Shapes for a
-	 * preparation, Surfaces or Records for a reconstruction.
+	 * preparation.
 	 */
 	Reads reads;
 	/**

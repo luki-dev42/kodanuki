@@ -100,6 +100,14 @@ struct Choices {
 	 * plugins' own work.
 	 */
 	int threads;
+	/**
+	 * Whether `geometry/tree` forgives a tile's error: a narrow tile step
+	 * is printed and no tile runs, and a tile or bound error is printed
+	 * once and leaves the tile empty, where the run otherwise exits 1.
+	 * The renderer leaves it off; a program that must keep going after a
+	 * broken edit sets it.
+	 */
+	bool forgiving;
 };
 
 /**
@@ -157,7 +165,8 @@ SceneFile sceneOrExit(const std::string& path);
 
 /**
  * Return the choices of a run that names none: the default members,
- * exact faces, the scene's region and 8 threads.
+ * exact faces, the scene's region, 8 threads and tile errors not
+ * forgiven.
  */
 Choices defaultChoices();
 
@@ -241,20 +250,7 @@ struct Options {
 	 */
 	std::optional<double> time;
 	/**
-	 * The Reconstruction plugins' names, in order.
-	 */
-	std::vector<std::string> reconstruction;
-	/**
-	 * How many samples every pixel draws in a frame, whatever the
-	 * Stopping member; zero where the member decides.
-	 */
-	int perFrame;
-	/**
-	 * The shown size over the drawn size, the same on both sides: 1 to 4.
-	 */
-	int factor;
-	/**
-	 * The width frames are drawn at; the shown width is factor times it.
+	 * The width frames are drawn at.
 	 */
 	int width;
 	/**
@@ -286,55 +282,35 @@ bool switchedByUse(const std::string& name);
 /**
  * Return the plugins a run's options choose: the Source, Transport,
  * Geometry, Execution and Stopping plugins, the owned members, then the
- * Reconstruction, Sink and Observer plugins.
+ * Sink and Observer plugins.
  *
  * @param options The options of the run.
  */
 std::vector<std::string> chosenPlugins(const Options& options);
 
 /**
- * Return the Reconstruction plugins a run draws with by default:
- * `reconstruction/mean` alone.
- */
-std::vector<std::string> defaultReconstruction();
-
-/**
- * Read the command line into the scene's shot and the options, as both
- * programs read it: the settings (readSetting), the choices
- * (readChoice), `--use source=...`, `--use sink=...`,
- * `--use observer=...` and `--use reconstruction=...`, --out, --pfm,
- * --time, --reconstruction and --factor, and for the viewer --internal
- * w h; other flags are skipped.
+ * Read the command line into the scene's shot and the options: the
+ * settings (readSetting), the choices (readChoice), `--use source=...`,
+ * `--use sink=...` and `--use observer=...`, --out, --pfm and --time;
+ * other flags are skipped.
  *
  * Without `--use source=`, the renderer draws the scene's frames, the
- * still or the frames of its clip (`source/scene`), and the viewer the
- * same with the window's camera on top (`source/scene`, then
- * `source/flight`). Without `--use sink=`, the renderer writes a still
- * to a file (`sink/file`) or a clip's frames to a directory
- * (`sink/frames`); a file with a clip is a still where --time is given.
- * The viewer shows the frames in its window (`sink/window`) and writes
- * them where --out is given. Without `--use observer=`, the renderer
- * draws its progress line (`observer/progress`) and the viewer has no
- * observer; `observer=metrics+progress` writes the metrics report too.
+ * still or the frames of its clip (`source/scene`). Without
+ * `--use sink=`, it writes a still to a file (`sink/file`) or a clip's
+ * frames to a directory (`sink/frames`); a file with a clip is a still
+ * where --time is given. Without `--use observer=`, it draws its
+ * progress line (`observer/progress`); `observer=metrics+progress`
+ * writes the metrics report too.
  *
- * A frame of the renderer, of a still or of a clip, is drawn until its
- * Stopping member is done. A frame of the viewer draws one sample a
- * pixel, unless `--use stopping=confidence_interval` asks for frames
- * drawn until the tolerance.
- *
- * The viewer draws with half the cores, Meet and Aim, the temporal
- * reconstruction with the upscaler, and frames drawn at the internal
- * size, which the shot's render size becomes (1 to 4 times smaller than
- * the output size on both sides, else it exits 1). The renderer draws
- * at the render size over --factor. A wrong value prints what the flag
- * takes and exits 1.
+ * A frame, of a still or of a clip, is drawn until its Stopping member
+ * is done, at the render size. A wrong value prints what the flag takes
+ * and exits 1.
  *
  * @param file The scene, whose shot the settings override.
  * @param arguments The command line: the program, the scene file's
  * path, then the flags.
- * @param windowed Whether the viewer reads it.
  */
-Options readOptions(SceneFile& file, const CommandLine& arguments, bool windowed);
+Options readOptions(SceneFile& file, const CommandLine& arguments);
 
 /**
  * Return the time --time names, 0 where the command line names none:

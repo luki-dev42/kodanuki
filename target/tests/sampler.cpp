@@ -81,7 +81,6 @@ Image armFrame(const Arm& arm, int seed) {
 		.transportWorld = &paths,
 		.preparations   = arm.preparations,
 		.stopping       = testPlugin("stopping/fixed_count"),
-		.perFrame       = 0,
 		.execution      = arm.execution,
 		.threads        = pairThreads,
 		.observing      = observing,
@@ -721,8 +720,6 @@ void checkGuided() {
 		.features   = features,
 		.limits     = transportLimits(file.shot.render),
 		.seed       = 1,
-		.film       = stillFilm(),
-		.recording  = false,
 	};
 
 	const GuideFrame frame = {

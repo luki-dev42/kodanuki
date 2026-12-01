@@ -116,12 +116,6 @@ struct PixelWork {
 	 */
 	std::vector<Estimate> estimates;
 	/**
-	 * What the camera ray of each job's last sample met first, set when
-	 * the job is done; missedSurface() for a job of no samples, and
-	 * empty where the walks keep none (Renderer.drawing.recording).
-	 */
-	std::vector<Surface> firsts;
-	/**
 	 * The next job no slot has taken.
 	 */
 	std::uint32_t next;

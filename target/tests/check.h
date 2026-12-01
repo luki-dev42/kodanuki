@@ -50,7 +50,6 @@ struct FrameInput {
 	const void* transportWorld;
 	const std::vector<Plugin>& preparations;
 	const Plugin& stopping;
-	int perFrame;
 	std::string execution;
 	int threads;
 	const Observing& observing;
@@ -64,7 +63,7 @@ struct Framed {
 };
 
 Renderer testRenderer(const FrameInput& input, const FrameStep& step);
-Framed framedBy(const FrameInput& input, const FrameStep& step, const std::vector<Plugin>& reconstruction, History history);
+Framed framedBy(const FrameInput& input, const FrameStep& step, History history);
 Framed stillFrame(const FrameInput& input);
 
 struct ChosenMembers {

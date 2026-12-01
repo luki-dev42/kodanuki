@@ -217,8 +217,8 @@ struct HeldTiles {
 	 */
 	std::condition_variable held;
 	/**
-	 * Whether a tile's error is printed and the tile left empty, as the
-	 * viewer wants, rather than ending the program.
+	 * Whether a tile's error is printed and the tile left empty rather
+	 * than ending the program (Choices.forgiving).
 	 */
 	bool forgiving;
 	/**
@@ -323,8 +323,8 @@ struct TileSource {
 	 */
 	math::Vector eye;
 	/**
-	 * Whether an error is printed once and the tiles left empty, as the
-	 * viewer wants, rather than ending the program.
+	 * Whether an error is printed once and the tiles left empty rather
+	 * than ending the program (Choices.forgiving).
 	 */
 	bool forgiving;
 };

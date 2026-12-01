@@ -30,7 +30,7 @@ struct BuiltGeometry {
  * @param file The scene.
  * @param choices The members and settings.
  * @param forgiving Whether a tile's error is printed once and the tile
- *        left empty (the viewer) rather than ending the program.
+ *        left empty rather than ending the program (Choices.forgiving).
  */
 BuiltGeometry builtGeometry(const SceneFile& file, const Choices& choices, bool forgiving);
 

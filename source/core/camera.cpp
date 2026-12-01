@@ -24,13 +24,6 @@ Lens lensOf(const Camera& camera, const Render& render) {
 	};
 }
 
-FilmPlan stillFilm() {
-	return FilmPlan {
-		.factor = 1,
-		.phase  = 0,
-	};
-}
-
 math::Vector filmDirection(const Lens& lens, double x, double y) {
 	const double u             = 2 * x / double(lens.width) - 1;
 	const double v             = 1 - 2 * y / double(lens.height);
@@ -46,16 +39,6 @@ Ray rayFrom(const math::Vector& origin, const math::Vector& direction) {
 		.inside    = false,
 		.sharp     = 1,
 		.within    = noMaterial,
-	};
-}
-
-FilmCentre filmCentre(const FilmPlan& film) {
-	const double factor = double(film.factor);
-	const int column    = film.factor > 1 ? film.phase % film.factor : 0;
-	const int row       = film.factor > 1 ? film.phase / film.factor : 0;
-	return FilmCentre {
-		.x = (double(column) + 0.5) / factor,
-		.y = (double(row) + 0.5) / factor,
 	};
 }
 

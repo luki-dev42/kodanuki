@@ -1,8 +1,8 @@
 #!/usr/bin/env -S python3 -B
 """Whether a build draws the same image within noise, and what it costs.
 
-  within-noise.py baseline <scene> [--quick] [--track]
-  within-noise.py check    <scene> [--quick] [--track] [--use key=value]... [--seed n] [--pfm image.pfm --samples n]
+  within-noise.py baseline <scene> [--quick]
+  within-noise.py check    <scene> [--quick] [--use key=value]... [--seed n] [--pfm image.pfm --samples n]
   within-noise.py budget   <scene> [--quick] [--last] [--use key=value]...
 
 A scene is a name in scenes/ (gallery) or a path. The renderer is the
@@ -47,20 +47,9 @@ The three checks:
 The difference map shows the candidate's block differences in standard
 errors (of all four runs): red above the reference, blue below, full
 colour at six.
-
---track   a clip of 8 frames with the viewer's reconstruction
-          (--reconstruction temporal+denoise+upscale --factor 4), one
-          sample a pixel each (--samples 1 --use stopping=fixed_count):
-          a scene beside the run imports the scene and adds the clip and
-          a camera of stops; the camera holds for four frames, then turns
-          half a degree a frame around its target. The reference is the
-          mean of 32 more runs (seeds 101 to 132). Noise and bias are
-          taken over all frames; effort is not judged, as every frame
-          draws one sample a pixel.
 """
 import argparse
 import json
-import math
 import os
 import re
 import shutil
@@ -83,11 +72,6 @@ SEEDS = (1, 2, 3, 4)
 CANDIDATE_SEED = 5
 REFERENCE_SEED = 6
 REFERENCE = ['--samples', '4096', '--use', 'stopping=fixed_count']
-FRAMES = 8
-TRACK = ['--reconstruction', 'temporal+denoise+upscale', '--factor', '4']
-PER_FRAME = ['--samples', '1', '--use', 'stopping=fixed_count']
-TRACK_SEEDS = range(101, 133)
-TURN = 0.5
 BLOCK = 16
 NOISE_LIMIT = 1.05
 BIAS_ERRORS = 3
@@ -110,13 +94,6 @@ def read_pfm(path):
     width, height = map(int, size.split())
     pixels = numpy.frombuffer(body[:width * height * 12], dtype='<f4' if float(scale) < 0 else '>f4')
     return pixels.reshape(height, width, 3)[::-1].astype(numpy.float64)
-
-
-def write_pfm(path, image):
-    height, width = image.shape[:2]
-    with open(path, 'wb') as file:
-        file.write(b'PF\n%d %d\n-1.0\n' % (width, height))
-        file.write(image[::-1].astype('<f4').tobytes())
 
 
 def write_ppm(path, image):
@@ -172,9 +149,9 @@ def map_of(errors, shape):
     return numpy.repeat(numpy.repeat(blocks, BLOCK, axis=0), BLOCK, axis=1)[:shape[0], :shape[1]]
 
 
-def compared(base, track, candidate=None, out=None):
+def compared(base, candidate=None, out=None):
     """The baseline's four RMSEs and its bias share, then the candidate's."""
-    names = image_names(track)
+    names = ['image.pfm']
     squares = numpy.zeros(len(SEEDS) + 1)
     shares = numpy.zeros(2)
     for name in names:
@@ -224,44 +201,14 @@ def size_flags(args):
     return found
 
 
-def image_names(track):
-    return ['frame-%04d.pfm' % frame for frame in range(FRAMES)] if track else ['image.pfm']
-
-
-def cameras(scene):
-    found = re.search(r'camera\s*\{[^}]*?eye\s*=\s*\[([^\]]*)\][^}]*?target\s*=\s*\[([^\]]*)\]', scene.read_text(), re.S)
-    if not found:
-        refused('%s: --track needs a camera block with a plain eye and then a plain target' % scene)
-    eye, target = ([float(value) for value in group.split(',')] for group in found.groups())
-    lines = []
-    for frame in range(FRAMES):
-        angle = math.radians(TURN * max(0, frame - FRAMES // 2 + 1))
-        x, y = eye[0] - target[0], eye[1] - target[1]
-        turned = [target[0] + x * math.cos(angle) - y * math.sin(angle), target[1] + x * math.sin(angle) + y * math.cos(angle), eye[2]]
-        lines.append(' '.join('%.9g' % value for value in turned + target))
-    return '\n'.join(lines) + '\n'
-
-
-def clip_scene(scene, cameras_file):
-    """A scene beside the cameras that imports the scene and plays them as a clip, one a second."""
-    rows = [line.split() for line in Path(cameras_file).read_text().splitlines()]
-    eyes = '\n'.join('\t[%d, %s],' % (frame, ', '.join(row[:3])) for frame, row in enumerate(rows))
-    targets = '\n'.join('\t[%d, %s],' % (frame, ', '.join(row[3:])) for frame, row in enumerate(rows))
-    path = Path(cameras_file).with_name('clip.sdf')
-    path.write_text('import "%s";\n\nclip {\n\tduration = %d;\n\trate     = 1;\n}\n\nlet track_eyes = [\n%s\n];\n\nlet track_targets = [\n%s\n];\n\n'
-                    'camera {\n\teye    = linear(track_eyes, time);\n\ttarget = linear(track_targets, time);\n}\n' % (scene, len(rows), eyes, targets))
-    return path
-
-
-def drawn(args, out, seed, flags, cameras_file=None):
+def drawn(args, out, seed, flags):
     """Draw one run into the directory out; return what it cost."""
     out.mkdir(parents=True, exist_ok=True)
     binary = Path(args.binary) if args.binary else default_binary()
     if not binary.is_file():
         refused('%s: no such renderer; build it first (make test builds this one) or name one with --binary' % binary)
-    scene = clip_scene(args.scene_file, cameras_file) if cameras_file else args.scene_file
-    where = [*PER_FRAME, '--out', out] if cameras_file else ['--out', out / 'image.ppm', '--pfm', out / 'image.pfm']
-    command = ['perf', 'stat', '-x,', '-o', out / 'perf.csv', '-e', 'instructions:u', '--', binary, scene,
+    where = ['--out', out / 'image.ppm', '--pfm', out / 'image.pfm']
+    command = ['perf', 'stat', '-x,', '-o', out / 'perf.csv', '-e', 'instructions:u', '--', binary, args.scene_file,
                *flags, '--threads', args.threads, '--seed', seed, *where]
     start = time.monotonic()
     with open(out / 'log.txt', 'w') as log:
@@ -286,12 +233,11 @@ def mean_of(runs, key):
 
 
 def named(args):
-    return '%s %s%s' % (args.scene_file.stem, 'quick' if args.quick else 'full', ' track' if args.track else '')
+    return '%s %s' % (args.scene_file.stem, 'quick' if args.quick else 'full')
 
 
 def place(root, args):
-    found = Path(root) / args.scene_file.stem / ('quick' if args.quick else 'full')
-    return found / 'track' if args.track else found
+    return Path(root) / args.scene_file.stem / ('quick' if args.quick else 'full')
 
 
 def read_baseline(args):
@@ -308,22 +254,6 @@ def commit():
 
 # ---------------------------------------------------------------- baseline
 
-def track_reference(args, work, flags, cameras_file):
-    """The mean of the runs of TRACK_SEEDS, frame by frame; the runs' cost."""
-    totals, runs = {}, []
-    for seed in TRACK_SEEDS:
-        runs.append(drawn(args, work / 'scratch', seed, flags, cameras_file))
-        for name in image_names(True):
-            totals[name] = totals.get(name, 0) + read_pfm(work / 'scratch' / name)
-        print('  reference run %d of %d' % (len(runs), len(TRACK_SEEDS)), flush=True)
-    shutil.rmtree(work / 'scratch')
-    (work / 'reference').mkdir()
-    for name, total in totals.items():
-        write_pfm(work / 'reference' / name, total / len(runs))
-    return {'seeds': [TRACK_SEEDS[0], TRACK_SEEDS[-1]], 'instructions': sum(run['instructions'] for run in runs),
-            'wall_seconds': round(sum(run['wall_seconds'] for run in runs), 2), 'peak_mb': max(run['peak_mb'] for run in runs)}
-
-
 def baseline(args):
     target = place(os.environ.get('KODANUKI_BASELINE', ROOT / 'output' / 'baseline'), args)
     if (target / 'baseline.json').exists():
@@ -331,25 +261,18 @@ def baseline(args):
     work = target.with_name(target.name + '.partial')
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    flags = size_flags(args) + (TRACK if args.track else [])
-    cameras_file = None
-    if args.track:
-        cameras_file = work / 'track.txt'
-        cameras_file.write_text(cameras(args.scene_file))
+    flags = size_flags(args)
     runs = []
     for seed in SEEDS:
-        runs.append(drawn(args, work / ('run-%d' % seed), seed, flags, cameras_file))
+        runs.append(drawn(args, work / ('run-%d' % seed), seed, flags))
         print('  run %d: %s' % (seed, json.dumps(runs[-1])), flush=True)
-    if args.track:
-        reference = track_reference(args, work, flags, cameras_file)
-    else:
-        reference = drawn(args, work / 'reference', REFERENCE_SEED, flags + REFERENCE)
+    reference = drawn(args, work / 'reference', REFERENCE_SEED, flags + REFERENCE)
     print('  reference: %s' % json.dumps(reference), flush=True)
-    record = {'scene': args.scene_file.stem, 'size': 'quick' if args.quick else 'full', 'track': args.track,
+    record = {'scene': args.scene_file.stem, 'size': 'quick' if args.quick else 'full',
               'commit': commit(), 'flags': flags, 'threads': args.threads,
               'instructions': mean_of(runs, 'instructions'), 'wall_seconds': mean_of(runs, 'wall_seconds'),
               'peak_mb': mean_of(runs, 'peak_mb'), 'samples': mean_of(runs, 'samples'),
-              'runs': runs, 'reference': reference, **{key: value for key, value in compared(work, args.track).items() if not key.startswith('candidate')}}
+              'runs': runs, 'reference': reference, **{key: value for key, value in compared(work).items() if not key.startswith('candidate')}}
     (work / 'baseline.json').write_text(json.dumps(record, indent='\t') + '\n')
     target.mkdir(exist_ok=True)
     for entry in work.iterdir():
@@ -374,12 +297,12 @@ def cost_line(run, record):
 
 def candidate_of(args, record, out):
     if args.pfm:
-        if args.track or args.samples is None:
+        if args.samples is None:
             refused('--pfm: one still image, and --samples with its mean samples a pixel')
         shutil.copyfile(args.pfm, out / 'image.pfm')
         return {'samples': args.samples}
     uses = [word for use in args.use for word in ('--use', use)]
-    return drawn(args, out, args.seed, record['flags'] + uses, out.parent / 'track.txt' if args.track else None)
+    return drawn(args, out, args.seed, record['flags'] + uses)
 
 
 def check(args):
@@ -388,10 +311,8 @@ def check(args):
     out = place(ROOT / 'output' / 'check', args) / 'candidate'
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    if args.track:
-        shutil.copyfile(base / 'track.txt', out.parent / 'track.txt')
     run = candidate_of(args, record, out)
-    found = compared(base, args.track, out, out.parent)
+    found = compared(base, out, out.parent)
     noise_limit = NOISE_LIMIT * max(found['rmse'])
     bias_limit = found['bias_share'] + BIAS_LIMIT
     passed = [found['candidate_rmse'] <= noise_limit, found['candidate_bias_share'] <= bias_limit]
@@ -400,13 +321,10 @@ def check(args):
         found['candidate_rmse'], ' '.join('%.4f' % value for value in found['rmse']), noise_limit, verdict(passed[0])))
     print('bias    %.2f%% of blocks beyond %d standard errors, baseline %.2f%%, limit %.2f%%: %s' % (
         100 * found['candidate_bias_share'], BIAS_ERRORS, 100 * found['bias_share'], 100 * bias_limit, verdict(passed[1])))
-    if args.track:
-        print('effort  not judged, every frame draws one sample a pixel')
-    else:
-        ratio = run['samples'] / record['samples']
-        passed.append(abs(ratio - 1) <= EFFORT_LIMIT)
-        print('effort  %.1f samples a pixel, baseline %.1f, ratio %.3f, limit %.2f to %.2f: %s' % (
-            run['samples'], record['samples'], ratio, 1 - EFFORT_LIMIT, 1 + EFFORT_LIMIT, verdict(passed[2])))
+    ratio = run['samples'] / record['samples']
+    passed.append(abs(ratio - 1) <= EFFORT_LIMIT)
+    print('effort  %.1f samples a pixel, baseline %.1f, ratio %.3f, limit %.2f to %.2f: %s' % (
+        run['samples'], record['samples'], ratio, 1 - EFFORT_LIMIT, 1 + EFFORT_LIMIT, verdict(passed[2])))
     if 'instructions' in run:
         print('cost    %s (not judged here)' % cost_line(run, record))
     print('map     %s' % (out.parent / 'difference-*.ppm'))
@@ -438,8 +356,6 @@ def report_of(out, args):
 
 
 def budget(args):
-    if args.track:
-        refused('budget: the still only')
     _, record = read_baseline(args)
     args.threads = args.threads or record['threads']
     if args.last:
@@ -466,7 +382,6 @@ def main():
     parser.add_argument('command', choices=('baseline', 'check', 'budget'))
     parser.add_argument('scene')
     parser.add_argument('--quick', action='store_true', help='480 x 300 rather than the full size')
-    parser.add_argument('--track', action='store_true', help='the clip of 8 frames rather than the still (baseline, check)')
     parser.add_argument('--use', action='append', default=[], help='a --use key=value for the candidate (check) or the run (budget)')
     parser.add_argument('--seed', type=int, default=CANDIDATE_SEED, help='the seed of the candidate (check), default 5')
     parser.add_argument('--pfm', help='a candidate drawn elsewhere (check); needs --samples')

@@ -2,8 +2,6 @@
 
 #include "core/camera.h"
 #include "core/frame.h"
-#include "core/reconstruction.h"
-#include "core/shown.h"
 #include "sdf/compare.h"
 
 #include <algorithm>
@@ -51,10 +49,8 @@ FrameStep openingStep(const SceneFile& file, const Options& options) {
 	const Lens lens = lensOf(file.shot.camera, render);
 
 	const StepQuery query = {
-		.lens        = lens,
-		.film        = bayerFilm(options.factor, 0),
-		.change      = Change::None,
-		.keepsGuides = false,
+		.lens   = lens,
+		.change = Change::None,
 	};
 
 	return firstStep(query);
@@ -124,10 +120,9 @@ Change sceneChange(const SceneFile& before, const SceneFile& next) {
 }
 
 void sceneTaken(Renderer& renderer, SceneFile next) {
-	SceneFile& file          = renderer.file;
-	const Change change      = sceneChange(file, next);
-	renderer.frame.change    = joinedChange(renderer.frame.change, change);
-	renderer.frame.recounted = renderer.frame.recounted || file.scene.leaves.size() != next.scene.leaves.size();
+	SceneFile& file       = renderer.file;
+	const Change change   = sceneChange(file, next);
+	renderer.frame.change = joinedChange(renderer.frame.change, change);
 	carriedTiles(file.scene, next.scene);
 	if (changedBy(change, Change::Shapes)) {
 		file.scene = std::move(next.scene);
@@ -175,8 +170,7 @@ void sceneAt(Renderer& renderer, double time) {
 }
 
 bool nextFrame(Renderer& renderer) {
-	renderer.frame.change    = Change::None;
-	renderer.frame.recounted = false;
+	renderer.frame.change = Change::None;
 	for (const Plugin& source : renderer.sources) {
 		if (!nextSource(renderer, source)) {
 			return false;
@@ -219,16 +213,13 @@ void buildWorld(Renderer& renderer) {
 }
 
 void prepareFrame(Renderer& renderer) {
-	const double begun     = frameStepBegun(renderer.observing, LoopStep::PrepareFrame, corePlugin, 0);
-	const Options& options = renderer.options;
-	const Lens lens        = lensOf(renderer.frame.camera, drawnRender(renderer));
-	const bool restarted   = renderer.frame.restarted;
+	const double begun   = frameStepBegun(renderer.observing, LoopStep::PrepareFrame, corePlugin, 0);
+	const Lens lens      = lensOf(renderer.frame.camera, drawnRender(renderer));
+	const bool restarted = renderer.frame.restarted;
 
 	const StepQuery query = {
-		.lens        = lens,
-		.film        = bayerFilm(options.factor, restarted ? 0 : renderer.step.index + 1),
-		.change      = renderer.frame.change,
-		.keepsGuides = options.reconstruction != defaultReconstruction(),
+		.lens   = lens,
+		.change = renderer.frame.change,
 	};
 
 	renderer.step            = restarted ? firstStep(query) : nextStep(renderer.step, query);
@@ -243,13 +234,6 @@ void drawFrame(Renderer& renderer) {
 	frameStepEnded(renderer.observing, LoopStep::DrawFrame, corePlugin, tiles, begun);
 }
 
-Image reconstructFrame(Renderer& renderer) {
-	const double begun = frameStepBegun(renderer.observing, LoopStep::ReconstructFrame, corePlugin, 0);
-	Image shown        = std::move(renderer.drawn.image);
-	frameStepEnded(renderer.observing, LoopStep::ReconstructFrame, corePlugin, 0, begun);
-	return shown;
-}
-
 void deliveredTo(Renderer& renderer, const Plugin& plugin, const Image& shown) {
 	const std::uint32_t index = pluginIndex(plugin.name);
 	const double begun        = frameStepBegun(renderer.observing, LoopStep::DeliverFrame, index, 0);
@@ -257,7 +241,8 @@ void deliveredTo(Renderer& renderer, const Plugin& plugin, const Image& shown) {
 	frameStepEnded(renderer.observing, LoopStep::DeliverFrame, index, 0, begun);
 }
 
-void deliverFrame(Renderer& renderer, const Image& shown) {
+void deliverFrame(Renderer& renderer) {
+	const Image shown = std::move(renderer.drawn.image);
 	for (const std::vector<Plugin>* plugins : { &renderer.sinks, &renderer.observers }) {
 		for (const Plugin& plugin : *plugins) {
 			if (plugin.hooks.deliverFrame) {
@@ -285,18 +270,9 @@ int runFrames(Renderer& renderer) {
 		buildWorld(renderer);
 		prepareFrame(renderer);
 		drawFrame(renderer);
-		deliverFrame(renderer, reconstructFrame(renderer));
+		deliverFrame(renderer);
 	}
 	return closeRenderer(renderer);
-}
-
-int hostedFrames(Renderer& renderer) {
-	for (const Plugin& sink : renderer.sinks) {
-		if (sink.hooks.hostRenderer) {
-			return sink.hooks.hostRenderer(renderer);
-		}
-	}
-	return runFrames(renderer);
 }
 
 Renderer rendererOf(SceneFile file, const Options& options) {
@@ -308,7 +284,6 @@ Renderer rendererOf(SceneFile file, const Options& options) {
 		.time      = options.time.value_or(0),
 		.camera    = file.shot.camera,
 		.change    = Change::None,
-		.recounted = false,
 		.restarted = true,
 	};
 
@@ -319,25 +294,24 @@ Renderer rendererOf(SceneFile file, const Options& options) {
 	};
 
 	Renderer renderer = {
-		.file            = std::move(file),
-		.options         = options,
-		.geometry        = pluginsAt({ options.choices.geometry }, Point::Geometry).front(),
-		.transport       = pluginsAt({ options.choices.transport }, Point::Transport).front(),
-		.execution       = pluginsAt({ options.choices.execution }, Point::Execution).front(),
-		.sources         = pluginsAt(options.sources, Point::Source),
-		.sinks           = pluginsAt(options.sinks, Point::Sink),
-		.observers       = pluginsAt(options.observers, Point::Observer),
-		.preparations    = orderedPreparations(builtPlugins(chosenPlugins(options))),
-		.stopping        = pluginsAt({ options.choices.stopping }, Point::Stopping).front(),
-		.reconstructions = pluginsAt(options.reconstruction, Point::Reconstruction),
-		.frame           = frame,
-		.world           = std::nullopt,
-		.step            = step,
-		.history         = emptyHistory(),
-		.drawn           = drawn,
-		.drawing         = idleDrawing(),
-		.observing       = noObserving(),
-		.states          = States { .held = {} },
+		.file         = std::move(file),
+		.options      = options,
+		.geometry     = pluginsAt({ options.choices.geometry }, Point::Geometry).front(),
+		.transport    = pluginsAt({ options.choices.transport }, Point::Transport).front(),
+		.execution    = pluginsAt({ options.choices.execution }, Point::Execution).front(),
+		.sources      = pluginsAt(options.sources, Point::Source),
+		.sinks        = pluginsAt(options.sinks, Point::Sink),
+		.observers    = pluginsAt(options.observers, Point::Observer),
+		.preparations = orderedPreparations(builtPlugins(chosenPlugins(options))),
+		.stopping     = pluginsAt({ options.choices.stopping }, Point::Stopping).front(),
+		.frame        = frame,
+		.world        = std::nullopt,
+		.step         = step,
+		.history      = emptyHistory(),
+		.drawn        = drawn,
+		.drawing      = idleDrawing(),
+		.observing    = noObserving(),
+		.states       = States { .held = {} },
 	};
 
 	return renderer;
@@ -345,7 +319,7 @@ Renderer rendererOf(SceneFile file, const Options& options) {
 
 int rendered(Renderer& renderer) {
 	openRenderer(renderer);
-	return hostedFrames(renderer);
+	return runFrames(renderer);
 }
 
 int render(SceneFile file, const Options& options) {

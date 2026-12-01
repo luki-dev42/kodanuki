@@ -1,8 +1,8 @@
 .SILENT:
-.PHONY: render viewer clean
+.PHONY: render clean
 
 SCENE  := scenes/gallery.sdf
 CONFIG := target/configs/render_final.toml
 
-render viewer clean:
+render clean:
 	target/workflow.py $@ $(SCENE) $(CONFIG)

@@ -58,9 +58,10 @@ Read `task_code.md` first, then the points in
 - **Execution:** `execution/packets` keeps the mean.
 - **Stopping, Sampler, Strategy:** each plugin changes the frame and
   keeps the mean, within 4.5 standard errors.
-- **Reconstruction:** `reconstruction/mean` over a clip of 16 frames of
-  one sample, the scene unchanged, keeps the mean of a still of 16
-  samples; every Biased plugin runs and its frame stays finite.
+- **Clip:** the last of a clip of 16 frames of one sample, the scene
+  unchanged, continues every pixel's estimate and so is the still of 16
+  samples.
+- **Biased:** every Biased plugin runs and its frame stays finite.
 - **Configs:** every config names every plugin, as above.
 
 ## A new point

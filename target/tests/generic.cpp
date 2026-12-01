@@ -6,7 +6,6 @@
 #include "plugins/geometry/tree/build.h"
 #include "plugins/geometry/tree/detail.h"
 #include "plugins/geometry/tree/walk.h"
-#include "plugins/reconstruction/temporal/temporal.h"
 #include "shared/image.h"
 
 #include <algorithm>
@@ -137,7 +136,7 @@ void drawnRun(const GenericRun& run, int seed) {
 		.values = values.data(),
 	};
 	SceneFile file        = sceneOrExit(words[1]);
-	const Options options = readOptions(file, arguments, false);
+	const Options options = readOptions(file, arguments);
 	Renderer renderer     = rendererOf(std::move(file), options);
 	rendered(renderer);
 }
@@ -227,10 +226,10 @@ void checkGeometryImage(const GenericSets& sets) {
 	checkAgrees("Geometry: geometry/tree keeps the mean of the reference set", sets.tree, sets.reference);
 }
 
-Image lastClipFrame(const std::string& reconstruction, int frames, int seed) {
+Image lastClipFrame(int frames, int seed) {
 	std::ofstream(genericPath("scene.sdf")) << genericText << "\nclip {\n\tduration = " << frames << ";\n\trate     = 1;\n}\n";
 	const GenericRun run = {
-		.uses  = { "reconstruction=" + reconstruction },
+		.uses  = {},
 		.flags = { "--samples", "1", "--out", genericPath("frames") },
 	};
 	drawnRun(run, seed);
@@ -240,90 +239,16 @@ Image lastClipFrame(const std::string& reconstruction, int frames, int seed) {
 	return readPfm(genericPath("frames") + name);
 }
 
-void checkReconstructionPoint() {
+void checkClipContinues() {
 	constexpr int frames        = 16;
-	const GenericSpread clipped = spreadOf(lastClipFrame("mean", frames, 1), lastClipFrame("mean", frames, 2));
+	const GenericSpread clipped = spreadOf(lastClipFrame(frames, 1), lastClipFrame(frames, 2));
 	const GenericSpread still   = stillSpread(GenericRun { .uses = {}, .flags = { "--samples", std::to_string(frames) } });
-	checkAgrees("Reconstruction: reconstruction/mean over a clip of 16 frames of one sample, the scene unchanged, keeps the mean of a still frame of 16 samples", clipped, still);
-}
-
-const char* bouncingText = R"(
-	render {
-		width   = 32;
-		height  = 20;
-		samples = 4;
-	}
-
-	surface sphere(r) {
-		return length(p) - r;
-	}
-
-	surface ground() {
-		return p.z;
-	}
-
-	camera {
-		eye    = [0, -4, 1.5];
-		target = [0, 0, 0.4];
-		fov    = 0.7;
-	}
-
-	light sphere {
-		at     = [1.2, -1, 2];
-		radius = 0.3;
-		power  = [10, 10, 10] * (1 + time);
-	}
-
-	ground();
-	at([0, 0, 0.4 + 0.3 * time]) sphere(0.3);
-)";
-
-float floorHistory(const GenericRun& run, const std::string& text) {
-	std::ofstream(genericPath("scene.sdf")) << text;
-	std::vector<std::string> words = runWords(run, 1);
-	std::vector<char*> values;
-	for (std::string& word : words) {
-		values.push_back(word.data());
-	}
-	const CommandLine arguments = {
-		.count  = int(values.size()),
-		.values = values.data(),
-	};
-	SceneFile file        = sceneOrExit(words[1]);
-	const Options options = readOptions(file, arguments, false);
-	Renderer renderer     = rendererOf(std::move(file), options);
-	rendered(renderer);
-	std::ofstream(genericPath("scene.sdf")) << genericText;
-	const TemporalState& state = temporalState(renderer.history.states);
-	return state.pixels[std::size_t(state.height - 2) * std::size_t(state.width) + 1].length;
-}
-
-void checkClipHistory() {
-	const GenericRun run = {
-		.uses  = { "reconstruction=temporal" },
-		.flags = { "--out", genericPath("frames") },
-	};
-	const std::string bouncing = bouncingText;
-	check(floorHistory(run, bouncing + "clip {\n\tduration = 3;\n\trate     = 1;\n}\n") == 3, "temporal: a pixel of the floor far from a shape that moves keeps its history over every frame of the clip, while the shape and the light change");
-	check(floorHistory(run, bouncing + "clip {\n\tduration = 3;\n\trate     = 1;\n\tcuts     = [1.5];\n}\n") == 1, "temporal: the frame that reaches a cut of the clip drops the whole history");
-	const std::string bounce = "import \"" + std::filesystem::absolute("scenes/clip-bounce.sdf").string() + "\";\n\nclip {\n\tduration = 0.125;\n\trate     = 24;\n}\n";
-	const GenericRun small   = {
-		.uses  = { "reconstruction=temporal" },
-		.flags = { "--size", "32", "20", "--samples", "4", "--out", genericPath("frames") },
-	};
-	const float history = floorHistory(small, bounce);
-	std::printf("generic Reconstruction: on clip-bounce a pixel of the floor holds %.2f frames of history after 3 frames\n", double(history));
-	check(history > 1, "temporal: on clip-bounce a pixel of the floor far from the ball keeps a history longer than one frame while the clip plays");
+	checkAgrees("Clip: the last of 16 frames of one sample, the scene unchanged, keeps the mean of a still frame of 16 samples", clipped, still);
+	check(sameMeans(clipped, still), "Clip: each frame of an unchanged clip continues every pixel's estimate, so its last frame of 16 is the still of 16 samples");
 }
 
 void checkBiasedRun(const std::string& name) {
-	const std::string point = name.substr(0, name.find('/'));
-	const std::string what  = "Biased: " + name + " runs and its frame stays finite";
-	if (point == "reconstruction") {
-		const std::string chain = name == "reconstruction/upscale" ? "temporal+atrous+upscale" : name.substr(15);
-		check(finiteImage(lastClipFrame(chain, 3, 1)), what.c_str());
-		return;
-	}
+	const std::string what = "Biased: " + name + " runs and its frame stays finite";
 	check(finiteImage(stillOf(GenericRun { .uses = {}, .flags = {} }, 1)), what.c_str());
 }
 
@@ -501,8 +426,7 @@ void checkGeneric() {
 	checkStoppingPoint(sets);
 	checkSamplerPoint(sets);
 	checkStrategyPoint(sets);
-	checkReconstructionPoint();
-	checkClipHistory();
+	checkClipContinues();
 	checkBiasedPlugins();
 }
 

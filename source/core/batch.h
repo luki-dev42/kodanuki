@@ -55,12 +55,6 @@ enum class WalkPhase : std::uint8_t {
 	 */
 	Lighting,
 	/**
-	 * It waits on a ray whose hit only its pass reads: no walk of the
-	 * transport stands behind the slot, and the pass's fold takes the
-	 * answer (the surface pass).
-	 */
-	Probing,
-	/**
 	 * It stands on its vertex with its lines spent and waits to draw its
 	 * next ray (scatterWalks).
 	 */
@@ -242,57 +236,6 @@ struct PixelSample {
 };
 
 /**
- * What a sample's camera ray met first: the surface or collision its
- * walk first stood on, which the frames of a sequence keep per pixel,
- * in single precision.
- */
-struct Surface {
-	/**
-	 * The distance from the lens to it; infinite where the camera ray met
-	 * nothing.
-	 */
-	float distance;
-	/**
-	 * Its unit shading normal, facing the camera ray; zero on a miss.
-	 */
-	math::FloatVector normal;
-	/**
-	 * The scene leaf, noLeaf on a miss.
-	 */
-	std::uint32_t leaf;
-	/**
-	 * Its finish, an index into Materials::finishes; noMaterial on a
-	 * miss.
-	 */
-	std::uint32_t material;
-	/**
-	 * Its albedo at the point; zero on a miss.
-	 */
-	FloatColour albedo;
-	/**
-	 * Its finish's roughness, the square root of the finish's GGX alpha:
-	 * 1 for a matte finish and on a miss.
-	 */
-	float roughness;
-	/**
-	 * The length of the walk's second leg, from the first vertex to what
-	 * its scattered ray met; infinite where that ray met nothing or the
-	 * walk ended on its first vertex.
-	 */
-	float onward;
-};
-
-/**
- * What one sample's light comes to.
- */
-struct Parts {
-	/**
-	 * All of it: the colour the pixel's estimate folds.
-	 */
-	Colour total;
-};
-
-/**
  * How many walks a worker's pool holds.
  */
 constexpr int poolCapacity = 512;
@@ -307,8 +250,7 @@ constexpr int poolCapacity = 512;
  *
  * The walks of every pass share the phases. A light path of the light
  * pass is Leading, as an eye walk is while its light subpath is
- * walked, and Done when that ends. A ray of the surface pass is
- * Probing: the transport leaves its answer to the pass's fold.
+ * walked, and Done when that ends.
  */
 struct Pool {
 	/**
@@ -357,16 +299,11 @@ Pool emptyPool(int capacity);
 std::string rayKindName(RayKind kind);
 
 /**
- * Return whether a walk in that phase waits on a ray: Leading, Flying,
- * Lighting or Probing.
+ * Return whether a walk in that phase waits on a ray: Leading, Flying
+ * or Lighting.
  *
  * @param phase The phase.
  */
 bool waitsOnRay(WalkPhase phase);
-
-/**
- * Return what a camera ray that met nothing leaves as its first surface.
- */
-Surface missedSurface();
 
 } // namespace kodanuki

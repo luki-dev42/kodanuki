@@ -82,7 +82,6 @@ Image renderedFrame(const FrameAsk& ask) {
 		.transportWorld = &paths,
 		.preparations   = preparations,
 		.stopping       = testPlugin("stopping/fixed_count"),
-		.perFrame       = 0,
 		.execution      = "execution/single",
 		.threads        = ask.threads,
 		.observing      = observing,
@@ -382,8 +381,6 @@ void checkJoinLine() {
 		.features   = features,
 		.limits     = transportLimits(file.shot.render),
 		.seed       = 1,
-		.film       = stillFilm(),
-		.recording  = false,
 	};
 
 	std::vector<double> registers;

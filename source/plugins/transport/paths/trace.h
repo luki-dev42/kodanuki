@@ -9,20 +9,6 @@
 namespace kodanuki {
 
 /**
- * What one sample leaves for the frames of a sequence.
- */
-struct Recorded {
-	/**
-	 * Its light.
-	 */
-	Parts parts;
-	/**
-	 * What its camera ray met first.
-	 */
-	Surface surface;
-};
-
-/**
  * A path whose ray in flight stopped, updated in place (rule 46).
  */
 struct Arrival {
@@ -332,11 +318,6 @@ struct Walk {
 	 * Where it is.
 	 */
 	WalkPhase phase;
-	/**
-	 * What its camera ray met first, kept only where the tracing records
-	 * (Tracing.recording); missedSurface() until then.
-	 */
-	Surface first;
 };
 
 /**
@@ -555,71 +536,9 @@ Colour walkColour(const Walk& walk);
 Colour sharedColour(const Walk& walk);
 
 /**
- * Walk a walk on until it ends or waits to be branched: the step
- * machine's scalar loop, each ray traced by intersect() as it is asked.
- *
- * @param tracing What the transport reads.
- * @param walk The walk.
- * @param leads The light walks beside the walk.
- */
-void walkedOut(const Tracing& tracing, Walk& walk, LightWalk* leads);
-
-/**
- * Trace one sample to its end, each ray traced by intersect() as it is
- * asked, and return what it leaves for the frames of a sequence: its
- * colour and, where the tracing records, what its camera ray met first.
- *
- * @param tracing What the transport reads.
- * @param sample The pixel and the sample.
- */
-Recorded recordedPath(const Tracing& tracing, const PixelSample& sample);
-
-/**
- * A camera ray and what it met first, to make the surface it shows.
- */
-struct CameraHit {
-	/**
-	 * The camera ray.
-	 */
-	const Ray& ray;
-	/**
-	 * What it met first, or a miss.
-	 */
-	const Hit& hit;
-	/**
-	 * The registers the patterns run in.
-	 */
-	std::vector<double>& registers;
-};
-
-/**
- * Return the surface a camera ray shows: the surface it met, shaded and
- * worn as a walk stands on it, seen from the ray's origin;
- * missedSurface() where it met nothing.
- *
- * A walk records its first surface (Walk.first) through the same
- * steps, so the two agree wherever the walk stands on its camera ray's
- * first hit: it passes no hidden shape, crosses no body and collides in
- * no medium. Only the sides of the surface read wavelengths, and no
- * field of a Surface reads the sides, so the surface is the same for
- * any wavelengths.
- *
- * @param tracing What the transport reads.
- * @param met The ray, its hit and the registers.
- */
-Surface cameraSurface(const Tracing& tracing, const CameraHit& met);
-
-/**
- * Return what a sample that drew no path leaves: no light, and a camera
- * ray that met nothing.
- */
-Recorded emptyRecord();
-
-/**
  * Start a sample: its numbers, its wavelengths and its camera ray.
  *
- * The camera ray passes anywhere in its pixel at factor 1; above it,
- * anywhere in the shown pixel the film plan's phase names. The stream
+ * The camera ray passes anywhere in its pixel. The stream
  * hashes the frame's seed with the pixel. The wavelengths
  * step from a start the pixel draws, so a pixel's run of samples spreads
  * them evenly.

@@ -2376,7 +2376,7 @@ void checkOutsideBound() {
 	const bool told        = tree.growth->tiles.told.contains(path + ":17:1: a tile's shape reaches outside its bound");
 	sweptTiles(tree);
 	std::printf("outside bound: a ball reaching 1.5 m in tiles bounded to 1.2 m is told (%d); %zu bounds kept, %zu after the tiles are forgotten\n", told ? 1 : 0, kept, tree.growth->tiles.keptBounds.size());
-	check(told, "a tile's shape that reaches above its bound is an error, which the viewer tells once");
+	check(told, "a tile's shape that reaches above its bound is an error, which forgiving tiles tell once");
 	check(kept > 0 && tree.growth->tiles.numbers.empty() && tree.growth->tiles.keptBounds.size() == kept, "a tile's bound is kept when the tile is forgotten");
 	file.scene      = sceneOrExit(writeScene("outside_bound", cappedTileText(", bound = [0, TOP]", "1.2 + 0 * time").c_str())).scene;
 	const bool same = keptTileBounds(tree);
@@ -2716,7 +2716,7 @@ bool tileStepsRefused(const char* name, const char* step) {
 }
 
 void checkTileSteps() {
-	check(tileStepsRefused("narrow_tiles", "0.001"), "a tile's step below 16 least tolerances is refused, and the viewer then runs no tile");
+	check(tileStepsRefused("narrow_tiles", "0.001"), "a tile's step below 16 least tolerances is refused, and forgiving tiles then run none");
 	check(!tileStepsRefused("wide_tiles", "100"), "a tile's step of many least tolerances is taken");
 }
 

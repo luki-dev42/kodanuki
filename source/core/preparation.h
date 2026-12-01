@@ -17,9 +17,9 @@ namespace kodanuki {
 struct Plugin;
 
 /**
- * What a frame's preparations left, as the pixel pass and the
- * Reconstruction plugins read it: the chosen preparing plugins and the
- * kept states their hooks read.
+ * What a frame's preparations left, as the pixel pass and the shown
+ * image read it: the chosen preparing plugins and the kept states their
+ * hooks read.
  */
 struct Preparations {
 	/**

@@ -11,14 +11,12 @@
 
 namespace kodanuki {
 
-void checkDenoise();
 void checkExecution();
 void checkFaces();
 void checkGeneric();
 void checkLanguage();
 void checkLight();
 void checkNumbers();
-void checkReconstruction();
 void checkRun();
 void checkSampler();
 void checkSequence();
@@ -27,8 +25,6 @@ void checkSpectral();
 void checkStopping();
 void checkTransport();
 void checkTree();
-void checkUpscale();
-void checkViewer();
 void checkWalk();
 void checkWeight();
 
@@ -56,19 +52,16 @@ Options testOptions(const FrameInput& input) {
 	choices.execution = input.execution;
 	choices.threads   = input.threads;
 	return Options {
-		.sources        = {},
-		.sinks          = {},
-		.observers      = {},
-		.choices        = choices,
-		.out            = "",
-		.pfm            = "",
-		.time           = std::nullopt,
-		.reconstruction = {},
-		.perFrame       = input.perFrame,
-		.factor         = 1,
-		.width          = input.lens.width,
-		.height         = input.lens.height,
-		.arguments      = CommandLine { .count = 0, .values = nullptr },
+		.sources   = {},
+		.sinks     = {},
+		.observers = {},
+		.choices   = choices,
+		.out       = "",
+		.pfm       = "",
+		.time      = std::nullopt,
+		.width     = input.lens.width,
+		.height    = input.lens.height,
+		.arguments = CommandLine { .count = 0, .values = nullptr },
 	};
 }
 
@@ -86,7 +79,6 @@ Renderer testRenderer(const FrameInput& input, const FrameStep& step) {
 		.time      = 0,
 		.camera    = input.shot.camera,
 		.change    = Change::None,
-		.recounted = false,
 		.restarted = false,
 	};
 
@@ -97,35 +89,33 @@ Renderer testRenderer(const FrameInput& input, const FrameStep& step) {
 	};
 
 	Renderer renderer = {
-		.file            = file,
-		.options         = testOptions(input),
-		.geometry        = testPlugin("geometry/tree"),
-		.transport       = input.transport,
-		.execution       = testPlugin(input.execution),
-		.sources         = {},
-		.sinks           = {},
-		.observers       = {},
-		.preparations    = input.preparations,
-		.stopping        = input.stopping,
-		.reconstructions = {},
-		.frame           = frame,
-		.world           = World { .geometry = input.geometry },
-		.step            = step,
-		.history         = emptyHistory(),
-		.drawn           = drawn,
-		.drawing         = idleDrawing(),
-		.observing       = input.observing,
-		.states          = States { .held = {} },
+		.file         = file,
+		.options      = testOptions(input),
+		.geometry     = testPlugin("geometry/tree"),
+		.transport    = input.transport,
+		.execution    = testPlugin(input.execution),
+		.sources      = {},
+		.sinks        = {},
+		.observers    = {},
+		.preparations = input.preparations,
+		.stopping     = input.stopping,
+		.frame        = frame,
+		.world        = World { .geometry = input.geometry },
+		.step         = step,
+		.history      = emptyHistory(),
+		.drawn        = drawn,
+		.drawing      = idleDrawing(),
+		.observing    = input.observing,
+		.states       = States { .held = {} },
 	};
 
 	keptState(renderer, input.transport.name, std::shared_ptr<void>(std::shared_ptr<void>(), const_cast<void*>(input.transportWorld)));
 	return renderer;
 }
 
-Framed framedBy(const FrameInput& input, const FrameStep& step, const std::vector<Plugin>& reconstruction, History history) {
-	Renderer renderer        = testRenderer(input, step);
-	renderer.reconstructions = reconstruction;
-	renderer.history         = std::move(history);
+Framed framedBy(const FrameInput& input, const FrameStep& step, History history) {
+	Renderer renderer = testRenderer(input, step);
+	renderer.history  = std::move(history);
 	drawnFrame(renderer);
 	return Framed {
 		.image   = std::move(renderer.drawn.image),
@@ -137,13 +127,11 @@ Framed framedBy(const FrameInput& input, const FrameStep& step, const std::vecto
 
 Framed stillFrame(const FrameInput& input) {
 	const StepQuery first = {
-		.lens        = input.lens,
-		.film        = stillFilm(),
-		.change      = Change::None,
-		.keepsGuides = false,
+		.lens   = input.lens,
+		.change = Change::None,
 	};
 
-	return framedBy(input, firstStep(first), testPlugins({ "reconstruction/mean" }), emptyHistory());
+	return framedBy(input, firstStep(first), emptyHistory());
 }
 
 ChosenMembers coreChosen() {
@@ -212,11 +200,7 @@ int main() {
 	kodanuki::checkSampler();
 	kodanuki::checkStopping();
 	kodanuki::checkSequence();
-	kodanuki::checkReconstruction();
-	kodanuki::checkDenoise();
-	kodanuki::checkUpscale();
 	kodanuki::checkRun();
-	kodanuki::checkViewer();
 	kodanuki::checkGeneric();
 	if (kodanuki::failures() == 0) {
 		std::printf("all checks passed\n");

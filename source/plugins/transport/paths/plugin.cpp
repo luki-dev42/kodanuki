@@ -61,8 +61,6 @@ Tracing frameTracing(const TransportFrame& frame, const PathsFrame& opened) {
 		.features   = world.features,
 		.limits     = transportLimits(frame.shot.render),
 		.seed       = std::uint64_t(frame.shot.render.seed),
-		.film       = frame.film,
-		.recording  = frame.recording,
 	};
 }
 
@@ -174,20 +172,6 @@ bool pathsWalkBranched(const Worker& worker, std::uint32_t slot) {
 	return walksOf(worker)[slot].path.branched;
 }
 
-Surface pathsFirstSurface(const Worker& worker, std::uint32_t slot) {
-	return walksOf(worker)[slot].first;
-}
-
-Surface pathsCameraSurface(const Renderer& renderer, Worker& worker, std::uint32_t slot) {
-	const CameraHit met = {
-		.ray       = worker.pool.rays[slot],
-		.hit       = worker.pool.hits[slot],
-		.registers = worker.registers,
-	};
-
-	return cameraSurface(tracingOf(renderer.drawing.transported.get()), met);
-}
-
 std::vector<Counter> pathsPublished(const Renderer& renderer) {
 	const double walks = double(sizeof(PathsWorker)) * double(renderer.options.choices.threads);
 	return {
@@ -209,8 +193,6 @@ Plugin transportPathsPlugin() {
 	hooks.branchWalks   = pathsBranched;
 	hooks.walkColour    = pathsColour;
 	hooks.walkBranched  = pathsWalkBranched;
-	hooks.firstSurface  = pathsFirstSurface;
-	hooks.cameraSurface = pathsCameraSurface;
 	hooks.published     = pathsPublished;
 	return Plugin {
 		.name   = "transport/paths",

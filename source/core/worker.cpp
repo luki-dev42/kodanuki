@@ -48,7 +48,6 @@ PixelWork idlePixels(int capacity) {
 		.colours   = std::vector<Colour>(walks),
 		.shared    = std::vector<Colour>(walks),
 		.estimates = {},
-		.firsts    = {},
 		.next      = 0,
 	};
 }

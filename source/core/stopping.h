@@ -52,7 +52,7 @@ struct SplitSpread {
  * It stays in double precision although a walk's state is kept in
  * single: it is the frame's sum and no step's item, a still holds it a
  * tile at a time, and a float sum stops being exact once a pixel has
- * drawn about 2^24 samples, which a viewer's history reaches.
+ * drawn about 2^24 samples, which a long sequence's history reaches.
  */
 struct Estimate {
 	/**

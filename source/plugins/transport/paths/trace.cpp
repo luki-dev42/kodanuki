@@ -90,22 +90,7 @@ math::UnitPair lensPair(const Tracing& tracing, const Path& path) {
 	return drawnPair(tracing, path, Draw::LensU);
 }
 
-LensDraw phasedDraw(const Tracing& tracing, const Path& path, const PixelSample& sample) {
-	const FilmPlan& film = tracing.film;
-	const double factor  = double(film.factor);
-	const double column  = double(film.phase % film.factor);
-	const double row     = double(film.phase / film.factor);
-	return LensDraw {
-		.x    = sample.x + (column + drawnNumber(tracing, path, Draw::PixelX)) / factor,
-		.y    = sample.y + (row + drawnNumber(tracing, path, Draw::PixelY)) / factor,
-		.lens = lensPair(tracing, path),
-	};
-}
-
 LensDraw filmDraw(const Tracing& tracing, const Path& path, const PixelSample& sample) {
-	if (tracing.film.factor != 1) {
-		return phasedDraw(tracing, path, sample);
-	}
 	return LensDraw {
 		.x    = sample.x + drawnNumber(tracing, path, Draw::PixelX),
 		.y    = sample.y + drawnNumber(tracing, path, Draw::PixelY),
@@ -1155,9 +1140,6 @@ void walkRestarted(const Tracing& tracing, const PixelSample& sample, Walk& walk
 	walk.ray              = startedPathIn(tracing, sample, walk.path);
 	walk.lines.count      = 0;
 	walk.line             = 0;
-	if (tracing.recording) {
-		walk.first = missedSurface();
-	}
 	ledWalk(walk);
 }
 
@@ -1178,7 +1160,6 @@ Walk walkStarted(const Tracing& tracing, const PixelSample& sample) {
 		.lines      = noLines(),
 		.line       = 0,
 		.phase      = WalkPhase::Done,
-		.first      = missedSurface(),
 	};
 
 	walkRestarted(tracing, sample, walk);
@@ -1470,40 +1451,6 @@ void crossedOn(const Tracing& tracing, Walk& walk, const Arrival& arrival, const
 	walk.companions.rules      = standingAt(walk.companions.rules, vertex.leaf);
 }
 
-float roughnessOf(const Tracing& tracing, std::uint32_t material) {
-	return float(std::sqrt(tracing.materials.finishes[material].width));
-}
-
-Surface vertexSurface(const Tracing& tracing, const Vertex& vertex, const math::Vector& from) {
-	return Surface {
-		.distance  = float(math::length(vertex.point - from)),
-		.normal    = vertex.bsdf.normal,
-		.leaf      = vertex.leaf,
-		.material  = vertex.bsdf.material,
-		.albedo    = vertex.bsdf.albedo,
-		.roughness = roughnessOf(tracing, vertex.bsdf.material),
-		.onward    = std::numeric_limits<float>::infinity(),
-	};
-}
-
-Surface standingSurface(const Tracing& tracing, const Path& path) {
-	return vertexSurface(tracing, path.vertex, path.drawnAt);
-}
-
-void recordedLeg(Walk& walk, const Hit& hit) {
-	if (walk.path.depth != 1) {
-		return;
-	}
-	const bool met    = hit.kind != HitKind::Missed;
-	walk.first.onward = met ? float(math::length(hit.point - walk.path.drawnAt)) : std::numeric_limits<float>::infinity();
-}
-
-void recordedStand(const Tracing& tracing, Walk& walk) {
-	if (walk.path.depth == 0) {
-		walk.first = standingSurface(tracing, walk.path);
-	}
-}
-
 void rayAnswered(const Tracing& tracing, Walk& walk, const Answer& answer) {
 	if (passedHidden(tracing, walk, answer.hit)) {
 		return;
@@ -1515,9 +1462,6 @@ void rayAnswered(const Tracing& tracing, Walk& walk, const Answer& answer) {
 	const Stop stop  = stopOf(tracing, walk.path, answer.hit);
 	const Hit& hit   = stop.hit;
 	walk.lines.count = 0;
-	if (tracing.recording) {
-		recordedLeg(walk, hit);
-	}
 
 	const StrategyVisit arriving = {
 		.moment     = StrategyMoment::Arrival,
@@ -1550,9 +1494,6 @@ void rayAnswered(const Tracing& tracing, Walk& walk, const Answer& answer) {
 			return;
 		}
 		stoodOn(tracing, arrival, vertex);
-	}
-	if (tracing.recording) {
-		recordedStand(tracing, walk);
 	}
 	walk.companions.rules = rulesStepped(tracing, walk.companions.rules, walk.path.vertex);
 
@@ -1603,7 +1544,6 @@ void branchedFrom(const Tracing& tracing, const Walk& stem, std::uint32_t index,
 	branch.path               = stem.path;
 	branch.companions         = stem.companions;
 	branch.led                = stem.led;
-	branch.first              = stem.first;
 	branch.path.radiance      = radiance;
 	branch.path.numbers.index = index;
 	branch.path.branched      = true;
@@ -1626,65 +1566,6 @@ Colour walkColour(const Walk& walk) {
 
 Colour sharedColour(const Walk& walk) {
 	return colourOf(walk.path.wavelengths, walk.path.radiance * double(walk.path.numbers.branches));
-}
-
-void walkedOut(const Tracing& tracing, Walk& walk, LightWalk* leads) {
-	std::vector<double> registers;
-	while (walk.phase != WalkPhase::Done && walk.phase != WalkPhase::Branching) {
-		const Hit hit = intersect(tracing.geometry, wantedRay(tracing, walk, leads).ray);
-
-		const Answer answer = {
-			.hit       = hit,
-			.registers = registers,
-			.leads     = leads,
-		};
-
-		walkAnswered(tracing, walk, answer);
-	}
-}
-
-Recorded recordedPath(const Tracing& tracing, const PixelSample& sample) {
-	LightWalk lead = idleLead();
-	Walk walk      = walkStarted(tracing, sample);
-	walkedOut(tracing, walk, &lead);
-
-	const Parts parts = {
-		.total = colourOf(walk.path.wavelengths, walk.path.radiance),
-	};
-
-	return Recorded {
-		.parts   = parts,
-		.surface = walk.first,
-	};
-}
-
-Recorded emptyRecord() {
-	const Parts none = {
-		.total = { 0, 0, 0 },
-	};
-
-	return Recorded {
-		.parts   = none,
-		.surface = missedSurface(),
-	};
-}
-
-Surface cameraSurface(const Tracing& tracing, const CameraHit& met) {
-	if (met.hit.kind == HitKind::Missed) {
-		return missedSurface();
-	}
-
-	const Wavelengths wavelengths = spreadWavelengths(0);
-
-	const Surfacing surfacing = {
-		.hit         = met.hit,
-		.heading     = met.ray.direction,
-		.medium      = met.ray.within,
-		.wavelengths = wavelengths,
-		.registers   = met.registers,
-	};
-
-	return vertexSurface(tracing, surfaceAt(tracing, surfacing), met.ray.origin);
 }
 
 }

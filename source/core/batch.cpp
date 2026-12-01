@@ -1,9 +1,6 @@
 #include "core/batch.h"
 
-#include "sdf/program.h"
-
 #include <cstddef>
-#include <limits>
 #include <type_traits>
 
 namespace kodanuki {
@@ -13,7 +10,6 @@ static_assert(std::is_trivially_copyable_v<Hit>, "a slot's hit is plain data");
 static_assert(sizeof(Ray) == 36, "a ray is nine floats and a word");
 static_assert(sizeof(Hit) == 56, "a hit is nine floats and five words");
 static_assert(std::is_trivially_copyable_v<PixelSample>, "a slot's sample is plain data");
-static_assert(std::is_trivially_copyable_v<Surface>, "a surface is plain data");
 
 Pool emptyPool(int capacity) {
 	const std::size_t slots = std::size_t(capacity);
@@ -40,19 +36,7 @@ std::string rayKindName(RayKind kind) {
 }
 
 bool waitsOnRay(WalkPhase phase) {
-	return phase == WalkPhase::Leading || phase == WalkPhase::Flying || phase == WalkPhase::Lighting || phase == WalkPhase::Probing;
-}
-
-Surface missedSurface() {
-	return Surface {
-		.distance  = std::numeric_limits<float>::infinity(),
-		.normal    = { 0, 0, 0 },
-		.leaf      = noLeaf,
-		.material  = noMaterial,
-		.albedo    = { 0, 0, 0 },
-		.roughness = 1,
-		.onward    = std::numeric_limits<float>::infinity(),
-	};
+	return phase == WalkPhase::Leading || phase == WalkPhase::Flying || phase == WalkPhase::Lighting;
 }
 
 } // namespace kodanuki

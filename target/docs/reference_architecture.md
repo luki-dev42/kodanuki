@@ -2,15 +2,15 @@
 
 kodanuki is a spectral path tracer for scenes written in its own SDF
 language (reference_language.md). A tiny core says what a path tracer
-is, as a loop of named steps; plugins do the work. A still, the frames
-of a clip and the viewer are the same loop with different plugins.
+is, as a loop of named steps; plugins do the work. A still and the
+frames of a clip are the same loop with different plugins.
 
 ## Repository
 
 ```
-Makefile          SCENE and CONFIG; render, viewer, test, export, clean
+Makefile          SCENE and CONFIG; render, test, export, clean
 scenes/           the scenes, .sdf, and standard.sdf
-source/           the renderer: render.cpp, viewer.cpp, core/, plugins/,
+source/           the renderer: render.cpp, core/, plugins/,
                   and the foundation (shared, math, sdf, syntax)
 target/           everything else (rule 51):
   CMakeLists.txt  the build; it generates the plugin list
@@ -26,22 +26,21 @@ output/           everything generated: build*/, frames, the zip
 
 `make render` builds and draws `SCENE` with `CONFIG`'s plugins and
 settings into `output/<scene>.ppm` (graded) and `.pfm` (linear);
-`make viewer` opens it in a window; `make test` runs the checks;
-`make export` builds the renderer and viewer for any x86-64 with AVX2,
-once for each set of plugins the configs build off, and zips them with
-the scenes, the configs and the workflow into
-`output/kodanuki-<version>.zip`; `make clean` deletes `output/`. Four
+`make test` runs the checks; `make export` builds the renderer for any
+x86-64 with AVX2, once for each set of plugins the configs build off,
+and zips them with the scenes, the configs and the workflow into
+`output/kodanuki-<version>.zip`; `make clean` deletes `output/`. Three
 configs come with it: `render_final.toml` (final frames, no plugin
 whose effect is Biased), `render_fast.toml` (quick frames at tolerance
-4, every plugin at its default), `viewer_fast.toml` (the viewer) and
-`reference.toml` (the simplest exact plugin of every point).
+4, every plugin at its default) and `reference.toml` (the simplest
+exact plugin of every point).
 
 ## Layers
 
 Every dependency points downward:
 
 ```
-render.cpp, viewer.cpp   parse the command line, call render()
+render.cpp               parses the command line, calls render()
 plugins/<point>/<name>/  everything that does work
 core/                    types, steps, points, plugins, workers, the loop
 syntax                   lexer, parser, evaluator, compiler
@@ -71,19 +70,17 @@ correctness. Performance is measured with the plugins a config chooses.
 while (nextFrame(renderer)) {     // Source plugins: time, scene, camera, what changed
 	buildWorld(renderer);         // Geometry, where the scene changed
 	prepareFrame(renderer);       // the frame's place in its sequence
-	drawFrame(renderer);          // preparations, passes, reconstruction
-	deliverFrame(renderer, reconstructFrame(renderer));  // Sink plugins
+	drawFrame(renderer);          // preparations, passes, the shown image
+	deliverFrame(renderer);       // Sink plugins
 }
 return closeRenderer(renderer);
 ```
 
-A Sink with a `hostRenderer` hook (`sink/window`) keeps the main thread
-and runs the frames on a thread of its own. `drawFrame` runs the
-preparations whose inputs changed, then the pixel pass in rounds: a
-Stopping plugin that judges noise draws a trial of every pixel first
-and the rest after (two rounds), a fixed count draws one. Then the
-surface pass where a Reconstruction plugin reads surfaces, the
-Reconstruction plugins in order, and what the frame keeps for the next.
+`drawFrame` runs the preparations whose inputs changed, then the pixel
+pass in rounds: a Stopping plugin that judges noise draws a trial of
+every pixel first and the rest after (two rounds), a fixed count draws
+one. Then the shown image (each pixel's estimate's mean plus what the
+preparations brought it) and what the frame keeps for the next.
 
 A pass runs on the workers (`onWorkers`, core/worker.h): every worker
 takes tiles off one counter, opens each, traces it and places it into
@@ -115,7 +112,6 @@ middle steps:
 |---|---|---|---|
 | pixel pass | the samples the Stopping plugin says are owed | each pixel's `Estimate` | core/frame.cpp |
 | light pass | light paths | splats | `strategy/join` (pass.h) |
-| surface pass | one camera ray a pixel, ended at the first hit | the G-buffer | core/surfaces.h |
 
 ## Points
 
@@ -125,13 +121,12 @@ pointer, once per batch, frame or run.
 
 | point | step or hooks | chosen | plugins | contract |
 |---|---|---|---|---|
-| Source | `nextFrame` | in order | `source/scene`, `source/flight` | sets the frame's time, scene and camera and what changed; false on quit |
+| Source | `nextFrame` | in order | `source/scene` | sets the frame's time, scene and camera and what changed; false after the last frame |
 | Geometry | `buildWorld` | one | `geometry/sphere_trace` (reference), `geometry/tree` | what rays meet; hits agree with sphere tracing within the tolerance |
 | Stopping | `trialSamples`, `allottedSamples`, ... | one | `stopping/fixed_count` (reference), `stopping/confidence_interval` | how many samples a pixel draws and how many share a first vertex; pixels stay independent, the mean stays the reference's |
 | Execution | `extendRays` | one | `execution/single` (reference), `execution/packets` | gives every waiting ray its hit; the frame stays within noise |
 | Transport | `arriveAtHits`, `connectLights`, `scatterWalks`, the walk hooks | one | `transport/paths` | what a path does at its hits |
-| Reconstruction | `reconstructFrame` | in order | `reconstruction/mean` (reference), `temporal`, `atrous`, `upsample`, `upscale` | the drawn frame and its history into the shown image; never changes the scene, the world or the preparations |
-| Sink | `deliverFrame` | in order | `sink/file`, `sink/frames`, `sink/window` | hands the shown frame out |
+| Sink | `deliverFrame` | in order | `sink/file`, `sink/frames` | hands the shown frame out |
 | Observer | `observed`, `tallied` | in order | `observer/progress`, `observer/metrics` | is told of the steps; changes nothing |
 
 A preparation is not a plugin of its own: it is the `prepareFrame` hook
@@ -186,7 +181,7 @@ function returns the struct, and any files of its own.
   by the core as one opaque slot that only the plugin's own accessor
   casts (rule 54): the run's (`Renderer.states`, `keptState()`,
   `stateOf()`), kept across frames (`History.states`: a preparation's
-  tables while nothing it reads changes, a Reconstruction's history),
+  tables while nothing it reads changes),
   and the worker's (`Worker.walks`, the Transport's walks; `Worker.held`,
   a pass's tile). The Transport's state of a frame is
   `Renderer.drawing.transported`.
@@ -204,10 +199,9 @@ function returns the struct, and any files of its own.
   and runs a tile on the worker whose ray first needs them (a node near
   the root on the workers waiting for it too). A plugin's own work
   outside the passes may keep its own threads: the tree's object boxes
-  and the tiles it runs again between frames, the temporal
-  reconstruction and the upscaler.
+  and the tiles it runs again between frames.
 
-## Frames: still, clip, viewer
+## Frames: still and clip
 
 - A frame is one delivered image at one time through one camera, an
   instant. `nextFrame` sets the time (`FrameState.time`); the scene file
@@ -216,32 +210,22 @@ function returns the struct, and any files of its own.
   which sets the change flags (`Change`, core/history.h): the camera
   Moved, the lights, sky, clouds and stars Lights, the materials, coats
   and groups Looks, the shapes' programs, places and count Shapes; a
-  cut of the clip or its wrap in the viewer is a Cut. A file that never
-  read `time` is evaluated once.
+  cut of the clip is a Cut. A file that never read `time` is evaluated
+  once.
 - `buildWorld` runs on Shapes and on Cut. `geometry/tree` keeps its
   tree across frames and builds a cell when a ray first enters it
   (reference_geometry.md, The kept tree): it drops only the cells an
   object whose key changed reaches, so a scene loaded again unchanged
-  drops nothing. Its `prepareFrame` follows the frame's camera, the
-  flown one included: it grows the region, refines and forgets cells.
-  A move of the camera alone builds nothing until rays enter new cells.
-  The preparations redo what their flags name. Only a Cut drops the history; on Lights, Looks or
-  Shapes the Reconstruction plugins keep it where the surface they saw
-  stays, with the short cap and the tight clamp of a moving camera
-  (`ShownFrame.moved`), and where the count of shapes differs they
-  tell surfaces apart without the leaf (`ShownFrame.recounted`).
+  drops nothing. Its `prepareFrame` follows the frame's camera: it
+  grows the region, refines and forgets cells. A move of the camera
+  alone builds nothing until rays enter new cells. The preparations
+  redo what their flags name; a Cut drops the history.
 - **Still** (`source/scene`, `sink/file`): one frame at time 0 or
   `--time`, drawn until the Stopping plugin is done.
 - **Clip** (`source/scene`, `sink/frames`): the frames of the file's
   `clip`, each drawn as the still of its time.
-- **Viewer** (`source/scene`, `source/flight`, `sink/window`): frames
-  until quit. The window plays the clip by the wall clock
-  (`Hooks.playedClip`), and `source/scene` loops it; the camera flown
-  in the window lies on top of the scene's.
 - While nothing changes, each pixel's `Estimate` carries on into the
-  next frame (`History.estimates`); a change starts it over. A
-  denoised or upscaled still is the still with those Reconstruction
-  plugins on; no plugin belongs to one program.
+  next frame (`History.estimates`); a change starts it over.
 
 ## Metrics
 
@@ -282,11 +266,9 @@ function returns the struct, and any files of its own.
   colours are `math::FloatVector`, `FloatSpectrum` and `FloatColour`.
   Each header says what stays double.
 - **Sequences:** `History` (core/history.h) holds what a frame leaves
-  the next: the last `FrameRecord` (each pixel's light parts and first
-  `Surface`, where a Reconstruction plugin reads them), each pixel's
-  estimate since the last change, and the kept plugin states. A frame's
-  `FrameStep` holds its index, lens, the lens before, its film plan and
-  what changed.
+  the next: each pixel's estimate since the last change, and the kept
+  plugin states. A frame's `FrameStep` holds its index, lens and what
+  changed.
 - **Groups:** a pixel's samples run in groups that share a first
   vertex (`split`, reference_language.md). The group's first sample
   walks the camera ray, lights the vertex and waits there

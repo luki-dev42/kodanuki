@@ -41,11 +41,6 @@ struct FrameState {
 	 */
 	Change change;
 	/**
-	 * Whether the scene's count of shapes differs from the frame
-	 * before's (ShownFrame.recounted).
-	 */
-	bool recounted;
-	/**
 	 * Whether the sequence starts over with it: the first frame after the
 	 * world was built.
 	 */
@@ -68,7 +63,8 @@ struct World {
  */
 struct Drawn {
 	/**
-	 * The image, reconstructed.
+	 * The image shown: each pixel's estimate's mean plus what the
+	 * preparations brought it.
 	 */
 	Image image;
 	/**
@@ -130,10 +126,6 @@ struct Renderer {
 	 */
 	Plugin stopping;
 	/**
-	 * The Reconstruction plugins, in order.
-	 */
-	std::vector<Plugin> reconstructions;
-	/**
 	 * The frame being drawn.
 	 */
 	FrameState frame;
@@ -172,8 +164,6 @@ struct Renderer {
  * Draw a run: open the renderer, then frames until a Source plugin
  * says none follows, each set up by the Source plugins and handed to
  * the Sink plugins, while the Observer plugins are told of the steps.
- * A Sink with a hostRenderer hook keeps the main thread and draws the
- * frames on a thread of its own; otherwise they are drawn on this one.
  *
  * @param file The scene, the command line's settings applied.
  * @param options The options read from the command line.
@@ -198,8 +188,8 @@ int rendered(Renderer& renderer);
 
 /**
  * Draw the frames of a run until a Source plugin says none follows:
- * nextFrame, buildWorld, prepareFrame, the frame, reconstructFrame,
- * deliverFrame, each a step the observers are told of; then
+ * nextFrame, buildWorld, prepareFrame, drawFrame and deliverFrame,
+ * each a step the observers are told of; then
  * closeRenderer.
  *
  * @param renderer The opened renderer.

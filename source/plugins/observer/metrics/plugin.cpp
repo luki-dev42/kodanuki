@@ -185,9 +185,7 @@ double poolBytes(const Renderer& renderer) {
 }
 
 double historyBytes(const History& history) {
-	const double estimates = double(history.estimates.size() * sizeof(PixelSum));
-	const double record    = double(history.record.parts.size() * sizeof(Parts) + history.record.surfaces.size() * sizeof(Surface));
-	return estimates + record;
+	return double(history.estimates.size() * sizeof(PixelSum));
 }
 
 std::vector<Counter> coreCounters(const Renderer& renderer) {
@@ -236,12 +234,9 @@ const char* stepName(LoopStep step) {
 		case LoopStep::BuildWorld: return "BuildWorld";
 		case LoopStep::PrepareFrame: return "PrepareFrame";
 		case LoopStep::DrawFrame: return "DrawFrame";
-		case LoopStep::ReconstructFrame: return "ReconstructFrame";
 		case LoopStep::DeliverFrame: return "DeliverFrame";
 		case LoopStep::Preparations: return "Preparations";
 		case LoopStep::Pass: return "Pass";
-		case LoopStep::Surfaces: return "Surfaces";
-		case LoopStep::Reconstruction: return "Reconstruction";
 		case LoopStep::Keeping: return "Keeping";
 		case LoopStep::OpenTile: return "OpenTile";
 		case LoopStep::LaunchWalks: return "LaunchWalks";
@@ -264,7 +259,6 @@ const char* pointName(Point point) {
 		case Point::Stopping: return "Stopping";
 		case Point::Execution: return "Execution";
 		case Point::Transport: return "Transport";
-		case Point::Reconstruction: return "Reconstruction";
 		case Point::Sink: return "Sink";
 		case Point::Observer: return "Observer";
 		case Point::Owned: return "Owned";

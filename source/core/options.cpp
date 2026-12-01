@@ -5,7 +5,6 @@
 #include <cstdlib>
 #include <optional>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -47,10 +46,9 @@ std::vector<UseKey> pluginKeys() {
 
 std::vector<UseKey> loopKeys() {
 	return {
-		useKey("source", UseForm::Listed, { "scene", "flight" }, "where frames come from"),
-		useKey("sink", UseForm::Listed, { "file", "frames", "window" }, "where frames go"),
+		useKey("source", UseForm::Listed, { "scene" }, "where frames come from"),
+		useKey("sink", UseForm::Listed, { "file", "frames" }, "where frames go"),
 		useKey("observer", UseForm::Listed, { "progress", "metrics" }, "what watches the steps"),
-		useKey("reconstruction", UseForm::Listed, { "mean", "temporal", "atrous", "upsample", "upscale" }, "what turns the drawn frames into the shown image"),
 	};
 }
 
@@ -132,6 +130,7 @@ Choices defaultChoices() {
 		.depth       = -1,
 		.memory      = 0,
 		.threads     = 8,
+		.forgiving   = false,
 	};
 }
 
@@ -359,83 +358,26 @@ bool readChoice(Choices& choices, const CommandLine& arguments, int& i) {
 	return false;
 }
 
-int viewerThreads() {
-	const int cores = int(std::thread::hardware_concurrency());
-	return std::max(1, cores / 2);
-}
-
-std::vector<std::string> defaultReconstruction() {
-	return { "reconstruction/mean" };
-}
-
-std::vector<std::string> upscaledReconstruction() {
-	return { "reconstruction/temporal", "reconstruction/atrous", "reconstruction/upscale" };
-}
-
-Choices programChoices(bool windowed) {
-	Choices choices = defaultChoices();
-	if (windowed) {
-		choices.threads = viewerThreads();
-		choices.owned   = ownedWith(choices.owned, "strategy", {});
-	}
-	return choices;
-}
-
-Options defaultOptions(const CommandLine& arguments, bool windowed) {
+Options defaultOptions(const CommandLine& arguments) {
 	return Options {
-		.sources        = {},
-		.sinks          = {},
-		.observers      = windowed ? std::vector<std::string> {} : std::vector<std::string> { "observer/progress" },
-		.choices        = programChoices(windowed),
-		.out            = {},
-		.pfm            = {},
-		.time           = std::nullopt,
-		.reconstruction = windowed ? upscaledReconstruction() : defaultReconstruction(),
-		.perFrame       = 0,
-		.factor         = 1,
-		.width          = 0,
-		.height         = 0,
-		.arguments      = arguments,
+		.sources   = {},
+		.sinks     = {},
+		.observers = { "observer/progress" },
+		.choices   = defaultChoices(),
+		.out       = {},
+		.pfm       = {},
+		.time      = std::nullopt,
+		.width     = 0,
+		.height    = 0,
+		.arguments = arguments,
 	};
 }
 
-void refusedOption(const std::string& message) {
-	std::fprintf(stderr, "%s\n", message.c_str());
-	std::exit(1);
-}
-
-std::vector<std::string> trackReconstruction(const std::string& name) {
-	if (name == "mean") {
-		return defaultReconstruction();
-	}
-	if (name == "temporal") {
-		return { "reconstruction/temporal" };
-	}
-	if (name == "temporal+denoise") {
-		return { "reconstruction/temporal", "reconstruction/atrous" };
-	}
-	if (name == "temporal+denoise+upscale") {
-		return upscaledReconstruction();
-	}
-	refusedOption("--reconstruction: mean, temporal, temporal+denoise or temporal+denoise+upscale");
-	return {};
-}
-
-int trackFactor(const std::string& value) {
-	const int factor = std::stoi(value);
-	if (factor < 1 || factor > 4) {
-		refusedOption("--factor: 1, 2, 3 or 4");
-	}
-	return factor;
-}
-
 Options readOutput(const Options& options, const std::string& flag, const std::string& value) {
-	Options read        = options;
-	read.out            = flag == "--out" ? value : read.out;
-	read.pfm            = flag == "--pfm" ? value : read.pfm;
-	read.time           = flag == "--time" ? std::optional<double>(std::stod(value)) : read.time;
-	read.reconstruction = flag == "--reconstruction" ? trackReconstruction(value) : read.reconstruction;
-	read.factor         = flag == "--factor" ? trackFactor(value) : read.factor;
+	Options read = options;
+	read.out     = flag == "--out" ? value : read.out;
+	read.pfm     = flag == "--pfm" ? value : read.pfm;
+	read.time    = flag == "--time" ? std::optional<double>(std::stod(value)) : read.time;
 	return read;
 }
 
@@ -445,9 +387,6 @@ std::vector<std::string>* loopPlugins(Options& options, const std::string& point
 	}
 	if (point == "sink") {
 		return &options.sinks;
-	}
-	if (point == "reconstruction") {
-		return &options.reconstruction;
 	}
 	return point == "observer" ? &options.observers : nullptr;
 }
@@ -465,102 +404,34 @@ bool readPlugins(Options& options, const CommandLine& arguments, int& i) {
 	return true;
 }
 
-bool readInternal(Render& internal, char** argv, int& i) {
-	if (std::string(argv[i]) != "--internal") {
-		return false;
-	}
-	internal.width  = std::stoi(argv[++i]);
-	internal.height = std::stoi(argv[++i]);
-	return true;
-}
-
 bool playsClip(const SceneFile& file, const Options& options) {
 	return file.shot.clip.duration > 0 && !options.time;
 }
 
-std::vector<std::string> defaultSinks(const Options& options, bool windowed, bool clip) {
-	if (windowed) {
-		return options.out.empty() ? std::vector<std::string> { "sink/window" } : std::vector<std::string> { "sink/window", "sink/frames" };
-	}
-	return { clip ? "sink/frames" : "sink/file" };
-}
-
-Options withPlugins(const SceneFile& file, const Options& options, bool windowed) {
-	const std::vector<std::string> own = windowed ? std::vector<std::string> { "source/scene", "source/flight" } : std::vector<std::string> { "source/scene" };
-	Options chosen                     = options;
-	chosen.sources                     = chosen.sources.empty() ? own : chosen.sources;
-	chosen.sinks                       = chosen.sinks.empty() ? defaultSinks(options, windowed, playsClip(file, options)) : chosen.sinks;
+Options withPlugins(const SceneFile& file, const Options& options) {
+	Options chosen = options;
+	chosen.sources = chosen.sources.empty() ? std::vector<std::string> { "source/scene" } : chosen.sources;
+	chosen.sinks   = chosen.sinks.empty() ? std::vector<std::string> { playsClip(file, options) ? "sink/frames" : "sink/file" } : chosen.sinks;
 	return chosen;
-}
-
-int internalFactor(const Render& output, const Render& internal) {
-	const bool fits = internal.width > 0 && internal.height > 0 && output.width % internal.width == 0 && output.height % internal.height == 0;
-	const int k     = fits ? output.width / internal.width : 0;
-	if (k < 1 || k > 4 || output.height != internal.height * k) {
-		refusedOption("--internal: --size must be 1, 2, 3 or 4 times it on both sides");
-	}
-	return k;
-}
-
-Options windowSized(Shot& shot, const Options& options, const Render& internal) {
-	Render& render     = shot.render;
-	const Render drawn = internal.width > 0 ? internal : render;
-	Options sized      = options;
-	sized.factor       = internalFactor(render, drawn);
-	sized.width        = drawn.width;
-	sized.height       = drawn.height;
-	render.width       = drawn.width;
-	render.height      = drawn.height;
-	return sized;
-}
-
-void checkedFactor(const Render& render, const Options& options) {
-	if (options.factor > 1 && options.reconstruction != upscaledReconstruction()) {
-		refusedOption("--factor: 2 to 4 need --reconstruction temporal+denoise+upscale");
-	}
-	if (render.width % options.factor != 0 || render.height % options.factor != 0) {
-		refusedOption("--factor: the size must be a multiple of the factor");
-	}
 }
 
 Options fileSized(const Shot& shot, const Options& options) {
 	Options sized = options;
-	sized.factor  = options.factor;
-	checkedFactor(shot.render, sized);
-	sized.width  = shot.render.width / sized.factor;
-	sized.height = shot.render.height / sized.factor;
+	sized.width   = shot.render.width;
+	sized.height  = shot.render.height;
 	return sized;
 }
 
-bool namesConfidence(const CommandLine& arguments) {
+Options readOptions(SceneFile& file, const CommandLine& arguments) {
+	Options options = defaultOptions(arguments);
 	for (int i = 2; i + 1 < arguments.count; ++i) {
-		if (std::string(arguments.values[i]) == "--use" && std::string(arguments.values[i + 1]) == "stopping=confidence_interval") {
-			return true;
-		}
-	}
-	return false;
-}
-
-int samplesPerFrame(const Options& options, const CommandLine& arguments) {
-	const bool still = options.sources == std::vector<std::string> { "source/scene" };
-	return still || namesConfidence(arguments) ? 0 : 1;
-}
-
-Options readOptions(SceneFile& file, const CommandLine& arguments, bool windowed) {
-	Options options = defaultOptions(arguments, windowed);
-	Render internal = file.shot.render;
-	internal.width  = 0;
-	internal.height = 0;
-	for (int i = 2; i + 1 < arguments.count; ++i) {
-		const bool sized = windowed && readInternal(internal, arguments.values, i);
-		if (sized || readSetting(file.shot, arguments.values, i) || readPlugins(options, arguments, i) || readChoice(options.choices, arguments, i)) {
+		if (readSetting(file.shot, arguments.values, i) || readPlugins(options, arguments, i) || readChoice(options.choices, arguments, i)) {
 			continue;
 		}
 		options = readOutput(options, arguments.values[i], arguments.values[i + 1]);
 	}
-	options          = withPlugins(file, options, windowed);
-	options.perFrame = samplesPerFrame(options, arguments);
-	return windowed ? windowSized(file.shot, options, internal) : fileSized(file.shot, options);
+	options = withPlugins(file, options);
+	return fileSized(file.shot, options);
 }
 
 double timeArgument(const CommandLine& arguments) {
@@ -598,7 +469,6 @@ std::vector<std::string> chosenPlugins(const Options& options) {
 	std::vector<std::string> chosen = options.sources;
 	chosen.insert(chosen.end(), { choices.transport, choices.geometry, choices.execution, choices.stopping });
 	chosen.insert(chosen.end(), choices.owned.begin(), choices.owned.end());
-	chosen.insert(chosen.end(), options.reconstruction.begin(), options.reconstruction.end());
 	chosen.insert(chosen.end(), options.sinks.begin(), options.sinks.end());
 	chosen.insert(chosen.end(), options.observers.begin(), options.observers.end());
 	return chosen;

@@ -14,10 +14,9 @@ OUTPUT = ROOT / 'output'
 PACKED = not (TARGET / 'CMakeLists.txt').exists()
 BINARIES = ROOT / 'bin' if PACKED else OUTPUT
 VERSION = '0.0.3'
-USAGE = 'usage: workflow.py test|render|viewer|export|clean scene.sdf config.toml'
+USAGE = 'usage: workflow.py test|render|export|clean scene.sdf config.toml'
 NUMBERS = ('tolerance', 'margin', 'samples', 'batch', 'split', 'surfaces', 'collisions', 'seed', 'threads', 'memory')
 SETTINGS = ('width', 'height', 'faces', 'smooth_glass', 'glow_balls') + NUMBERS
-VIEWER = ('internal_width', 'internal_height')
 KEYS = {
     'geometry': ('tree', 'sphere_trace'),
     'execution': ('single', 'packets'),
@@ -28,10 +27,9 @@ KEYS = {
     'sampler': ('sobol', 'highlight_guide', 'each_lamp_first', 'sky_map', 'glowing_surfaces', 'toward_mirrors'),
 }
 LOOP_KEYS = {
-    'source': ('scene', 'flight'),
-    'sink': ('file', 'frames', 'window'),
+    'source': ('scene',),
+    'sink': ('file', 'frames'),
     'observer': ('progress', 'metrics'),
-    'reconstruction': ('mean', 'temporal', 'atrous', 'upsample', 'upscale'),
 }
 ONE = ('geometry', 'execution', 'stopping')
 BUILT = ('build/faced_hits', 'feature/clouds', 'feature/path_rules', 'feature/coats')
@@ -39,9 +37,7 @@ ALWAYS = ('feature/absorption', 'feature/atmosphere', 'feature/dispersion',
     'feature/scattering', 'feature/sky_layers', 'transport/paths')
 SWITCHED = {'%s/%s' % (key, member): key for key, members in {**KEYS, **LOOP_KEYS}.items() for member in members}
 PLUGINS = sorted(list(SWITCHED) + list(BUILT) + list(ALWAYS))
-OFF = ('geometry/sphere_trace', 'execution/single', 'stopping/fixed_count',
-    'source/flight', 'sink/frames', 'sink/window', 'observer/metrics',
-    'reconstruction/temporal', 'reconstruction/atrous', 'reconstruction/upsample', 'reconstruction/upscale')
+OFF = ('geometry/sphere_trace', 'execution/single', 'stopping/fixed_count', 'sink/frames', 'observer/metrics')
 DEFAULTS = {name: name not in OFF for name in PLUGINS}
 
 
@@ -74,10 +70,9 @@ def config_of(path):
     if not path.is_file():
         refused('%s: no such config' % path)
     with open(path, 'rb') as file:
-        config = checked(path, tomllib.load(file), ('settings', 'viewer', 'plugins'))
+        config = checked(path, tomllib.load(file), ('settings', 'plugins'))
     return final_checked(path, {
         'settings': checked(path, config.get('settings', {}), SETTINGS),
-        'viewer': checked(path, config.get('viewer', {}), VIEWER),
         'plugins': plugins_of(path, config.get('plugins', {})),
     })
 
@@ -190,34 +185,16 @@ def render(scene, config):
     run([renderer, scene, *flags(config, {**KEYS, **LOOP_KEYS}), '--out', frame.with_suffix('.ppm'), '--pfm', frame.with_suffix('.pfm')])
 
 
-def viewer(scene, config):
-    shown = program(config, 'kodanuki_view')
-    internal = pair('--internal', config['viewer'], VIEWER)
-    libraries = {'LD_LIBRARY_PATH': str(BINARIES)} if PACKED else {}
-    run([shown, scene, *flags(config, KEYS), *internal], env={**os.environ, **libraries})
-
-
 def clean(scene, config):
     shutil.rmtree(OUTPUT, ignore_errors=True)
 
 
-def linked(binary):
-    listed = subprocess.run(['ldd', binary], capture_output=True, text=True).stdout
-    words = [line.split() for line in listed.splitlines()]
-    return [(Path(word[2]), word[0]) for word in words if len(word) >= 3 and word[0].startswith('libSDL') and word[1] == '=>']
-
-
-def programs(directory):
-    return [(directory / name, 'bin/%s/%s' % (directory.name, name)) for name in ('kodanuki', 'kodanuki_view')]
-
-
 def packed(directories):
-    found = [entry for directory in directories for entry in programs(directory)]
-    libraries = [(path, 'bin/' + name) for path, name in linked(directories[0] / 'kodanuki_view')]
+    found = [(directory / 'kodanuki', 'bin/%s/kodanuki' % directory.name) for directory in directories]
     configs = [(path, 'target/configs/' + path.name) for path in sorted((TARGET / 'configs').glob('*.toml'))]
     scenes = [(path, 'scenes/' + path.name) for path in sorted((ROOT / 'scenes').glob('*.sdf'))]
     carried = [(TARGET / 'workflow.py', 'target/workflow.py'), (TARGET / 'export' / 'Makefile', 'Makefile'), (TARGET / 'export' / 'README.md', 'README.md')]
-    return found + libraries + configs + scenes + carried
+    return found + configs + scenes + carried
 
 
 def zipped(out, name, files):
@@ -240,7 +217,7 @@ def export(scene, config):
     directories = []
     for named, variant in variants():
         directory = OUTPUT / 'export' / named
-        compiled(variant, directory, portable, ('kodanuki', 'kodanuki_view'))
+        compiled(variant, directory, portable, ('kodanuki',))
         directories.append(directory)
     name = 'kodanuki-' + VERSION
     out = OUTPUT / (name + '.zip')
@@ -251,7 +228,6 @@ def export(scene, config):
 COMMANDS = {
     'test': test,
     'render': render,
-    'viewer': viewer,
     'export': export,
     'clean': clean,
 }

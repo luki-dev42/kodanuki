@@ -335,8 +335,8 @@ struct LazyInput {
 	 */
 	std::size_t memory;
 	/**
-	 * Whether a tile's error is printed once and the tile left empty, as
-	 * the viewer wants, rather than ending the program.
+	 * Whether a tile's error is printed once and the tile left empty
+	 * rather than ending the program (Choices.forgiving).
 	 */
 	bool forgiving;
 };

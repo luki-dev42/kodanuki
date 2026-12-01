@@ -20,10 +20,9 @@ namespace kodanuki {
  * - `steps`: rows `{frame, worker, step, plugin, calls, items,
  *   seconds}`, one per frame, worker, step and plugin; worker -1 is the
  *   frame's thread, plugin `core` the core's own step. The frame's
- *   steps NextFrame, BuildWorld, PrepareFrame, DrawFrame,
- *   ReconstructFrame and DeliverFrame add up to the frame's time;
- *   Preparations, Pass, Surfaces, Reconstruction and Keeping lie inside
- *   DrawFrame; a worker's steps add up to its share of the Pass rows;
+ *   steps NextFrame, BuildWorld, PrepareFrame, DrawFrame and
+ *   DeliverFrame add up to the frame's time; Preparations, Pass and
+ *   Keeping lie inside DrawFrame; a worker's steps add up to its share of the Pass rows;
  * - `counters`: rows `{frame, plugin, name, value}`, what each counter
  *   grew by in the frame; plugin `core` for the bytes the core holds
  *   (`bytes.pool`, `bytes.history`) at the frame's end, while the tree's

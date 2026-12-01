@@ -101,7 +101,6 @@ Framed stoppedFrame(const StoppingArm& arm, int seed) {
 		.transportWorld = &paths,
 		.preparations   = none,
 		.stopping       = testPlugin(arm.member),
-		.perFrame       = 0,
 		.execution      = "execution/packets",
 		.threads        = stoppingThreads,
 		.observing      = observing,

@@ -3,7 +3,6 @@
 #include "core/plugin.h"
 #include "core/render.h"
 #include "core/step.h"
-#include "core/surfaces.h"
 
 #include <algorithm>
 #include <atomic>
@@ -33,7 +32,7 @@ PixelJob trialJob(const FrameDrawing& drawing, int x, int y) {
 		.first = int(drawing.offset),
 		.count = drawing.trial.samples,
 		.start = emptyEstimate(),
-		.batch = drawing.pixels.batch,
+		.batch = drawing.stopping.batch,
 		.split = drawing.trial.split,
 		.group = int(drawing.offset),
 	};
@@ -49,14 +48,14 @@ PixelJob countJob(const Renderer& renderer, int x, int y) {
 		.trial = trial,
 	};
 
-	const int split = splitFor(drawing.pixels, query);
+	const int split = splitFor(drawing.stopping, query);
 	return PixelJob {
 		.x     = x,
 		.y     = y,
 		.first = int(drawing.offset) + trial.samples,
-		.count = (samplesFor(drawing.pixels, query) - trial.samples) / split * split,
+		.count = (samplesFor(drawing.stopping, query) - trial.samples) / split * split,
 		.start = sumStart(drawing.estimates[pixelAt(renderer, x, y)]),
-		.batch = drawing.pixels.batch,
+		.batch = drawing.stopping.batch,
 		.split = split,
 		.group = int(drawing.offset) + trial.samples / trial.split,
 	};
@@ -65,7 +64,7 @@ PixelJob countJob(const Renderer& renderer, int x, int y) {
 PixelJob fixedJob(const Renderer& renderer, int x, int y) {
 	const FrameDrawing& drawing = renderer.drawing;
 	const PixelSum& sum         = drawing.estimates[pixelAt(renderer, x, y)];
-	const Stopping& stopping    = drawing.pixels;
+	const Stopping& stopping    = drawing.stopping;
 	const int samples           = stopping.samples;
 	const int split             = stopping.split > 0 && stopping.split <= samples ? stopping.split : 1;
 	const int first             = int(drawing.offset) + sum.taken;
@@ -111,8 +110,8 @@ void judgedPixel(Renderer& renderer, const Estimate& estimate, std::size_t pixel
 		.spread   = preparedSpread(prepared, pixel),
 	};
 
-	drawing.trial.wanted[pixel]  = wantedSamples(drawing.pixels, judged);
-	drawing.trial.spreads[pixel] = splitSpread(estimate, drawing.pixels.batch, drawing.trial.split);
+	drawing.trial.wanted[pixel]  = wantedSamples(drawing.stopping, judged);
+	drawing.trial.spreads[pixel] = splitSpread(estimate, drawing.stopping.batch, drawing.trial.split);
 }
 
 Colour pixelColour(const PixelSum& estimate, const Preparations& prepared, std::size_t pixel) {
@@ -128,9 +127,6 @@ void placedPixel(Renderer& renderer, const Worker& worker, std::size_t k) {
 	if (drawing.trial.samples > 0 && drawing.round == 0) {
 		judgedPixel(renderer, estimate, pixel);
 	}
-	if (!drawing.firsts.empty() && worker.pixels.jobs[k].count > 0) {
-		drawing.firsts[pixel] = worker.pixels.firsts[k];
-	}
 }
 
 void openedPixels(const Renderer& renderer, Worker& worker) {
@@ -142,7 +138,6 @@ void openedPixels(const Renderer& renderer, Worker& worker) {
 		}
 	}
 	pixels.estimates.assign(pixels.jobs.size(), emptyEstimate());
-	pixels.firsts.assign(renderer.drawing.recording ? pixels.jobs.size() : 0, missedSurface());
 	pixels.next = 0;
 }
 
@@ -218,7 +213,7 @@ bool launchPixels(const Renderer& renderer, Worker& worker) {
 	return alive;
 }
 
-void foldedPixel(const Renderer& renderer, std::uint32_t slot, Worker& worker) {
+void foldedPixel(std::uint32_t slot, Worker& worker) {
 	PixelWork& pixels   = worker.pixels;
 	PixelSlot& held     = pixels.slots[slot];
 	const PixelJob& job = pixels.jobs[held.job];
@@ -235,18 +230,15 @@ void foldedPixel(const Renderer& renderer, std::uint32_t slot, Worker& worker) {
 	if (held.launched < job.first + job.count) {
 		return;
 	}
-	if (!pixels.firsts.empty()) {
-		pixels.firsts[held.job] = renderer.transport.hooks.firstSurface(worker, slot * std::uint32_t(slotSamples) + std::uint32_t(held.batch - job.split));
-	}
 	pixels.estimates[held.job] = held.estimate;
 	held.job                   = noJob;
 }
 
-void settledWalks(const Renderer& renderer, std::uint32_t token, int count, Worker& worker) {
+void settledWalks(std::uint32_t token, int count, Worker& worker) {
 	const std::uint32_t slot = token / std::uint32_t(slotSamples);
 	worker.pixels.slots[slot].owing -= count;
 	if (worker.pixels.slots[slot].owing == 0) {
-		foldedPixel(renderer, slot, worker);
+		foldedPixel(slot, worker);
 	}
 }
 
@@ -257,7 +249,7 @@ void endedStem(const Renderer& renderer, std::uint32_t token, Worker& worker) {
 	std::fill_n(pixels.shared.begin() + token, branches, Colour { 0, 0, 0 });
 	pixels.colours[token] = renderer.transport.hooks.walkColour(worker, token);
 	pixels.shared[token]  = pixels.colours[token];
-	settledWalks(renderer, token, int(branches), worker);
+	settledWalks(token, int(branches), worker);
 }
 
 void endedSlot(const Renderer& renderer, std::uint32_t token, Worker& worker) {
@@ -267,7 +259,7 @@ void endedSlot(const Renderer& renderer, std::uint32_t token, Worker& worker) {
 		return;
 	}
 	worker.pixels.colours[token] = renderer.transport.hooks.walkColour(worker, token);
-	settledWalks(renderer, token, 1, worker);
+	settledWalks(token, 1, worker);
 }
 
 void foldPixels(const Renderer& renderer, Worker& worker) {
@@ -317,33 +309,22 @@ Stopping frameStopping(const Renderer& renderer) {
 	};
 }
 
-Stopping pixelStopping(const Stopping& stopping, int perFrame) {
-	Stopping pixels = stopping;
-	if (perFrame > 0) {
-		pixels.plugin  = nullptr;
-		pixels.samples = perFrame;
-	}
-	return pixels;
-}
-
-std::shared_ptr<void> frameTransport(Renderer& renderer, FilmPlan film, bool recording) {
+std::shared_ptr<void> frameTransport(Renderer& renderer) {
 	const TransportFrame frame = {
-		.world     = stateOf(renderer, renderer.transport.name),
-		.geometry  = renderer.world->geometry,
-		.looks     = renderer.file.looks,
-		.lighting  = renderer.file.lighting,
-		.shot      = renderer.file.shot,
-		.lens      = renderer.step.lens,
-		.film      = film,
-		.recording = recording,
-		.states    = renderer.history.states,
+		.world    = stateOf(renderer, renderer.transport.name),
+		.geometry = renderer.world->geometry,
+		.looks    = renderer.file.looks,
+		.lighting = renderer.file.lighting,
+		.shot     = renderer.file.shot,
+		.lens     = renderer.step.lens,
+		.states   = renderer.history.states,
 	};
 
 	return renderer.transport.hooks.openFrame(frame);
 }
 
 void preparedBy(Renderer& renderer, const Plugin& plugin) {
-	renderer.drawing.transported = frameTransport(renderer, stillFilm(), false);
+	renderer.drawing.transported = frameTransport(renderer);
 	const std::uint32_t index    = pluginIndex(plugin.name);
 	const double begun           = frameStepBegun(renderer.observing, LoopStep::Preparations, index, 0);
 	plugin.hooks.prepareFrame(renderer);
@@ -411,14 +392,11 @@ Stopping noStopping() {
 FrameDrawing idleDrawing() {
 	return FrameDrawing {
 		.stopping    = noStopping(),
-		.pixels      = noStopping(),
 		.transported = nullptr,
-		.recording   = false,
 		.trial       = noTrial(),
 		.round       = 0,
 		.offset      = 0,
 		.estimates   = {},
-		.firsts      = {},
 		.tiles       = {},
 		.gathered    = nullptr,
 	};
@@ -441,25 +419,23 @@ int roundsOwed(const Stopping& stopping, bool continued) {
 }
 
 std::uint32_t frameTiles(const Renderer& renderer) {
-	const Lens& lens      = renderer.step.lens;
-	const Stopping pixels = pixelStopping(frameStopping(renderer), renderer.options.perFrame);
-	const int rounds      = roundsOwed(pixels, continuesEstimates(renderer));
+	const Lens& lens = renderer.step.lens;
+	const int rounds = roundsOwed(frameStopping(renderer), continuesEstimates(renderer));
 	return std::uint32_t(tilesOf(lens.width, lens.height, 16).size()) * std::uint32_t(rounds);
 }
 
 std::uint32_t sampleOffset(const Renderer& renderer) {
 	const FrameStep& step = renderer.step;
-	return (step.index - step.still) * std::uint32_t(renderer.drawing.pixels.samples);
+	return (step.index - step.still) * std::uint32_t(renderer.drawing.stopping.samples);
 }
 
 int drawnPixels(Renderer& renderer, bool continued) {
 	FrameDrawing& drawing         = renderer.drawing;
 	const Lens& lens              = renderer.step.lens;
 	const std::vector<Tile> tiles = tilesOf(lens.width, lens.height, 16);
-	drawing.trial                 = openedTrial(drawing.pixels, lens);
+	drawing.trial                 = openedTrial(drawing.stopping, lens);
 	drawing.offset                = sampleOffset(renderer);
-	const int rounds              = roundsOwed(drawing.pixels, continued);
-	drawing.firsts.assign(drawing.recording && rounds > 0 ? drawing.estimates.size() : 0, missedSurface());
+	const int rounds              = roundsOwed(drawing.stopping, continued);
 	for (int round = 0; round < rounds; ++round) {
 		drawing.round = round;
 		passedTiles(renderer, pixelPass(), tiles, nullptr);
@@ -476,44 +452,6 @@ std::vector<PixelSum> startedEstimates(Renderer& renderer, bool continued) {
 	return estimates;
 }
 
-Parts frameLight(const PixelSum& before, const PixelSum& after) {
-	const int drawn = after.taken - before.taken;
-	return Parts {
-		.total = drawn > 0 ? (after.total + before.total * -1.0) * (1.0 / drawn) : Colour { 0, 0, 0 },
-	};
-}
-
-std::vector<Parts> frameLights(const std::vector<PixelSum>& before, const std::vector<PixelSum>& after) {
-	const PixelSum none = { { 0, 0, 0 }, 0 };
-	std::vector<Parts> parts;
-	parts.reserve(after.size());
-	for (std::size_t pixel = 0; pixel < after.size(); ++pixel) {
-		parts.push_back(frameLight(before.empty() ? none : before[pixel], after[pixel]));
-	}
-	return parts;
-}
-
-FrameRecord frameRecordOf(const Lens& lens, const std::vector<PixelSum>& before, FrameDrawing& drawing) {
-	const bool records = !drawing.firsts.empty();
-	return FrameRecord {
-		.width    = lens.width,
-		.height   = lens.height,
-		.parts    = records ? frameLights(before, drawing.estimates) : std::vector<Parts> {},
-		.surfaces = std::move(drawing.firsts),
-	};
-}
-
-bool keepsRecord(const FrameDrawing& drawing, int rounds, const FrameRecord& last) {
-	return drawing.recording && rounds == 0 && last.parts.size() == drawing.estimates.size();
-}
-
-std::vector<Surface> shownSurfaces(Renderer& renderer) {
-	if (!readsSurfaces(renderer.reconstructions)) {
-		return {};
-	}
-	return tracedSurfaces(renderer);
-}
-
 double meanSamples(const std::vector<PixelSum>& estimates) {
 	double total = 0;
 	for (const PixelSum& sum : estimates) {
@@ -522,71 +460,36 @@ double meanSamples(const std::vector<PixelSum>& estimates) {
 	return estimates.empty() ? 0 : total / double(estimates.size());
 }
 
-std::vector<PixelSum> openedPixelFrame(Renderer& renderer, bool continued) {
-	FrameDrawing& drawing              = renderer.drawing;
-	const double begun                 = frameStepBegun(renderer.observing, LoopStep::Preparations, corePlugin, 0);
-	drawing.recording                  = readsRecords(renderer.reconstructions);
-	drawing.transported                = frameTransport(renderer, renderer.step.film, drawing.recording);
-	drawing.estimates                  = startedEstimates(renderer, continued);
-	const bool differs                 = drawing.recording && continued && nextRound(drawing.pixels, 0, continued);
-	const std::vector<PixelSum> before = differs ? drawing.estimates : std::vector<PixelSum> {};
+void openedPixelFrame(Renderer& renderer, bool continued) {
+	FrameDrawing& drawing = renderer.drawing;
+	const double begun    = frameStepBegun(renderer.observing, LoopStep::Preparations, corePlugin, 0);
+	drawing.transported   = frameTransport(renderer);
+	drawing.estimates     = startedEstimates(renderer, continued);
 	frameStepEnded(renderer.observing, LoopStep::Preparations, corePlugin, 0, begun);
-	return before;
 }
 
-Image shownImage(Renderer& renderer, const FrameRecord& record) {
-	const FrameStep& step  = renderer.step;
-	const Lens shown       = shownLens(step.lens, step.film);
-	const Lens shownBefore = shownLens(step.before, step.film);
-	const Change moves     = joinedChange(joinedChange(Change::Moved, Change::Lights), joinedChange(Change::Looks, Change::Shapes));
-
-	const double surfacedAt             = frameStepBegun(renderer.observing, LoopStep::Surfaces, corePlugin, 0);
-	const std::vector<Surface> surfaces = shownSurfaces(renderer);
-	frameStepEnded(renderer.observing, LoopStep::Surfaces, corePlugin, 0, surfacedAt);
-
-	const ShownFrame frame = {
-		.width     = shown.width,
-		.height    = shown.height,
-		.lens      = shown,
-		.before    = shownBefore,
-		.film      = step.film,
-		.moved     = changedBy(step.change, moves),
-		.restarted = changedBy(step.change, Change::Cut),
-		.recounted = renderer.frame.recounted,
-		.still     = step.still,
-		.record    = record,
-		.estimates = renderer.drawing.estimates,
-		.surfaces  = surfaces,
-		.threads   = renderer.options.choices.threads,
-	};
-
-	const ReconstructionQuery shownQuery = {
-		.frame    = frame,
-		.prepared = framePreparations(renderer),
-	};
-
-	const double shownAt = frameStepBegun(renderer.observing, LoopStep::Reconstruction, corePlugin, 0);
-	Image image          = reconstructedFrame(renderer.reconstructions, shownQuery, renderer.history.states);
-	frameStepEnded(renderer.observing, LoopStep::Reconstruction, corePlugin, 0, shownAt);
+Image shownImage(const Lens& lens, const std::vector<PixelSum>& estimates, const Preparations& prepared) {
+	Image image = blankImage(lens.width, lens.height);
+	for (std::size_t pixel = 0; pixel < estimates.size(); ++pixel) {
+		const Colour value       = pixelColour(estimates[pixel], prepared, pixel);
+		image.rgb[pixel * 3]     = float(value.red);
+		image.rgb[pixel * 3 + 1] = float(value.green);
+		image.rgb[pixel * 3 + 2] = float(value.blue);
+	}
 	return image;
 }
 
 void drawnFrame(Renderer& renderer) {
 	FrameDrawing& drawing = renderer.drawing;
 	drawing.stopping      = frameStopping(renderer);
-	drawing.pixels        = pixelStopping(drawing.stopping, renderer.options.perFrame);
 	preparedFrame(renderer);
-	const bool continued               = continuesEstimates(renderer);
-	const std::vector<PixelSum> before = openedPixelFrame(renderer, continued);
-	const int rounds                   = drawnPixels(renderer, continued);
-
-	const bool keeps   = keepsRecord(drawing, rounds, renderer.history.record);
-	FrameRecord record = keeps ? std::move(renderer.history.record) : frameRecordOf(renderer.step.lens, before, drawing);
-	Image image        = shownImage(renderer, record);
+	const bool continued = continuesEstimates(renderer);
+	openedPixelFrame(renderer, continued);
+	const int rounds = drawnPixels(renderer, continued);
+	Image image      = shownImage(renderer.step.lens, drawing.estimates, framePreparations(renderer));
 
 	const double kept          = frameStepBegun(renderer.observing, LoopStep::Keeping, corePlugin, 0);
 	const double samples       = meanSamples(drawing.estimates);
-	renderer.history.record    = std::move(record);
 	renderer.history.estimates = std::move(drawing.estimates);
 	drawing.transported        = nullptr;
 	frameStepEnded(renderer.observing, LoopStep::Keeping, corePlugin, 0, kept);

@@ -8,15 +8,7 @@
 
 namespace kodanuki {
 
-bool keepsGuides(const FrameStep& step) {
-	return step.keepsGuides && step.change == Change::Moved;
-}
-
 void guideSurveyPrepared(Renderer& renderer) {
-	if (keepsGuides(renderer.step)) {
-		return;
-	}
-
 	const GuideFrame frame = {
 		.tracing = tracingOf(renderer.drawing.transported.get()),
 		.tunings = defaultGuideTunings(),

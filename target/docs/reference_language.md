@@ -572,7 +572,7 @@ a top-level name: tiles run in any order, each alone.
   tolerance, rounded down to a power of two. The tile is its box, held
   to its `bound`; the eye is the frame's camera's snapped to a grid of
   64 m, as `eye(64)` snaps it. Only the distance counts, not where the camera looks, so turning
-  runs no tile again. The renderer and the viewer work it out alike.
+  runs no tile again.
   The body, and the shapes, functions and surfaces it calls, read it as
   they read `tile`; outside a tile it is an error (`tolerance is known
   only inside tiles`), and so is a top-level binding of it (`tolerance
@@ -606,8 +606,9 @@ a top-level name: tiles run in any order, each alone.
 - A shape a tile makes that reaches outside its bound is an error, as
   the renderer bounds the shape (a box that may stand a few thousandths
   of its size past it, so leave room): `a tile's shape reaches outside
-  its bound, 1731.2 m above 1720 m`, or below its low. The viewer
-  prints it once and clips the tile's shapes to the bound.
+  its bound, 1731.2 m above 1720 m`, or below its low. Where tile
+  errors are forgiven (`Choices.forgiving`), it is printed once and the
+  tile's shapes are clipped to the bound.
 - Its body, and the shapes it calls, may not hold settings or imports,
   define functions, surfaces or shapes, hold `tiles`, make materials,
   say rules or put shapes in groups (`tiles may not ...`); it paints
@@ -655,8 +656,7 @@ a top-level name: tiles run in any order, each alone.
   0.5) * step` along each axis, so `eye(100)` of an eye at `[130, -30,
   7]` is `[150, -50, 50]`. `step` is a number above 0 (`eye's step is a
   number above 0`). In a tile, and the shapes and functions it calls,
-  the eye is that of the frame being drawn: the clip's camera, or the
-  camera flown in the viewer. A tile notes each step it read the eye at
+  the eye is that of the frame being drawn: the clip's camera. A tile notes each step it read the eye at
   and runs again only where the eye snapped to one of those steps
   changes, as on a changed binding: a tile that reads `eye(128)` runs
   again when the camera crosses into another 128 m cell, not while it
@@ -702,11 +702,12 @@ a top-level name: tiles run in any order, each alone.
   functions it calls, `eye` reads the file's camera as the camera block
   before it set it, the clip's camera at the frame's time (`eye reads
   the camera, and no camera block comes before it`); a value bound
-  there is a binding like any other, and does not follow the camera the
-  viewer flies. In a surface it is an error (`eye is not known in a
+  there is a binding like any other, and does not follow the frame's
+  camera. In a surface it is an error (`eye is not known in a
   surface`): pass the snapped eye as an argument.
-- An error in a tile ends `kodanuki` with exit 1; the viewer prints it
-  once and leaves the tile empty.
+- An error in a tile ends `kodanuki` with exit 1; where tile errors are
+  forgiven (`Choices.forgiving`), it is printed once and the tile left
+  empty.
 - `sampler/glowing_surfaces`, `sampler/toward_mirrors` and
   `geometry/sphere_trace` see only the scene's own objects: a glowing
   tile shape is met, never aimed at. The tree's region grows with the
@@ -1146,23 +1147,6 @@ frames into `clip.mp4` beside them with ffmpeg, at the clip's rate.
 Each frame is drawn as the still of its time would be, by the same
 stopping. While nothing changes from one frame to the next, a frame
 continues the pixels' estimates; the frame of a cut starts over.
-
-The viewer plays a clip by the clock and starts again at its end.
-Where a frame takes longer to build than the clip gives it, frames
-are left out. The camera is the clip's until a key moves it. `P`
-pauses the time, and the frame then clears as a still does; the left
-and right arrow keys step one frame back and forward.
-
-`--reconstruction mean|temporal|temporal+denoise|temporal+denoise+upscale`
-chooses how the frames are shown: `mean` (the default) is the running
-mean above; `temporal` is the viewer's temporal accumulation;
-`temporal+denoise` runs the denoiser after it;
-`temporal+denoise+upscale`, the viewer's, then upscales the result to
-the size. All but `mean` keep the guides while the camera moves, as the
-viewer does. `--factor 1|2|3|4` (default 1) draws each frame at the
-size divided by the factor, jittered, the phases in the Bayer order,
-and writes it at the size; a factor above 1 needs
-`temporal+denoise+upscale`, and a size that is a multiple of the factor.
 
 `target/tools/track-stops.py cameras.txt` turns a camera track, a
 text file of six numbers a line (the eye and the target), into two

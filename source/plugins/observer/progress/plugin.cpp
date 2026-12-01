@@ -233,7 +233,7 @@ void progressObserved(void* opaque, const StepEvent& event) {
 	if (event.step == LoopStep::DrawFrame && !event.done) {
 		state.total += int(event.items);
 	}
-	if (event.step == LoopStep::Preparations || event.step == LoopStep::Surfaces) {
+	if (event.step == LoopStep::Preparations) {
 		state.aside = !event.done;
 	}
 	if (event.step == LoopStep::PlaceTile && !state.aside) {

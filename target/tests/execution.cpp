@@ -2,7 +2,6 @@
 #include "core/frame.h"
 #include "core/plugin.h"
 #include "core/render.h"
-#include "core/surfaces.h"
 #include "plugins/execution/packets/answer.h"
 #include "plugins/execution/packets/packet.h"
 #include "plugins/execution/packets/queue.h"
@@ -362,7 +361,6 @@ Framed framed(const Drawing& drawing, const FrameRun& run) {
 		.transportWorld = &paths,
 		.preparations   = preparations,
 		.stopping       = testPlugin(defaults ? "stopping/confidence_interval" : "stopping/fixed_count"),
-		.perFrame       = 0,
 		.execution      = run.execution,
 		.threads        = run.threads,
 		.observing      = observing,
@@ -444,216 +442,6 @@ void checkSlabFrames(const char* path, const Drawing& drawing) {
 	check(same && one.samples == bareOne.samples && waves.samples == bareWaves.samples, "the face slabs change no byte of the frame, with either Execution member");
 }
 
-bool sameShownSurface(const Surface& a, const Surface& b) {
-	const bool placed = sameBits(&a.distance, &b.distance, sizeof(a.distance)) && sameBits(&a.normal, &b.normal, sizeof(a.normal));
-	const bool named  = a.leaf == b.leaf && a.material == b.material;
-	const bool looks  = sameBits(&a.albedo, &b.albedo, sizeof(a.albedo)) && sameBits(&a.roughness, &b.roughness, sizeof(a.roughness));
-	return placed && named && looks;
-}
-
-bool bitEqualSurface(const Surface& a, const Surface& b) {
-	return sameShownSurface(a, b) && sameBits(&a.onward, &b.onward, sizeof(float));
-}
-
-int surfacesOff(const std::vector<Surface>& a, const std::vector<Surface>& b) {
-	if (a.size() != b.size()) {
-		return int(std::max(a.size(), b.size()));
-	}
-	int off = 0;
-	for (std::size_t k = 0; k < a.size(); ++k) {
-		off += bitEqualSurface(a[k], b[k]) ? 0 : 1;
-	}
-	return off;
-}
-
-struct SurfaceAim {
-	const Lens& lens;
-	FilmPlan film;
-};
-
-std::vector<Surface> surfacesBy(const FrameInput& frame, const std::shared_ptr<void>& transported, const FrameRun& run, const SurfaceAim& aim) {
-	const FrameInput input = {
-		.geometry       = frame.geometry,
-		.looks          = frame.looks,
-		.lighting       = frame.lighting,
-		.shot           = frame.shot,
-		.lens           = aim.lens,
-		.transport      = frame.transport,
-		.transportWorld = frame.transportWorld,
-		.preparations   = frame.preparations,
-		.stopping       = frame.stopping,
-		.perFrame       = frame.perFrame,
-		.execution      = run.execution,
-		.threads        = run.threads,
-		.observing      = frame.observing,
-	};
-
-	const StepQuery query = {
-		.lens        = aim.lens,
-		.film        = aim.film,
-		.change      = Change::None,
-		.keepsGuides = false,
-	};
-
-	Renderer renderer            = testRenderer(input, firstStep(query));
-	renderer.drawing.transported = transported;
-	return tracedSurfaces(renderer);
-}
-
-int phasedOff(const std::vector<Surface>& phased, const std::vector<Surface>& fine, const Lens& lens, const FilmPlan& film) {
-	if (phased.size() * std::size_t(film.factor * film.factor) != fine.size()) {
-		return int(phased.size());
-	}
-	const int fineWidth = lens.width * film.factor;
-	int off             = 0;
-	for (int y = 0; y < lens.height; ++y) {
-		for (int x = 0; x < lens.width; ++x) {
-			const int column = x * film.factor + film.phase % film.factor;
-			const int row    = y * film.factor + film.phase / film.factor;
-			const Surface& a = phased[std::size_t(y) * std::size_t(lens.width) + std::size_t(x)];
-			const Surface& b = fine[std::size_t(row) * std::size_t(fineWidth) + std::size_t(column)];
-			off += sameShownSurface(a, b) ? 0 : 1;
-		}
-	}
-	return off;
-}
-
-struct SurfaceCount {
-	int pixels;
-	int missed;
-	int skyOff;
-};
-
-SurfaceCount skySurfaces(const Tracing& tracing, const std::vector<Surface>& surfaces) {
-	const Lens& lens    = tracing.lens;
-	SurfaceCount counts = { 0, 0, 0 };
-	for (int y = 0; y < lens.height; ++y) {
-		for (int x = 0; x < lens.width; ++x) {
-			const Surface& surface = surfaces[std::size_t(y) * std::size_t(lens.width) + std::size_t(x)];
-			const bool missed      = intersect(tracing.geometry, pixelRay(lens, x, y)).kind == HitKind::Missed;
-			counts.pixels += 1;
-			counts.missed += missed ? 1 : 0;
-			counts.skyOff += missed && !bitEqualSurface(surface, missedSurface()) ? 1 : 0;
-		}
-	}
-	return counts;
-}
-
-int recordsOff(const Tracing& tracing, int samples) {
-	std::vector<double> registers;
-	int off = 0;
-	for (int k = 0; k < samples; ++k) {
-		const PixelSample sample = {
-			.x        = (k * 37) % tracing.lens.width,
-			.y        = (k * 23) % tracing.lens.height,
-			.index    = std::uint32_t(k),
-			.group    = std::uint32_t(k),
-			.branches = 1,
-		};
-
-		const Ray ray       = startedPath(tracing, sample).ray;
-		const Hit hit       = intersect(tracing.geometry, ray);
-		const Recorded kept = recordedPath(tracing, sample);
-
-		const CameraHit met = {
-			.ray       = ray,
-			.hit       = hit,
-			.registers = registers,
-		};
-
-		off += sameShownSurface(cameraSurface(tracing, met), kept.surface) ? 0 : 1;
-	}
-	return off;
-}
-
-void checkSurfaces(const char* path, const Drawing& drawing) {
-	Render render                          = drawing.file.shot.render;
-	render.width                           = 82;
-	render.height                          = 51;
-	const Lens lens                        = lensOf(drawing.file.shot.camera, render);
-	const Features features                = featuresOf(featureQueryOf(drawing.file, 1));
-	const ChosenMembers chosen             = coreChosen();
-	const std::vector<Plugin> preparations = {};
-	const Observing observing              = noObserving();
-
-	const PathsWorld paths = {
-		.features    = features,
-		.smoothGlass = SmoothGlass::Exact,
-		.sampling    = chosen.sampling,
-		.strategies  = chosen.strategies,
-	};
-
-	const FrameInput input = {
-		.geometry       = drawing.geometry,
-		.looks          = drawing.file.looks,
-		.lighting       = drawing.file.lighting,
-		.shot           = drawing.file.shot,
-		.lens           = lens,
-		.transport      = testPlugin("transport/paths"),
-		.transportWorld = &paths,
-		.preparations   = preparations,
-		.stopping       = testPlugin("stopping/fixed_count"),
-		.perFrame       = 0,
-		.execution      = "execution/single",
-		.threads        = 1,
-		.observing      = observing,
-	};
-
-	const StepQuery still = {
-		.lens        = lens,
-		.film        = stillFilm(),
-		.change      = Change::None,
-		.keepsGuides = false,
-	};
-
-	Renderer renderer                       = testRenderer(input, firstStep(still));
-	const std::shared_ptr<void> transported = frameTransport(renderer, stillFilm(), true);
-	const Tracing& tracing                  = tracingOf(transported.get());
-
-	const SurfaceAim aim = {
-		.lens = lens,
-		.film = stillFilm(),
-	};
-
-	const FilmPlan film = {
-		.factor = 2,
-		.phase  = 3,
-	};
-
-	const SurfaceAim jittered = {
-		.lens = lens,
-		.film = film,
-	};
-
-	Render fineRender   = render;
-	fineRender.width    = render.width * film.factor;
-	fineRender.height   = render.height * film.factor;
-	const Lens fineLens = lensOf(drawing.file.shot.camera, fineRender);
-
-	const SurfaceAim fine = {
-		.lens = fineLens,
-		.film = stillFilm(),
-	};
-
-	const std::vector<Surface> one         = surfacesBy(input, transported, FrameRun { "execution/single", 3, MemberSet::Core }, aim);
-	const std::vector<Surface> wave        = surfacesBy(input, transported, FrameRun { "execution/packets", 1, MemberSet::Core }, aim);
-	const std::vector<Surface> waves       = surfacesBy(input, transported, FrameRun { "execution/packets", 6, MemberSet::Core }, aim);
-	const std::vector<Surface> phasedOne   = surfacesBy(input, transported, FrameRun { "execution/single", 2, MemberSet::Core }, jittered);
-	const std::vector<Surface> phasedWaves = surfacesBy(input, transported, FrameRun { "execution/packets", 6, MemberSet::Core }, jittered);
-	const std::vector<Surface> fineOne     = surfacesBy(input, transported, FrameRun { "execution/single", 6, MemberSet::Core }, fine);
-	const int off                          = surfacesOff(one, wave) + surfacesOff(one, waves);
-	const int phaseOff                     = surfacesOff(phasedOne, phasedWaves);
-	const int centreOff                    = phasedOff(phasedOne, fineOne, lens, film);
-	const SurfaceCount sky                 = skySurfaces(tracing, one);
-	const int records                      = recordsOff(tracing, 400);
-	std::printf("execution %s: %d of %d surfaces off between the members, %d at factor 2, phase 3, %d off the shown pixel's centre, %d of %d sky pixels off a miss, %d of 400 records off their camera surface\n", path, off, sky.pixels, phaseOff, centreOff, sky.skyOff, sky.missed, records);
-	check(one.size() == std::size_t(sky.pixels) && off == 0, "the G-buffer of the waves is that of one ray at a time to the byte, on one thread and on six");
-	check(phasedOne.size() == one.size() && phaseOff == 0, "at a factor of 2 the jittered G-buffer of the waves is that of one ray at a time to the byte, at the drawn size");
-	check(centreOff == 0, "a jittered drawn pixel's surface is that of the shown pixel its phase aims at, through that pixel's centre");
-	check(sky.skyOff == 0, "a pixel whose ray meets nothing shows the missed surface");
-	check(records == 0, "a sample's recorded first surface is the camera surface of its camera ray");
-}
-
 void checkExecutionScene(const char* path) {
 	SceneFile file           = sceneOrExit(path);
 	file.shot.render.width   = 96;
@@ -672,7 +460,6 @@ void checkExecutionScene(const char* path) {
 	checkFrames(path, drawing, MemberSet::Core);
 	checkFrames(path, drawing, MemberSet::Defaults);
 	checkSlabFrames(path, drawing);
-	checkSurfaces(path, drawing);
 }
 
 void checkExecution() {

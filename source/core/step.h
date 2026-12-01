@@ -13,9 +13,9 @@ namespace kodanuki {
  * A step of the render loop, as the observers are told of it.
  *
  * The frame's steps run on the frame's thread, one after another:
- * NextFrame, BuildWorld, PrepareFrame, DrawFrame, ReconstructFrame,
- * DeliverFrame. Evaluate runs inside NextFrame; Preparations, Pass,
- * Surfaces, Reconstruction and Keeping run inside DrawFrame. The worker's steps run on a worker
+ * NextFrame, BuildWorld, PrepareFrame, DrawFrame, DeliverFrame.
+ * Evaluate runs inside NextFrame; Preparations, Pass and Keeping run
+ * inside DrawFrame. The worker's steps run on a worker
  * inside a Pass, once per tile (OpenTile, PlaceTile) or once per batch.
  */
 enum class LoopStep : std::uint8_t {
@@ -36,14 +36,10 @@ enum class LoopStep : std::uint8_t {
 	 */
 	PrepareFrame,
 	/**
-	 * The frame is drawn: its preparations, passes and reconstruction;
+	 * The frame is drawn: its preparations, passes and shown image;
 	 * its items are the tiles its pixel passes place (frameTiles()).
 	 */
 	DrawFrame,
-	/**
-	 * The drawn frame becomes the shown image.
-	 */
-	ReconstructFrame,
 	/**
 	 * The Sink plugins hand the shown frame out.
 	 */
@@ -57,14 +53,6 @@ enum class LoopStep : std::uint8_t {
 	 * its items are the tiles.
 	 */
 	Pass,
-	/**
-	 * Inside DrawFrame: the surfaces the reconstruction reads.
-	 */
-	Surfaces,
-	/**
-	 * Inside DrawFrame: the reconstruction of a frame of a sequence.
-	 */
-	Reconstruction,
 	/**
 	 * Inside DrawFrame: what a frame of a sequence keeps for the next.
 	 */
@@ -293,8 +281,7 @@ void extendRays(const Renderer& renderer, Worker& worker);
  * weighs the sky and ends the walk; a hit becomes the vertex, what
  * glows there is weighed and the lines to the lights are chosen, so the
  * walk is Lighting or, with no line, Scattering. A Leading walk's
- * answer goes to its lead (the light pass's walk). The slot is given the walk's phase and next ray. A
- * Probing slot is left answered for its pass's fold. The step reports
+ * answer goes to its lead (the light pass's walk). The slot is given the walk's phase and next ray. The step reports
  * how many slots it takes.
  *
  * @param renderer The renderer, with the Transport plugin.

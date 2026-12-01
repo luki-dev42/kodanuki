@@ -25,47 +25,31 @@ bool sameLens(const Lens& a, const Lens& b) {
 }
 
 Change lensChange(const FrameStep& last, const StepQuery& query) {
-	const Lens shownBefore = shownLens(last.lens, last.film);
-	const Lens shownNext   = shownLens(query.lens, query.film);
-	const Change moved     = sameLens(last.lens, query.lens) ? Change::None : Change::Moved;
-	return joinedChange(moved, sameSize(shownBefore, shownNext) ? Change::None : Change::Cut);
+	const Change moved = sameLens(last.lens, query.lens) ? Change::None : Change::Moved;
+	return joinedChange(moved, sameSize(last.lens, query.lens) ? Change::None : Change::Cut);
 }
 
 FrameStep firstStep(const StepQuery& query) {
 	return FrameStep {
-		.index       = 0,
-		.lens        = query.lens,
-		.before      = query.lens,
-		.film        = query.film,
-		.change      = joinedChange(query.change, Change::Cut),
-		.still       = 0,
-		.keepsGuides = query.keepsGuides,
+		.index  = 0,
+		.lens   = query.lens,
+		.change = joinedChange(query.change, Change::Cut),
+		.still  = 0,
 	};
 }
 
 FrameStep nextStep(const FrameStep& last, const StepQuery& query) {
 	const Change change = joinedChange(query.change, lensChange(last, query));
 	return FrameStep {
-		.index       = last.index + 1,
-		.lens        = query.lens,
-		.before      = last.lens,
-		.film        = query.film,
-		.change      = change,
-		.still       = change == Change::None ? last.still + 1 : 0,
-		.keepsGuides = query.keepsGuides && sameSize(last.lens, query.lens),
+		.index  = last.index + 1,
+		.lens   = query.lens,
+		.change = change,
+		.still  = change == Change::None ? last.still + 1 : 0,
 	};
 }
 
 History emptyHistory() {
-	const FrameRecord none = {
-		.width    = 0,
-		.height   = 0,
-		.parts    = {},
-		.surfaces = {},
-	};
-
 	return History {
-		.record    = none,
 		.estimates = {},
 		.states    = States { .held = {} },
 	};

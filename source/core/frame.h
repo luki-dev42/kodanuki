@@ -6,7 +6,6 @@
 #include "core/history.h"
 #include "core/pixels.h"
 #include "core/preparation.h"
-#include "core/reconstruction.h"
 #include "core/step.h"
 #include "core/stopping.h"
 #include "core/worker.h"
@@ -30,26 +29,16 @@ struct Renderer;
 struct FrameDrawing {
 	/**
 	 * The scene's stopping, which says how fine the frame is meant to
-	 * be: what the preparations read.
+	 * be: what the preparations read and how the pixel pass decides when
+	 * a pixel is done.
 	 */
 	Stopping stopping;
-	/**
-	 * How the frame's pixel pass decides when a pixel is done: the
-	 * scene's stopping, or FixedCount of the options' samples a frame
-	 * (Options.perFrame).
-	 */
-	Stopping pixels;
 	/**
 	 * The Transport plugin's state of the frame (openFrame), with the
 	 * prepared members, which only its own accessor casts; during a
 	 * preparation, the one that preparation reads; null between frames.
 	 */
 	std::shared_ptr<void> transported;
-	/**
-	 * Whether the walks keep what their camera rays met first
-	 * (Transport's firstSurface).
-	 */
-	bool recording;
 	/**
 	 * Every pixel's trial: no samples where the stopping draws none.
 	 * Its sample count and split stand from the start; what each trial
@@ -74,12 +63,6 @@ struct FrameDrawing {
 	 * what a tile's pixels start from, replaced as the tile is placed.
 	 */
 	std::vector<PixelSum> estimates;
-	/**
-	 * What the camera ray of each pixel's last sample met first, by
-	 * rows, filled as the tiles are placed; empty where the walks keep
-	 * none (recording).
-	 */
-	std::vector<Surface> firsts;
 	/**
 	 * The running pass's tiles, in the order the workers take them.
 	 */
@@ -121,14 +104,6 @@ struct TransportFrame {
 	 */
 	const Lens& lens;
 	/**
-	 * How the frame's pixels cover the shown frame's.
-	 */
-	FilmPlan film;
-	/**
-	 * Whether the walks keep what their camera rays met first.
-	 */
-	bool recording;
-	/**
 	 * The plugins' states, as the preparations so far left them.
 	 */
 	States& states;
@@ -137,8 +112,7 @@ struct TransportFrame {
 /**
  * Draw the renderer's frame at its step (Renderer.step): leave its
  * shown image in Renderer.drawn and the history after it in
- * Renderer.history. The one frame of the still, the track and the
- * viewer.
+ * Renderer.history. The one frame of the still and of the clip.
  *
  * It works out the frame's stoppings (Renderer.drawing.stopping and .pixels)
  * and runs or keeps the preparations (preparesAgain()): the Load ones are kept
@@ -155,13 +129,10 @@ struct TransportFrame {
  * samples are folded in index order by one thread, so the frame is the
  * same within noise at any thread count and with any member.
  *
- * Where a Reconstruction member reads what the samples left
- * (readsRecords()), the frame records each pixel's light of this frame
- * and the first surface of its last sample; where one reads the
- * G-buffer (readsSurfaces()), each drawn pixel's first surface is
- * traced. The Reconstruction members then make the shown image. N
- * frames of one sample on a still camera with Mean alone show the image
- * of one frame of N samples of FixedCount, within noise.
+ * The shown image is each pixel's estimate's mean plus what the
+ * preparations brought it (pixelColour()). N frames of one sample each
+ * on a still camera show the image of one frame of N samples of
+ * FixedCount, within noise.
  *
  * @param renderer The renderer, with its world built and its step set;
  *        its history is the one after the frame before.
@@ -182,11 +153,8 @@ std::uint32_t frameTiles(const Renderer& renderer);
  * them.
  *
  * @param renderer The renderer.
- * @param film How the frame's pixels cover the shown frame's.
- * @param recording Whether the walks keep what their camera rays met
- *        first.
  */
-std::shared_ptr<void> frameTransport(Renderer& renderer, FilmPlan film, bool recording);
+std::shared_ptr<void> frameTransport(Renderer& renderer);
 
 /**
  * Return the frame state of a renderer that draws no frame yet.
@@ -229,9 +197,8 @@ void passedTiles(Renderer& renderer, const Pass& pass, std::vector<Tile> tiles, 
  * done, the launch's colours are folded in index order by
  * foldedSample(), and the slot launches the job's next samples or takes
  * the next job. A placed tile leaves what each pixel's samples add up
- * to in the drawing's estimates, in the round of the trials what each
- * trial wants, and where the tracing records, each pixel's first
- * surface.
+ * to in the drawing's estimates, and in the round of the trials what
+ * each trial wants.
  */
 Pass pixelPass();
 

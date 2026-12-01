@@ -8,17 +8,14 @@ a dropped rule is deleted.
 
 ## Scope
 
-1. The renderer runs on the CPU. It draws offline frames, and a
-   viewer (`kodanuki_view`, see 48) draws a sequence interactively in
-   a window.
+1. The renderer runs on the CPU. It draws offline frames: a still or
+   the frames of a clip (see 48 for the viewer).
 2. The core is tiny: types, steps, points, plugins, workers, the loop.
    Plugins do all the work and may be large. The core renders nothing
    on its own.
 3. No dependencies beyond the C++ standard library for the core and
-   the CPU plugins. `sink/window` links SDL3. The build skips a
-   plugin whose dependency is missing, and the program that needs it
-   (`kodanuki_view` without SDL3). The scripts under `target/` use the
-   Python standard library only.
+   the plugins. The scripts under `target/` use the Python standard
+   library only.
 4. Colour is spectral (hero wavelengths), with dispersion, thin films
    and media.
 5. Data between steps is float where the float study allowed it
@@ -69,7 +66,7 @@ a dropped rule is deleted.
 19. No exceptions. The syntax layer
     returns its first error as a value, `file:line:column: message`
     (`LoadedScene.error`), and stops its work; the program (`render.cpp`,
-    the tools) prints it and exits 1, a viewer shows it. Errors outside
+    the tools) prints it and exits 1. Errors outside
     the syntax layer print their message and exit(1).
 20. Everything is in `namespace kodanuki`, with sub-namespaces where
     they make sense.
@@ -92,8 +89,8 @@ a dropped rule is deleted.
     as one step.
 33. Optimisations are kept, but behind a clear seam so more can be
     added later; nothing is optimised in a way that blocks extension.
-35. `source/render.cpp` and `source/viewer.cpp` are the programs; they
-    parse the command line and call `render()`. The core lives in
+35. `source/render.cpp` is the program; it parses the command line
+    and calls `render()`. The core lives in
     `source/core/`, the foundation in `source/shared/`, `math/`,
     `sdf/` and `syntax/` (rule 57), and each plugin in
     `source/plugins/<point>/<name>/`, as `feature/clouds`
@@ -176,40 +173,9 @@ a dropped rule is deleted.
     "the old renderer", "ported from", "as before", "now" or "unlike".
     A comment says what the code is and does; where it came from belongs
     in the commit message and the notes.
-48. The viewer is a second program, `source/viewer.cpp`, built as
-    `kodanuki_view` and run by `make viewer`. Like `render.cpp` it
-    reads the renderer's flags (`readOptions()`, core/options.h) and
-    calls `render()`; its parts are the plugins `sink/window` (the
-    window, its keys and the flight) and `source/flight` (the camera
-    flown in it, read from `sink/window`). The renderer never chooses
-    them; the tests may check their SDL-free parts. `--size` is the
-    output size, the window's and the shown frames'; its own flag
-    `--internal w h` sets the internal size, which frames are drawn at,
-    one sample a pixel and no drawing at a fraction of it; without it
-    the two are the same. `--size` must be k = 1, 2, 3 or 4 times
-    `--internal` on both sides, else it prints `--internal: --size must
-    be 1, 2, 3 or 4 times it on both sides` and exits 1. Each frame is
-    drawn jittered at the internal size: its film plan has the factor k
-    and the phase of its index in the Bayer order (`bayerFilm`), so
-    drawn pixel (x, y) aims into output pixel (x k + column, y k + row),
-    and every output pixel gets its own sample once in k² frames; a
-    phase that changes is not a move. The G-buffer is traced at the
-    internal size through those output pixels' centres;
-    `reconstruction/temporal` and then `reconstruction/atrous` work at
-    the internal size on those jittered pixels, and
-    `reconstruction/upscale` turns the result into the output size,
-    moving or still (biased, but it keeps converging). It draws with Meet
-    and Aim alone, no Strategy plugin, unless `--use strategy=` says
-    otherwise:
-    `strategy/join`'s light pass reruns on every move and splats onto
-    pixels the upscaler does not read. It flies: W, A, S, D move along
-    the view and its right, Space and Ctrl along the up, Shift four
-    times as fast, the mouse with its right button held turns the view,
-    the wheel scales the speed, R loads the scene file again, Escape
-    quits. A scene with a clip plays by the wall clock and loops (its
-    parts `source/scene`, then `source/flight`): P pauses the time, the
-    left and right arrow keys step one clip frame back and forward, and
-    the camera stays the clip's until a key moves it.
+48. The interactive viewer is being rebuilt on the GPU, as its own
+    program; the CPU renderer holds no viewer, and no plugin serves
+    one.
 49. No local variable that only shortens a name: write
     `coat.axis`, not `const math::Vector& axis = coat.axis;` followed
     by `axis`. A local names a computed value or a step. A local that
@@ -223,21 +189,19 @@ a dropped rule is deleted.
     of two edges is `math::parallelogramArea`, not a light's helper).
     Raw float arrays stay only in the walk's packet maths (rule 5).
 51. The `Makefile` names two variables, `SCENE` and `CONFIG`, and its
-    targets `render`, `viewer`, `test`, `export` and `clean`
+    targets `render`, `test`, `export` and `clean`
     each call `target/workflow.py <target> $(SCENE) $(CONFIG)`, which
     builds only the programs the target runs. A config
-    is a TOML file in `target/configs/` with three blocks. `[settings]`
+    is a TOML file in `target/configs/` with two blocks. `[settings]`
     takes `width` and `height` (`--size`), `tolerance`, `margin`,
     `samples`, `batch`, `split`, `surfaces`, `collisions`, `seed` and `threads`
     (their flags; one left out keeps the scene's value), `memory`
     (`--memory`, the megabytes the tree holds before it forgets cells,
     0 for a quarter of the machine's memory), `faces` (`true`
     or `false`), `smooth_glass` (`"exact"` or `"lobe"`) and
-    `glow_balls` (`true` for `--use glow_balls=on`). `[viewer]`
-    takes what only the viewer reads: `internal_width` and
-    `internal_height` (`--internal`). `[plugins]` names every plugin
-    as `"point/name"`, `true` or `false`, at the default the source
-    gives it. The workflow turns a plugin into the `--use` member it
+    `glow_balls` (`true` for `--use glow_balls=on`). `[plugins]`
+    names every plugin as `"point/name"`, `true` or `false`, at the
+    default the source gives it. The workflow turns a plugin into the `--use` member it
     stands for (`KEYS`, `LOOP_KEYS`), or builds it off where it has no
     member (`BUILT`: its folder's `plugin.cpp` is left out and its code
     reads `pluginBuilt()`); a plugin with no switch at all (`ALWAYS`)
@@ -245,10 +209,8 @@ a dropped rule is deleted.
     aligned, and it lists every plugin. `render_final.toml` draws final
     frames and refuses plugins whose effect is `Biased`;
     `render_fast.toml` draws quick frames (tolerance 4) with every
-    plugin at its default; `viewer_fast.toml` keeps them too and leaves
-    out `strategy/join`, which the viewer does not use (48);
-    `reference.toml` names the simplest exact plugin of every point,
-    the reference for correctness. An unknown key is refused, and so
+    plugin at its default; `reference.toml` names the simplest exact
+    plugin of every point, the reference for correctness. An unknown key is refused, and so
     is a plugin folder the workflow does not know. Everything
     generated goes to `output/`: the build to `output/build/`, or to
     `output/build-<names>/` for each set of plugins built off (named by

@@ -12,10 +12,7 @@ namespace kodanuki {
  * A still is one frame at time 0, or at --time where it is given, of a
  * file with a clip or without. A clip gives its frames one after another,
  * frame k at k / rate, and a frame that reaches one of the clip's cuts is
- * a Cut. Where a Sink plays the clip (Hooks.playedClip), the run is
- * interactive: every frame takes the clip's frame the Sink plays, the
- * clip starts again past its last frame, and that wrap is a Cut too; a
- * still then stands for as long as the run lasts.
+ * a Cut.
  */
 Plugin sourceScenePlugin();
 

@@ -156,17 +156,6 @@ struct Tracing {
 	 * The frame's seed.
 	 */
 	std::uint64_t seed;
-	/**
-	 * How the drawn pixels cover the shown ones: stillFilm() for a frame
-	 * drawn at the shown size.
-	 */
-	FilmPlan film;
-	/**
-	 * Whether each walk keeps what its camera ray met first
-	 * (Walk.first): where a chosen Reconstruction member reads the
-	 * frame's record (readsRecords()).
-	 */
-	bool recording;
 };
 
 /**

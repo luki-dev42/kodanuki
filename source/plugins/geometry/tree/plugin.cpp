@@ -7,7 +7,6 @@
 #include "plugins/geometry/tree/walk.h"
 #include "plugins/geometry/tree/world.h"
 
-#include <algorithm>
 #include <memory>
 #include <optional>
 #include <type_traits>
@@ -35,13 +34,7 @@ TreeWorld& openedTreeWorld(Renderer& renderer) {
 	return *treeWorld(renderer);
 }
 
-bool forgivingTiles(const Renderer& renderer) {
-	return std::any_of(renderer.sinks.begin(), renderer.sinks.end(), [](const Plugin& sink) {
-		return sink.hooks.hostRenderer != nullptr;
-	});
-}
-
-void remadeWorld(TreeWorld& world, const SceneFile& file, const Choices& choices, bool forgiving) {
+void remadeWorld(TreeWorld& world, const SceneFile& file, const Choices& choices) {
 	const std::uint64_t opened    = world->tree.growth->opened;
 	const std::uint64_t reset     = world->tree.growth->reset;
 	const std::uint64_t forgotten = world->tree.growth->forgotten;
@@ -49,7 +42,7 @@ void remadeWorld(TreeWorld& world, const SceneFile& file, const Choices& choices
 	Choices again                 = choices;
 	again.least                   = world->tree.growth->detail.least;
 	world.reset();
-	world.emplace(builtGeometry(file, again, forgiving));
+	world.emplace(builtGeometry(file, again, choices.forgiving));
 	world->tree.growth->opened    = opened;
 	world->tree.growth->reset     = reset;
 	world->tree.growth->forgotten = forgotten;
@@ -60,11 +53,11 @@ Geometry treeBuilt(Renderer& renderer) {
 	TreeWorld& world       = openedTreeWorld(renderer);
 	const Choices& choices = renderer.options.choices;
 	if (!world) {
-		world.emplace(builtGeometry(renderer.file, choices, forgivingTiles(renderer)));
+		world.emplace(builtGeometry(renderer.file, choices, choices.forgiving));
 		return treeGeometry(renderer.file.scene, world->tree);
 	}
 	if (!keptGeometry(*world, renderer.file, renderer.frame.camera.eye)) {
-		remadeWorld(world, renderer.file, choices, forgivingTiles(renderer));
+		remadeWorld(world, renderer.file, choices);
 	}
 	return treeGeometry(renderer.file.scene, world->tree);
 }
