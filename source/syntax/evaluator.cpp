@@ -3948,8 +3948,21 @@ TileGrid boundedGrid(const Arguments& arguments, const Location& location, TileG
 	return grid;
 }
 
+Expression unboundCall(const Expression& call) {
+	Expression grid = call;
+	grid.items.clear();
+	grid.names.clear();
+	for (std::size_t i = 0; i < call.items.size(); ++i) {
+		if (call.names[i] != "bound") {
+			grid.items.push_back(call.items[i]);
+			grid.names.push_back(call.names[i]);
+		}
+	}
+	return grid;
+}
+
 TileGrid tileGrid(Evaluator& evaluator, const Expression& call) {
-	const Arguments arguments = evaluateArguments(evaluator, call);
+	const Arguments arguments = evaluateArguments(evaluator, unboundCall(call));
 
 	TileGrid grid = {
 		.step = { 1, 1, 1 },
@@ -4429,14 +4442,8 @@ const Location& tileBlockLocation(const TileBlock& block) {
 	return block.snapshot->block->location;
 }
 
-TileContent evaluatedTile(const Scene& scene, const TilePlace& place, const math::Vector& eye) {
-	takenFailure();
-	const TileBlock& block       = scene.tiles[place.block];
-	const TileSnapshot& snapshot = *block.snapshot;
-	SceneFile file               = emptySceneFile();
-	const Scope names            = tileScope(block, place);
-
-	Evaluator evaluator = {
+Evaluator tileEvaluator(SceneFile& file, const TileSnapshot& snapshot, const Scope& names, const math::Vector& eye) {
+	return Evaluator {
 		.scene           = file.scene,
 		.looks           = file.looks,
 		.lighting        = file.lighting,
@@ -4463,7 +4470,15 @@ TileContent evaluatedTile(const Scene& scene, const TilePlace& place, const math
 		.eye             = eye,
 		.printed         = {},
 	};
+}
 
+TileContent evaluatedTile(const Scene& scene, const TilePlace& place, const math::Vector& eye) {
+	takenFailure();
+	const TileBlock& block       = scene.tiles[place.block];
+	const TileSnapshot& snapshot = *block.snapshot;
+	SceneFile file               = emptySceneFile();
+	const Scope names            = tileScope(block, place);
+	Evaluator evaluator          = tileEvaluator(file, snapshot, names, eye);
 	runBlock(evaluator, snapshot.block->body, tileContext(block, place));
 	if (failed()) {
 		return failedTile(takenFailure());
@@ -4476,6 +4491,75 @@ TileContent evaluatedTile(const Scene& scene, const TilePlace& place, const math
 	}
 	return TileContent {
 		.scene = std::move(file.scene),
+		.reads = std::move(evaluator.reads),
+		.error = {},
+	};
+}
+
+const Expression* boundExpression(const TileBlock& block) {
+	const Expression& call = block.snapshot->block->expressions[0];
+	for (std::size_t i = 0; i < call.items.size(); ++i) {
+		if (call.names[i] == "bound") {
+			return &call.items[i];
+		}
+	}
+	return nullptr;
+}
+
+bool boundedBlock(const TileBlock& block) {
+	return boundExpression(block) != nullptr;
+}
+
+TileBound failedBound(const std::string& error) {
+	return TileBound {
+		.low   = std::numeric_limits<double>::infinity(),
+		.high  = -std::numeric_limits<double>::infinity(),
+		.reads = {},
+		.error = error,
+	};
+}
+
+bool boundPair(const Value& value) {
+	return value.kind == ValueKind::List && value.items.size() == 2 && std::all_of(value.items.begin(), value.items.end(), [](const Value& item) {
+			   return isKnown(item) && !std::isnan(item.number);
+		   });
+}
+
+bool eyeRead(const std::set<std::string>& reads) {
+	return std::any_of(reads.begin(), reads.end(), [](const std::string& name) {
+		return eyeReadStep(name) || bandReadStep(name);
+	});
+}
+
+void checkedBoundValue(const Value& value, const std::set<std::string>& reads, const Location& location) {
+	if (failed()) {
+		return;
+	}
+	if (eyeRead(reads)) {
+		fail(location, "a tile's bound may not read eye or eye_band");
+		return;
+	}
+	if (!boundPair(value)) {
+		fail(location, "a tile's bound is 2 numbers, [low, high]");
+	}
+}
+
+TileBound evaluatedBound(const Scene& scene, const TilePlace& place) {
+	takenFailure();
+	const TileBlock& block  = scene.tiles[place.block];
+	const Expression* bound = boundExpression(block);
+	SceneFile file          = emptySceneFile();
+	const Scope names       = tileScope(block, place);
+	const math::Vector eye  = { 0, 0, 0 };
+	Evaluator evaluator     = tileEvaluator(file, *block.snapshot, names, eye);
+	const Value value       = evaluateExpression(evaluator, *bound);
+	checkedBoundValue(value, evaluator.reads, bound->location);
+	if (failed()) {
+		return failedBound(takenFailure());
+	}
+	return TileBound {
+		.low   = value.items[0].number,
+		.high  = value.items[1].number,
 		.reads = std::move(evaluator.reads),
 		.error = {},
 	};

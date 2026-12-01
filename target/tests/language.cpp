@@ -481,6 +481,24 @@ TileContent stillTile(const Scene& scene, const TilePlace& place) {
 	return evaluatedTile(scene, place, eye);
 }
 
+std::string boundError(const char* name, const std::string& bound) {
+	const std::string path   = writeScene(name, ballText("camera {\n\teye    = [130, -30, 7.5];\n\ttarget = [0, 0, 0];\n}\n\ntiles(step = 4, bound = " + bound + ") {\n\tball(1);\n}\n").c_str());
+	const LoadedScene loaded = loadScene(path, 0);
+	return loaded.error.empty() ? evaluatedBound(loaded.file.scene, tilePlace(1, 0, 0)).error.substr(path.size()) : loaded.error;
+}
+
+void checkTileBound() {
+	const std::string text   = ballText("let k = 3;\n\nfunction top() {\n\treturn tile_origin.x + k;\n}\n\ntiles(step = [4, 8, 16], bound = [tile.x, top()]) {\n\tball(1);\n}\n");
+	const LoadedScene loaded = loadScene(writeScene("tile_bound", text.c_str()), 0);
+	const TileBound bound    = evaluatedBound(loaded.file.scene, tilePlace(2, 0, 0));
+	check(loaded.error.empty() && boundedBlock(loaded.file.scene.tiles.at(0)) && bound.error.empty() && bound.low == 2 && bound.high == 11, "a tile's bound is worked out per tile, with the tile's names and the functions it calls, not at the load");
+	check(bound.reads.contains("k") && !bound.reads.contains("tile") && !boundedBlock(sceneOrExit(writeScene("unbound_tiles", ballText("tiles(step = 4) {\n\tball(1);\n}\n").c_str())).scene.tiles.at(0)), "a bound notes the top-level names it read, and a block may have none");
+	check(boundError("eyed_bound", "[0, eye(10).z]") == ":10:25: a tile's bound may not read eye or eye_band", "a tile's bound may not read the eye");
+	check(boundError("banded_bound", "[0, eye_band(tile_origin.xy, [10], 10)]") == ":10:25: a tile's bound may not read eye or eye_band", "a tile's bound may not read the eye's band");
+	check(boundError("single_bound", "3") == ":10:25: a tile's bound is 2 numbers, [low, high]", "a tile's bound is 2 numbers");
+	check(boundError("untiled_bound", "[0, 1], size = 1").ends_with(":10:1: tiles take a step"), "a block with a bound takes no other name");
+}
+
 void checkTiles() {
 	const std::string text   = ballText("let n = 1;\n\nshape counted() {\n\tlet n = n + 10;\n}\n\ntiles(step = [4, 8, 16]) {\n\tif tile.z == 0 {\n\t\tlet n = n + tile.x;\n\t\tcounted();\n\t\tat([n, 1, 2]) ball(0.5);\n\t}\n}\n\nlet after = 3;\n");
 	const std::string path   = writeScene("tiles", text.c_str());
@@ -503,6 +521,7 @@ void checkTiles() {
 	check(!sameShapes(scene, later.scene), "tiles that read the time make other shapes at another time");
 	checkTileErrors();
 	checkTileBounds();
+	checkTileBound();
 }
 
 double placedBy(const char* name, const std::string& body) {

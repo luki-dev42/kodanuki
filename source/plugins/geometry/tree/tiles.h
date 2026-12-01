@@ -108,6 +108,35 @@ struct HeldTile {
 };
 
 /**
+ * A tile's bound the tree keeps (TileBound): worked out once, before
+ * the tile first runs or for a cell that may lie outside it, and kept
+ * while the tree stands, after the tile is forgotten too.
+ */
+struct KeptBound {
+	/**
+	 * The lowest height the tile reaches, in world z.
+	 */
+	double low;
+	/**
+	 * The highest height; below low where the tile is empty.
+	 */
+	double high;
+	/**
+	 * The block's source the bound was worked out from
+	 * (TileBlock::source).
+	 */
+	std::uint64_t source;
+	/**
+	 * The top-level names the bound read (HeldTiles::readNames).
+	 */
+	const std::vector<std::string>* names;
+	/**
+	 * A key of the key of each of those bindings, as HeldTile::readKey.
+	 */
+	std::uint64_t readKey;
+};
+
+/**
  * The tiles a growing tree holds, and what it needs to run more.
  *
  * A tile is run the first time a node whose cell meets it is built
@@ -140,6 +169,11 @@ struct HeldTiles {
 	 * Each list of top-level names some tile read (HeldTile::names).
 	 */
 	std::set<std::vector<std::string>> readNames;
+	/**
+	 * The bounds of the tiles of blocks that state one (boundedBlock()),
+	 * by block and index.
+	 */
+	std::map<std::array<std::int64_t, 4>, KeptBound> keptBounds;
 	/**
 	 * The eye a tile sees (`eye(step)`): the frame's camera's, set before
 	 * the frame's tiles run.
@@ -191,7 +225,8 @@ struct HeldTiles {
 	double seconds;
 	/**
 	 * How many bytes the tiles hold: each held tile's shapes
-	 * (HeldTile::bytes) and every tile's record (tileRecordBytes).
+	 * (HeldTile::bytes), every tile's record (tileRecordBytes) and every
+	 * kept bound (boundRecordBytes).
 	 */
 	std::size_t bytes;
 };
@@ -207,6 +242,19 @@ constexpr std::uint64_t noBinding = 0;
  * record and its place in HeldTiles::tiles and HeldTiles::numbers.
  */
 constexpr std::size_t tileRecordBytes = sizeof(HeldTile) + 64;
+
+/**
+ * How many bytes a kept bound (KeptBound) holds with its place in
+ * HeldTiles::bounds.
+ */
+constexpr std::size_t boundRecordBytes = sizeof(KeptBound) + 96;
+
+/**
+ * How many tiles a cell may meet, at most, for the tree to look at their
+ * bounds to learn whether the cell lies outside them all
+ * (cellClearOfTiles()).
+ */
+constexpr std::size_t clearedTiles = 256;
 
 /**
  * How many steps of a tile wide a cell may be along each axis, at most,
@@ -291,15 +339,46 @@ bool cellAboveTiles(const Scene& scene, const Box& box);
 bool cellBesideTiles(const Scene& scene, const Box& box);
 
 /**
+ * Return whether a cell lies outside the bound (KeptBound) of every tile
+ * it meets within its block's bounds, working out the bounds not kept
+ * yet: its node, and every node below it, needs no tile. A cell that
+ * meets a tile of a block without `bound`, or more than clearedTiles
+ * tiles, is not.
+ *
+ * A bound whose block makes an error ends the program where the tiles
+ * are not forgiving; else the error is printed once and the tile is
+ * empty.
+ *
+ * @param tree The growing tree.
+ * @param box The cell.
+ */
+bool cellClearOfTiles(Tree& tree, const Box& box);
+
+/**
+ * Work the kept bounds (HeldTiles::keptBounds) out again where their
+ * block's source or a binding they read changed, as a scene that
+ * replaced the tree's does, and return whether every one came out as it
+ * was: where not, the tree is made again.
+ *
+ * @param tree The growing tree, whose scene is the new one.
+ */
+bool keptTileBounds(Tree& tree);
+
+/**
  * Have every tile a cell meets within its block's bounds whose box the
  * reach (Growth::reach) meets held, running those not held yet or
  * waiting for those another thread runs, and return the slots of their objects whose box
  * meets the cell, ascending. A tile's object programs are cut to the
  * reach (reachedProgram()) as it is placed.
  *
+ * A tile whose bound (KeptBound) the cell lies outside does not run.
+ * Its objects' boxes are held to the bound, and an object whose box
+ * reaches outside it is an error, `file:line:column: a tile's shape
+ * reaches outside its bound, <z> m above <high> m` (or below its low).
+ *
  * A tile whose block makes an error ends the program where the tiles
  * are not forgiving; else the error is printed once and the tile holds
- * nothing.
+ * nothing (the objects past a bound: they are clipped to it).
  *
  * @param tree The growing tree.
  * @param box The cell.

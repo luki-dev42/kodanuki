@@ -2329,6 +2329,61 @@ void checkBoundedSky() {
 	check(bounded * 20 < open, "cells outside a tiles block's bounds are not split down to the tiles, however far the reach");
 }
 
+std::string cappedTileText(const std::string& bound, const std::string& top) {
+	return "let TOP = " + top + ";\n\nrender {\n\tfar = 1000;\n}\n\ncamera {\n\teye    = [0, 0, 3];\n\ttarget = [1000, 0, 3];\n\tfov    = 0.6;\n}\n\nsurface ball(r) {\n\treturn length(p) - r;\n}\n\ntiles(step = [4, 4, 100], from = [-50, -50, 0], to = [49, 49, 0]" + bound + ") {\n\tat([2, 2, 1]) ball(0.5);\n}\n";
+}
+
+struct SkyWork {
+	std::uint64_t opened;
+	std::uint64_t evaluated;
+	double hit;
+};
+
+SkyWork skyWork(const char* name, const std::string& bound) {
+	const SceneFile file = smallScene(writeScene(name, cappedTileText(bound, "2").c_str()));
+	const LazyCase made  = tiledCase(file);
+	Tree tree            = lazyTree(lazyInput(made));
+	moveReach(tree, shotReach(file.shot));
+	const Geometry geometry = treeGeometry(file.scene, tree);
+	hitsOf(geometry, skyRays());
+	const double hit = hitDistance(geometry, { 6, 2, 10 }, { 6, 2, 0 });
+	return SkyWork {
+		.opened    = tree.growth->opened,
+		.evaluated = tree.growth->tiles.evaluated,
+		.hit       = hit,
+	};
+}
+
+void checkTileHeights() {
+	const SkyWork open   = skyWork("open_heights", "");
+	const SkyWork capped = skyWork("capped_heights", ", bound = [0, TOP]");
+	const SkyWork empty  = skyWork("empty_heights", ", bound = [0, select(tile.x == 1, -1, TOP)]");
+	std::printf("tile heights: 200 rays into the sky over tiles 4 m wide and 100 m high open %llu nodes and run %llu tiles without a bound, %llu and %llu with the tiles bounded to 2 m; a ball is met at %.3f and %.3f, and %.3f in an empty tile\n", (unsigned long long)open.opened, (unsigned long long)open.evaluated, (unsigned long long)capped.opened, (unsigned long long)capped.evaluated, open.hit, capped.hit, empty.hit);
+	check(capped.evaluated * 10 < open.evaluated && capped.opened * 2 < open.opened, "cells above every tile's bound are empty without running the tiles");
+	check(std::abs(open.hit - 8.5) < 1e-2 && std::abs(capped.hit - 8.5) < 1e-2 && empty.hit < 0, "a tile within its bound makes its shapes, and a tile whose low lies above its high is empty");
+}
+
+void checkOutsideBound() {
+	const std::string path = writeScene("outside_bound", cappedTileText(", bound = [0, TOP]", "1.2").c_str());
+	SceneFile file         = smallScene(path.c_str());
+	const LazyCase made    = tiledCase(file);
+	LazyInput input        = lazyInput(made);
+	input.forgiving        = true;
+	Tree tree              = lazyTree(input);
+	moveReach(tree, shotReach(file.shot));
+	hitDistance(treeGeometry(file.scene, tree), { 2, 2, 10 }, { 2, 2, 0 });
+	const std::size_t kept = tree.growth->tiles.keptBounds.size();
+	const bool told        = tree.growth->tiles.told.contains(path + ":17:1: a tile's shape reaches outside its bound");
+	sweptTiles(tree);
+	std::printf("outside bound: a ball reaching 1.5 m in tiles bounded to 1.2 m is told (%d); %zu bounds kept, %zu after the tiles are forgotten\n", told ? 1 : 0, kept, tree.growth->tiles.keptBounds.size());
+	check(told, "a tile's shape that reaches above its bound is an error, which the viewer tells once");
+	check(kept > 0 && tree.growth->tiles.numbers.empty() && tree.growth->tiles.keptBounds.size() == kept, "a tile's bound is kept when the tile is forgotten");
+	file.scene      = sceneOrExit(writeScene("outside_bound", cappedTileText(", bound = [0, TOP]", "1.2 + 0 * time").c_str())).scene;
+	const bool same = keptTileBounds(tree);
+	file.scene      = sceneOrExit(writeScene("outside_bound", cappedTileText(", bound = [0, TOP]", "1.25").c_str())).scene;
+	check(same && !keptTileBounds(tree), "a bound worked out again from another text keeps the tree where it comes out the same, and not where it changed");
+}
+
 SceneFile walkedTileScene(int frame) {
 	const std::string text = "let LOD = " + std::to_string(frame / 3 % 2) + ";\n\nrender {\n\tfar = 30;\n}\n\ncamera {\n\teye    = [" + std::to_string(6 * frame) + R"(, 0, 3];
 	target = [1000, 0, 3];
@@ -2485,9 +2540,9 @@ tiles(step = [10, 10, 10], from = [0, 0, 0], to = [19, 0, 0]) {
 	at([5, 5, 1]) ball(0.5 + 0.1 * eye_band(tile_origin.xy + [5, 5], [30, 60], 10));
 }
 )";
-	SceneFile file      = smallScene(writeScene("flown_band", text.c_str()));
-	const LazyCase made = tiledCase(file);
-	Tree tree           = lazyTree(lazyInput(made));
+	SceneFile file         = smallScene(writeScene("flown_band", text.c_str()));
+	const LazyCase made    = tiledCase(file);
+	Tree tree              = lazyTree(lazyInput(made));
 	moveReach(tree, shotReach(file.shot));
 	heldEveryTile(tree, file);
 	const std::uint64_t first  = tree.growth->tiles.evaluated;
@@ -2601,6 +2656,8 @@ void checkTree() {
 	checkTileSteps();
 	checkBoundedTiles();
 	checkBoundedSky();
+	checkTileHeights();
+	checkOutsideBound();
 	checkWalkedTiles();
 	checkFlownEye();
 	checkFlownBand();

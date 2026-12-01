@@ -46,7 +46,8 @@ BuiltGeometry builtGeometry(const SceneFile& file, const Choices& choices, bool 
  * scene's tiles blocks and that eye (followedTiles()), so a moving
  * reach (moveReach()) runs none of them again.
  * The tree is not kept where the scene is not the one the tree was
- * made from, or its tiles blocks have other steps; the caller then
+ * made from, its tiles blocks have other steps, or a tile's kept bound
+ * comes out otherwise (keptTileBounds()); the caller then
  * makes a tree again, with the least tolerance of this one.
  *
  * @param built The tree and its detail.

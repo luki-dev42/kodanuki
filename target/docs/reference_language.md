@@ -529,7 +529,7 @@ block stands, none made after it, and its `let`s are its own, even of
 a top-level name: tiles run in any order, each alone.
 
 - A block stands at the top level of a file, not in a loop, a shape or
-  another block, and takes `step`, and `from` and `to` (below).
+  another block, and takes `step`, `from` and `to`, and `bound` (below).
 - `from` and `to` bound the block: the tiles from index `from` up to
   index `to`, both included, run, and no other. They come together
   (`tiles take from and to together`), each a vector of 3 whole numbers
@@ -539,6 +539,35 @@ a top-level name: tiles run in any order, each alone.
   bounds the renderer spends nothing on tiles, while without them every
   cell a ray crosses, the sky's too, is cut down to 4 steps wide to run
   the tiles it meets, even empty ones.
+- `bound` states how high a tile reaches before its body runs: 2
+  numbers, `[low, high]`, in metres of world z, worked out for each tile
+  with `tile`, `tile_origin` and `tile_step`, as the body is. The tile
+  holds nothing below `low` nor above `high`, and nothing at all where
+  `low` lies above `high`: rays there pass without running the body,
+  and a cell outside the bounds of all the tiles it meets is empty at
+  once, so the sky over the tiles costs no more than the sky beside
+  them. Without it the whole tile box counts.
+
+  ```
+  tiles(step = [64, 64, 1728], from = [-192, -192, 0], to = [191, 191, 0], bound = [0, tile_top()]) {
+  	...
+  }
+  ```
+
+  The renderer works out the bound of every tile a coarse cell meets,
+  up to 256, and keeps it for as long as it renders, after it forgot
+  the tile too: so a bound is far cheaper than the body, a table or a
+  sum of the most each part can add, not the tile's own heights. It
+  is 2 numbers (`a tile's bound is 2 numbers, [low, high]`) and may not
+  read the eye (`a tile's bound may not read eye or eye_band`); a
+  top-level binding it reads counts as read by the tile, and a bound
+  that comes out otherwise once the scene's text or such a binding
+  changed makes the renderer start over.
+- A shape a tile makes that reaches outside its bound is an error, as
+  the renderer bounds the shape (a box that may stand a few thousandths
+  of its size past it, so leave room): `a tile's shape reaches outside
+  its bound, 1731.2 m above 1720 m`, or below its low. The viewer
+  prints it once and clips the tile's shapes to the bound.
 - Its body, and the shapes it calls, may not hold settings or imports,
   define functions, surfaces or shapes, hold `tiles`, make materials,
   say rules or put shapes in groups (`tiles may not ...`); it paints

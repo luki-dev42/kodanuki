@@ -34,7 +34,8 @@ enum class TileListing : std::uint8_t {
 	/**
 	 * It does, from its parent's list; every node of a tree whose scene
 	 * has no tiles, and every node whose cell meets no tile within the
-	 * blocks' bounds (cellBesideTiles()).
+	 * blocks' bounds (cellBesideTiles()) or lies outside the bound of
+	 * every tile it meets (cellClearOfTiles()).
 	 */
 	Listed,
 	/**
@@ -396,10 +397,12 @@ std::uint32_t enteredNode(const Geometry& geometry, std::uint32_t node, bool sha
  * the scene's objects alone, and lists them (Listed), where its cell
  * meets no tile within the blocks' bounds (cellBesideTiles()); else
  * from the scene's objects alone where its cell lies beyond the reach
- * (Beyond); else, where its cell is too wide to run tiles
- * (cellAboveTiles()), it branches into every slot no object fills, and
- * else it runs the tiles its cell meets (ranTiles()), lists their
- * objects with its own and is built from them all (Ran).
+ * (Beyond); else likewise (Listed) where its cell lies outside the bound
+ * of every tile it meets (cellClearOfTiles()); else, where its cell is
+ * too wide to run tiles (cellAboveTiles()), it branches into every slot
+ * no object fills that is not outside every bound so, and else it runs
+ * the tiles its cell meets (ranTiles()), lists their objects with its
+ * own and is built from them all (Ran).
  *
  * @param geometry The tree and the scene.
  * @param node The node.

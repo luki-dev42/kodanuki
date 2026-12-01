@@ -40,13 +40,17 @@ std::string leastText(double least) {
 	return text;
 }
 
+std::string blockText(const TileBlock& block) {
+	const Location& location = tileBlockLocation(block);
+	return *location.file + ":" + std::to_string(location.line) + ":" + std::to_string(location.column) + ": ";
+}
+
 std::string narrowStep(const TileSource& source) {
 	for (const TileBlock& block : source.scene.tiles) {
 		if (std::min({ block.step[0], block.step[1], block.step[2] }) >= leastTileSteps * source.least) {
 			continue;
 		}
-		const Location& location = tileBlockLocation(block);
-		return *location.file + ":" + std::to_string(location.line) + ":" + std::to_string(location.column) + ": a tile's step is at least 16 times the least tolerance, " + leastText(source.least) + " m";
+		return blockText(block) + "a tile's step is at least 16 times the least tolerance, " + leastText(source.least) + " m";
 	}
 	return {};
 }
@@ -80,6 +84,7 @@ HeldTiles noTiles(const TileSource& source) {
 		.freeNumbers = {},
 		.freeSlots   = {},
 		.readNames   = {},
+		.keptBounds  = {},
 		.eye         = source.eye,
 		.eyeSteps    = {},
 		.leaves      = emptyStore(),
@@ -195,24 +200,118 @@ std::vector<TilePlace> tilesMeeting(const Scene& scene, const Box& box) {
 	return places;
 }
 
-void toldError(Growth& growth, const std::string& error) {
+void toldOnce(Growth& growth, const std::string& key, const std::string& error) {
 	const std::lock_guard<std::mutex> hold(growth.lock);
 	if (!growth.tiles.forgiving) {
 		std::fprintf(stderr, "%s\n", error.c_str());
 		std::fflush(stderr);
 		std::_Exit(1);
 	}
-	if (growth.tiles.told.insert(error).second) {
+	if (growth.tiles.told.insert(key).second) {
 		std::fprintf(stderr, "%s\n", error.c_str());
 	}
 }
 
-std::vector<Box> tileObjectBoxes(const Scene& scene, const Box& tile) {
-	std::vector<Box> boxes;
-	for (const Box& box : objectBoxes(scene, 1).boxes) {
-		boxes.push_back(boxOverlap(box, tile));
+void toldError(Growth& growth, const std::string& error) {
+	toldOnce(growth, error, error);
+}
+
+std::optional<KeptBound> foundBound(Growth& growth, const TilePlace& place) {
+	const std::lock_guard<std::mutex> hold(growth.lock);
+	const auto found = growth.tiles.keptBounds.find(placeKey(place));
+	if (found == growth.tiles.keptBounds.end()) {
+		return std::nullopt;
 	}
-	return boxes;
+	return found->second;
+}
+
+std::uint64_t readKey(const TileBlock& block, const std::vector<std::string>& names, const math::Vector& eye);
+
+KeptBound keptOf(HeldTiles& tiles, const TileBlock& block, const TileBound& bound) {
+	const std::vector<std::string> names(bound.reads.begin(), bound.reads.end());
+	const std::vector<std::string>* read = &*tiles.readNames.insert(names).first;
+	block.reads->names.insert(names.begin(), names.end());
+	return KeptBound {
+		.low     = bound.low,
+		.high    = bound.high,
+		.source  = block.source,
+		.names   = read,
+		.readKey = readKey(block, names, tiles.eye),
+	};
+}
+
+KeptBound storedBound(Growth& growth, const TilePlace& place, const TileBound& bound) {
+	const std::lock_guard<std::mutex> hold(growth.lock);
+	const KeptBound kept      = keptOf(growth.tiles, growth.scene.tiles[place.block], bound);
+	const auto [found, fresh] = growth.tiles.keptBounds.emplace(placeKey(place), kept);
+	growth.tiles.bytes += fresh ? boundRecordBytes : 0;
+	return found->second;
+}
+
+KeptBound keptBound(Growth& growth, const TilePlace& place) {
+	if (const std::optional<KeptBound> found = foundBound(growth, place)) {
+		return *found;
+	}
+	const TileBound bound = evaluatedBound(growth.scene, place);
+	if (!bound.error.empty()) {
+		toldError(growth, bound.error);
+	}
+	return storedBound(growth, place, bound);
+}
+
+Box heldToBound(const Box& tile, const KeptBound& bound) {
+	Box held           = tile;
+	held.axes[2].lower = std::max(tile.axes[2].lower, bound.low);
+	held.axes[2].upper = std::min(tile.axes[2].upper, bound.high);
+	return held.axes[2].lower > held.axes[2].upper ? nothingBox() : held;
+}
+
+Box keptTileBox(Growth& growth, const TilePlace& place) {
+	const TileBlock& block = growth.scene.tiles[place.block];
+	const Box tile         = tileBox(block, place);
+	return boundedBlock(block) ? heldToBound(tile, keptBound(growth, place)) : tile;
+}
+
+std::string heightText(double height) {
+	char text[32];
+	std::snprintf(text, sizeof(text), "%g m", height);
+	return text;
+}
+
+std::string outsideText(const Box& box, const Box& held) {
+	if (box.axes[2].upper > held.axes[2].upper) {
+		return heightText(box.axes[2].upper) + " above " + heightText(held.axes[2].upper);
+	}
+	if (box.axes[2].lower < held.axes[2].lower) {
+		return heightText(box.axes[2].lower) + " below " + heightText(held.axes[2].lower);
+	}
+	return {};
+}
+
+std::string reachedOutside(const std::vector<Box>& boxes, const Box& tile, const Box& held) {
+	for (const Box& box : boxes) {
+		const Box clipped = boxOverlap(box, tile);
+		if (!boxEmpty(clipped) && !outsideText(clipped, held).empty()) {
+			return outsideText(clipped, held);
+		}
+	}
+	return {};
+}
+
+void checkedBound(Growth& growth, const TileBlock& block, const std::string& outside) {
+	if (outside.empty()) {
+		return;
+	}
+	const std::string error = blockText(block) + "a tile's shape reaches outside its bound";
+	toldOnce(growth, error, error + ", " + outside);
+}
+
+std::vector<Box> boxesHeldTo(const std::vector<Box>& boxes, const Box& held) {
+	std::vector<Box> clipped;
+	for (const Box& box : boxes) {
+		clipped.push_back(boxOverlap(box, held));
+	}
+	return clipped;
 }
 
 double tileSecondsSince(std::chrono::steady_clock::time_point start) {
@@ -220,18 +319,21 @@ double tileSecondsSince(std::chrono::steady_clock::time_point start) {
 }
 
 RanTile ranTile(Growth& growth, const TilePlace& place) {
+	const Box held                                    = keptTileBox(growth, place);
 	const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
 	TileContent content                               = evaluatedTile(growth.scene, place, growth.tiles.eye);
 	const double seconds                              = tileSecondsSince(start);
 	if (!content.error.empty()) {
 		toldError(growth, content.error);
 	}
+	const TileBlock& block                = growth.scene.tiles[place.block];
+	const std::vector<Box> boxes          = objectBoxes(content.scene, 1).boxes;
 	const std::vector<std::uint64_t> keys = objectKeys(content.scene);
-	const std::vector<Box> boxes          = tileObjectBoxes(content.scene, tileBox(growth.scene.tiles[place.block], place));
+	checkedBound(growth, block, reachedOutside(boxes, tileBox(block, place), held));
 	return RanTile {
 		.content = std::move(content),
 		.keys    = keys,
-		.boxes   = boxes,
+		.boxes   = boxesHeldTo(boxes, held),
 		.seconds = seconds,
 	};
 }
@@ -470,11 +572,15 @@ const HeldTile& heldTile(Growth& growth, const TilePlace& place) {
 	return tile;
 }
 
+bool tileMeetsCell(Growth& growth, const TilePlace& place, const Box& box) {
+	return !boundedBlock(growth.scene.tiles[place.block]) || boxesMeet(keptTileBox(growth, place), box);
+}
+
 std::vector<std::uint32_t> ranTiles(Tree& tree, const Box& box) {
 	Growth& growth = *tree.growth;
 	std::vector<std::uint32_t> slots;
 	for (const TilePlace& place : tilesMeeting(growth.scene, box)) {
-		if (!reachMeets(growth.reach, tileBox(growth.scene.tiles[place.block], place))) {
+		if (!reachMeets(growth.reach, tileBox(growth.scene.tiles[place.block], place)) || !tileMeetsCell(growth, place, box)) {
 			continue;
 		}
 		const HeldTile& tile = heldTile(growth, place);
@@ -486,6 +592,67 @@ std::vector<std::uint32_t> ranTiles(Tree& tree, const Box& box) {
 	}
 	std::sort(slots.begin(), slots.end());
 	return slots;
+}
+
+double metCount(const Scene& scene, const Box& box) {
+	double count = 0;
+	for (const TileBlock& block : scene.tiles) {
+		const TileRange range = metRange(block, box);
+		double tiles          = emptyRange(range) ? 0 : 1;
+		for (int axis = 0; axis < 3; ++axis) {
+			tiles *= double(range.highest[axis] - range.lowest[axis] + 1);
+		}
+		count += tiles;
+	}
+	return count;
+}
+
+bool cellClearOfTiles(Tree& tree, const Box& box) {
+	Growth& growth = *tree.growth;
+	if (std::none_of(growth.scene.tiles.begin(), growth.scene.tiles.end(), boundedBlock) || metCount(growth.scene, box) > double(clearedTiles)) {
+		return false;
+	}
+	const std::vector<TilePlace> places = tilesMeeting(growth.scene, box);
+	return std::none_of(places.begin(), places.end(), [&](const TilePlace& place) {
+		return !boundedBlock(growth.scene.tiles[place.block]) || boxesMeet(keptTileBox(growth, place), box);
+	});
+}
+
+TilePlace keyedPlace(const std::array<std::int64_t, 4>& key) {
+	return TilePlace {
+		.block = std::uint32_t(key[0]),
+		.index = { key[1], key[2], key[3] },
+	};
+}
+
+bool staleBound(const KeptBound& bound, const TileBlock& block, const math::Vector& eye) {
+	return bound.source != block.source || readKey(block, *bound.names, eye) != bound.readKey;
+}
+
+std::vector<std::array<std::int64_t, 4>> staleBounds(const Growth& growth) {
+	std::vector<std::array<std::int64_t, 4>> stale;
+	for (const auto& [key, bound] : growth.tiles.keptBounds) {
+		if (staleBound(bound, growth.scene.tiles[std::size_t(key[0])], growth.tiles.eye)) {
+			stale.push_back(key);
+		}
+	}
+	return stale;
+}
+
+bool keptTileBounds(Tree& tree) {
+	Growth& growth                                       = *tree.growth;
+	const std::vector<std::array<std::int64_t, 4>> stale = staleBounds(growth);
+	std::vector<TileBound> again(stale.size());
+	inParallel(growth.workers, stale.size(), [&](std::size_t k) {
+		again[k] = evaluatedBound(growth.scene, keyedPlace(stale[k]));
+	});
+	bool same = true;
+	for (std::size_t k = 0; k < stale.size(); ++k) {
+		KeptBound& kept = growth.tiles.keptBounds.at(stale[k]);
+		same            = same && kept.low == again[k].low && kept.high == again[k].high;
+		kept            = keptOf(growth.tiles, growth.scene.tiles[std::size_t(stale[k][0])], again[k]);
+	}
+	return same;
 }
 
 bool newTilesReached(const Tree& tree, const Box& box, const Reach& old) {

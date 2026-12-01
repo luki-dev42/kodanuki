@@ -562,6 +562,31 @@ struct Repetition {
 };
 
 /**
+ * One tile's bound as its block's `bound` gives it: the tile holds
+ * nothing below low nor above high, in world z.
+ */
+struct TileBound {
+	/**
+	 * The lowest height, in metres.
+	 */
+	double low;
+	/**
+	 * The highest height, in metres; a tile whose low lies above it is
+	 * empty.
+	 */
+	double high;
+	/**
+	 * The names of the top level the bound read (TileContent::reads).
+	 */
+	std::set<std::string> reads;
+	/**
+	 * The first error as `file:line:column: message`, empty where the
+	 * bound was worked out; the tile is then empty.
+	 */
+	std::string error;
+};
+
+/**
  * A scene file as loaded: the scene, or the error that stopped it.
  */
 struct LoadedScene {
@@ -621,6 +646,28 @@ LoadedScene loadScene(const std::string& path, double time);
  * @param eye The frame's camera's eye.
  */
 TileContent evaluatedTile(const Scene& scene, const TilePlace& place, const math::Vector& eye);
+
+/**
+ * Return whether a tiles block states a bound for its tiles (`bound`).
+ *
+ * @param block The block.
+ */
+bool boundedBlock(const TileBlock& block);
+
+/**
+ * Work out one tile's bound from its block's `bound` (TileBound), which
+ * the block states (boundedBlock()).
+ *
+ * The bound runs as the tile's body does, from the snapshot, with
+ * `tile`, `tile_origin` and `tile_step`, before the body and without
+ * it. It gives 2 numbers, `[low, high]`, else the error is `a tile's
+ * bound is 2 numbers, [low, high]`; it may not read the eye
+ * (`a tile's bound may not read eye or eye_band`).
+ *
+ * @param scene The scene the block is of.
+ * @param place The block and the tile.
+ */
+TileBound evaluatedBound(const Scene& scene, const TilePlace& place);
 
 /**
  * Return a camera's eye snapped to a grid of a step: the middle of the

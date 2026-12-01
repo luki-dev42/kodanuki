@@ -62,6 +62,11 @@ struct TileLoad {
 	std::vector<std::uint32_t> listed;
 };
 
+struct ClearedCells {
+	std::uint8_t octants;
+	std::uint64_t slots;
+};
+
 struct BuiltNode {
 	Subtree packed;
 	std::vector<PendingChild> pending;
@@ -312,30 +317,59 @@ PlannedNode plannedNode(Growth& growth, const NodePlanning& planning, const std:
 	return planned;
 }
 
-Plan forcedPlan(const CellPrograms& programs, const Box& box) {
+CellKind forcedKind(Occupancy occupancy, bool clear) {
+	if (occupancy == Occupancy::Filled) {
+		return CellKind::Filled;
+	}
+	return clear && occupancy == Occupancy::Empty ? CellKind::Empty : CellKind::Branch;
+}
+
+Plan forcedPlan(const CellPrograms& programs, const Box& box, bool clear) {
 	const CellCut cut = cutCell(programs, box);
 	Plan plan         = pendingPlan();
-	plan.kind         = cut.occupancy == Occupancy::Filled ? CellKind::Filled : CellKind::Branch;
+	plan.kind         = forcedKind(cut.occupancy, clear);
 	plan.programs     = cut.programs;
 	return plan;
 }
 
-PlannedNode forcedNode(const NodePlanning& planning, const CellPrograms& programs) {
+PlannedNode forcedNode(const NodePlanning& planning, const CellPrograms& programs, const ClearedCells& cleared) {
 	PlannedNode planned = {
 		.children = {},
 		.slots    = std::vector<Plan>(64, pendingPlan()),
 	};
 
 	for (int octant = 0; octant < 8; ++octant) {
-		planned.children.push_back(forcedPlan(programs, octantBox(planning.box, octant)));
+		planned.children.push_back(forcedPlan(programs, octantBox(planning.box, octant), ((cleared.octants >> octant) & 1) != 0));
 	}
 	for (int slot = 0; slot < 64; ++slot) {
 		const Plan& child = planned.children[std::size_t(slot >> 3)];
 		if (child.kind == CellKind::Branch) {
-			planned.slots[std::size_t(slot)] = forcedPlan(child.programs, slotBox(planning.box, slot));
+			planned.slots[std::size_t(slot)] = forcedPlan(child.programs, slotBox(planning.box, slot), ((cleared.slots >> slot) & 1) != 0);
 		}
 	}
 	return planned;
+}
+
+std::uint64_t clearedSlots(Tree& tree, const Box& box, int octant) {
+	std::uint64_t slots = 0;
+	for (int slot = 8 * octant; slot < 8 * octant + 8; ++slot) {
+		slots |= cellClearOfTiles(tree, slotBox(box, slot)) ? std::uint64_t(1) << slot : 0;
+	}
+	return slots;
+}
+
+ClearedCells clearedCells(Tree& tree, const Box& box) {
+	ClearedCells cleared = {
+		.octants = 0,
+		.slots   = 0,
+	};
+
+	for (int octant = 0; octant < 8; ++octant) {
+		const bool clear = cellClearOfTiles(tree, octantBox(box, octant));
+		cleared.octants |= clear ? std::uint8_t(1 << octant) : std::uint8_t(0);
+		cleared.slots |= clear ? 0 : clearedSlots(tree, box, octant);
+	}
+	return cleared;
 }
 
 TileLoad tileLoad(Tree& tree, const NodeRecord& record, const Box& box) {
@@ -356,6 +390,10 @@ TileLoad tileLoad(Tree& tree, const NodeRecord& record, const Box& box) {
 	}
 	if (!reachMeets(tree.growth->reach, box)) {
 		load.beyond = true;
+		return load;
+	}
+	if (cellClearOfTiles(tree, box)) {
+		load.beside = true;
 		return load;
 	}
 	if (cellAboveTiles(tree.growth->scene, box) && record.depth + 2 < tree.growth->depthCap) {
@@ -488,7 +526,7 @@ BuiltNode builtNode(Tree& tree, const Opening& opening) {
 
 	const TileLoad tiles                               = tileLoad(tree, record, box);
 	const std::shared_ptr<const CellPrograms> programs = std::make_shared<const CellPrograms>(cutCell(listedPrograms(growth, tiles.listed, box), box).programs);
-	const PlannedNode planned                          = tiles.forced ? forcedNode(planning, *programs) : plannedNode(growth, planning, programs);
+	const PlannedNode planned                          = tiles.forced ? forcedNode(planning, *programs, clearedCells(tree, box)) : plannedNode(growth, planning, programs);
 
 	const Sprout root = {
 		.box      = box,
