@@ -8,14 +8,17 @@ a dropped rule is deleted.
 
 ## Scope
 
-1. The renderer runs on the CPU. It draws offline frames: a still or
-   the frames of a clip (see 48 for the viewer).
+1. The renderer (`kodanuki`) runs on the CPU. It draws offline
+   frames: a still or the frames of a clip. The viewer
+   (`kodanuki_view`, rule 48) runs on the GPU.
 2. The core is tiny: types, steps, points, plugins, workers, the loop.
    Plugins do all the work and may be large. The core renders nothing
    on its own.
 3. No dependencies beyond the C++ standard library for the core and
-   the plugins. The scripts under `target/` use the Python standard
-   library only.
+   the plugins. The viewer alone also uses Vulkan, SDL3 and glslc
+   (which compiles its shaders at build time); the renderer and the
+   tests build without them. The scripts under `target/` use the
+   Python standard library only.
 4. Colour is spectral (hero wavelengths), with dispersion, thin films
    and media.
 5. Data between steps is float where the float study allowed it
@@ -89,8 +92,12 @@ a dropped rule is deleted.
     as one step.
 33. Optimisations are kept, but behind a clear seam so more can be
     added later; nothing is optimised in a way that blocks extension.
-35. `source/render.cpp` is the program; it parses the command line
-    and calls `render()`. The core lives in
+35. `source/render.cpp` is the renderer's program; it parses the
+    command line and calls `render()`. `source/viewer.cpp` is the
+    viewer's program; it reads its flags and opens the window or draws
+    headless. The viewer's C++ lives in `source/viewer/`, its GLSL
+    compute shaders in `source/shader/` (a `.comp` is a pass, a `.glsl`
+    a part passes include). The core lives in
     `source/core/`, the foundation in `source/shared/`, `math/`,
     `sdf/` and `syntax/` (rule 57), and each plugin in
     `source/plugins/<point>/<name>/`, as `feature/clouds`
@@ -173,9 +180,10 @@ a dropped rule is deleted.
     "the old renderer", "ported from", "as before", "now" or "unlike".
     A comment says what the code is and does; where it came from belongs
     in the commit message and the notes.
-48. The interactive viewer is being rebuilt on the GPU, as its own
-    program; the CPU renderer holds no viewer, and no plugin serves
-    one.
+48. The interactive viewer is its own program, `kodanuki_view`, on
+    the GPU (Vulkan compute passes, an SDL3 window). It draws a test
+    pattern, in a window or headless into a PPM. The CPU renderer holds
+    no viewer, and no plugin serves one.
 49. No local variable that only shortens a name: write
     `coat.axis`, not `const math::Vector& axis = coat.axis;` followed
     by `axis`. A local names a computed value or a step. A local that
@@ -189,7 +197,7 @@ a dropped rule is deleted.
     of two edges is `math::parallelogramArea`, not a light's helper).
     Raw float arrays stay only in the walk's packet maths (rule 5).
 51. The `Makefile` names two variables, `SCENE` and `CONFIG`, and its
-    targets `render`, `test`, `export` and `clean`
+    targets `render`, `viewer`, `test`, `export` and `clean`
     each call `target/workflow.py <target> $(SCENE) $(CONFIG)`, which
     builds only the programs the target runs. A config
     is a TOML file in `target/configs/` with two blocks. `[settings]`

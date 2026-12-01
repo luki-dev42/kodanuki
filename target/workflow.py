@@ -14,7 +14,7 @@ OUTPUT = ROOT / 'output'
 PACKED = not (TARGET / 'CMakeLists.txt').exists()
 BINARIES = ROOT / 'bin' if PACKED else OUTPUT
 VERSION = '0.0.3'
-USAGE = 'usage: workflow.py test|render|export|clean scene.sdf config.toml'
+USAGE = 'usage: workflow.py test|render|viewer|export|clean scene.sdf config.toml'
 NUMBERS = ('tolerance', 'margin', 'samples', 'batch', 'split', 'surfaces', 'collisions', 'seed', 'threads', 'memory')
 SETTINGS = ('width', 'height', 'faces', 'smooth_glass', 'glow_balls') + NUMBERS
 KEYS = {
@@ -159,7 +159,7 @@ def compiled(config, directory, options, targets):
     rules = (directory / 'build.ninja').read_text()
     for target in targets:
         if 'build %s:' % target not in rules:
-            refused('%s: SDL3 was not found, so it cannot be built' % target)
+            refused('%s: SDL3, Vulkan or glslc was not found, so it cannot be built' % target)
     run(['ninja', '-C', directory, *targets])
 
 
@@ -183,6 +183,11 @@ def render(scene, config):
     OUTPUT.mkdir(exist_ok=True)
     frame = OUTPUT / scene.stem
     run([renderer, scene, *flags(config, {**KEYS, **LOOP_KEYS}), '--out', frame.with_suffix('.ppm'), '--pfm', frame.with_suffix('.pfm')])
+
+
+def viewer(scene, config):
+    unpacked('viewer')
+    run([program(config, 'kodanuki_view')])
 
 
 def clean(scene, config):
@@ -228,6 +233,7 @@ def export(scene, config):
 COMMANDS = {
     'test': test,
     'render': render,
+    'viewer': viewer,
     'export': export,
     'clean': clean,
 }

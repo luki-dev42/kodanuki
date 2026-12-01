@@ -4,14 +4,17 @@ kodanuki is a spectral path tracer for scenes written in its own SDF
 language (reference_language.md). A tiny core says what a path tracer
 is, as a loop of named steps; plugins do the work. A still and the
 frames of a clip are the same loop with different plugins.
+The viewer, a program of its own on the GPU, is described at the end
+(The viewer).
 
 ## Repository
 
 ```
-Makefile          SCENE and CONFIG; render, test, export, clean
+Makefile          SCENE and CONFIG; render, viewer, test, export, clean
 scenes/           the scenes, .sdf, and standard.sdf
 source/           the renderer: render.cpp, core/, plugins/,
-                  and the foundation (shared, math, sdf, syntax)
+                  and the foundation (shared, math, sdf, syntax);
+                  the viewer: viewer.cpp, viewer/, shader/
 target/           everything else (rule 51):
   CMakeLists.txt  the build; it generates the plugin list
   workflow.py     what the Makefile's targets run
@@ -26,6 +29,7 @@ output/           everything generated: build*/, frames, the zip
 
 `make render` builds and draws `SCENE` with `CONFIG`'s plugins and
 settings into `output/<scene>.ppm` (graded) and `.pfm` (linear);
+`make viewer` builds the viewer and opens its window;
 `make test` runs the checks; `make export` builds the renderer for any
 x86-64 with AVX2, once for each set of plugins the configs build off,
 and zips them with the scenes, the configs and the workflow into
@@ -279,3 +283,38 @@ function returns the struct, and any files of its own.
   index, and the weighing counts the first vertex's aims once a group
   (`sharedAim()`). The fold keeps the spread of the shared part apart,
   which is what the stopping chooses a pixel's split from.
+
+## The viewer
+
+`kodanuki_view` (`source/viewer.cpp`) is the interactive viewer, on
+the GPU: Vulkan compute passes and an SDL3 window. It draws a test
+pattern: with no scene it opens a window that shows it until Escape,
+the window's close or `--seconds`; `--headless --out image.ppm`
+draws `--frames` frames without a window and writes the last one's
+bytes, `--report` their GPU and wall times as JSON. `--size w h` sets
+the frame (960 by 600 by default), `--validate` runs the Khronos
+validation layer. A scene on its command line is refused.
+
+```
+source/viewer.cpp    reads the flags (ViewerOptions), runs the window or headless
+source/viewer/
+  options.*          the command line
+  device.*           Vulkan instance, device, its one queue, command buffer, fence
+  memory.*           buffers, storage images, barriers, the read back
+  pipeline.*         compute pipelines, their sets, the shaders' SPIR-V words
+  timing.*           GPU timestamps around each pass, the headless report
+  present.*          the present pass: linear frame to dithered 8-bit levels
+  test_pattern.*     the frame without a scene: pattern and present passes
+  swapchain.*        the window's swapchain and the blit into it
+  window.*           the SDL window and its loop (30 frames a second at most)
+  headless.*         the same frame without a window, into a PPM
+source/shader/       GLSL: test_pattern.comp, present.comp, dither.glsl
+```
+
+The window blits the present pass's rgba8 image into its swapchain,
+and a headless run reads the same image back, so both show the same
+bytes. glslc compiles the shaders at build time into SPIR-V words the
+program carries; nothing is cached on disk. The build makes
+`kodanuki_view` only where SDL3, Vulkan and glslc are found, and skips
+it with a notice otherwise; `kodanuki` and the tests never need them.
+A Vulkan or SDL error prints its message and exits 1 (rule 19).

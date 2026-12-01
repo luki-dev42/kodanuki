@@ -9,7 +9,7 @@ extension points to provide features or optimizations.
 ## Requirements
 
 Linux, GCC with C++26, CMake 3.28 or newer, Ninja and Python 3.11 or
-newer. The viewer also needs SDL3 installed.
+newer. The viewer also needs SDL3, Vulkan and glslc installed.
 
 ## Usage
 

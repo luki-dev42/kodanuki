@@ -1,0 +1,18 @@
+#version 460
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0, rgba16f) uniform writeonly image2D frame;
+
+void main() {
+	const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+	const ivec2 size  = imageSize(frame);
+	if (any(greaterThanEqual(pixel, size))) {
+		return;
+	}
+	const vec2 position = (vec2(pixel) + 0.5) / vec2(size);
+	const bool corner   = position.x < 0.5 && position.y < 0.5;
+	const bool white    = ((pixel.x / 32 + pixel.y / 32) & 1) == 0;
+	const vec3 colour   = corner && white ? vec3(1.0) : vec3(position.x, 1.0 - position.x, position.y);
+	imageStore(frame, pixel, vec4(colour, 1.0));
+}
