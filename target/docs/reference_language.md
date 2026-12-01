@@ -562,7 +562,47 @@ a top-level name: tiles run in any order, each alone.
   read the eye (`a tile's bound may not read eye or eye_band`); a
   top-level binding it reads counts as read by the tile, and a bound
   that comes out otherwise once the scene's text or such a binding
-  changed makes the renderer start over.
+  changed makes the renderer start over. In a bound `tolerance` (below)
+  is the finest any tile gets, the least tolerance rounded down to a
+  power of two, so the bound holds the tile at every level: leave room
+  for what a coarser body moves.
+- `tolerance` is how far a tile may move its surfaces by what it leaves
+  out or simplifies, in metres: half a pixel's footprint at the tile's
+  point nearest the eye, at least the least tolerance, rounded down to
+  a power of two. The tile is its box, held to its `bound`; the eye is
+  the frame's camera's snapped to a grid of 64 m, as `eye(64)` snaps
+  it. Only the distance counts, not where the camera looks, so turning
+  runs no tile again. The renderer and the viewer work it out alike.
+  The body, and the shapes, functions and surfaces it calls, read it as
+  they read `tile`; outside a tile it is an error (`tolerance is known
+  only inside tiles`), and so is a top-level binding of it (`tolerance
+  belongs to the tiles and may not be bound at the top level`).
+
+  A tile at tolerance t may leave out or simplify anything whose error,
+  how far a point of its surface or the edge of a paint moves, is at
+  most t: the finest octaves of its noise (`fbm_within`, see The
+  standard library), parts that stand out by no more (a part painted
+  apart moves its paint's edge by half its narrowest width), and a
+  simpler model once it stands within t of the full one:
+
+  ```
+  tiles(step = [64, 64, 400], from = [-100, -100, 0], to = [99, 99, 0]) {
+  	let ground = 40 * fbm_within(tile_origin.xy / 500, 6, 40, tolerance);
+  	at([32, 32, ground + 2]) box([6, 6, 4], 0);
+  	if 0.3 > tolerance {
+  		at([32, 29, ground + 3]) box([2, 0.6, 0.2], 0);     // a sill 0.3 m proud
+  	}
+  	for s in [s for s in STONES if s.radius > tolerance] {
+  		at([s.x, s.y, ground]) sphere(s.radius);
+  	}
+  }
+  ```
+
+  A tile runs again for its tolerance only where its level changes: it
+  goes finer as soon as its footprint falls below its power of two, and
+  coarser only once the footprint is 15 % past the next one, so a camera
+  hovering at a boundary runs no tile again and again. A tile that
+  reads no `tolerance` never runs again for it.
 - A shape a tile makes that reaches outside its bound is an error, as
   the renderer bounds the shape (a box that may stand a few thousandths
   of its size past it, so leave room): `a tile's shape reaches outside
@@ -584,8 +624,8 @@ a top-level name: tiles run in any order, each alone.
   which follows the camera. A tile runs again when the scene's text or a top-level
   binding it read, `time` among them, changes, or the eye it read
   (`eye`, below) moved to another cell, or a band it read (`eye_band`,
-  below) changed; a binding read by a
-  function or a shape it calls counts.
+  below) changed, or the level of its `tolerance` (above) changed; a
+  binding read by a function or a shape it calls counts.
 - A step is at least 16 least tolerances (1e-7 of the first region,
   or `--least`) along every axis, else
   `a tile's step is at least 16 times the least tolerance, ... m`.
@@ -1041,7 +1081,18 @@ the eye the plane that stays sharp lies, measured along the view; 0
   `plane`, `revolve` (a profile of [radius, height] points spun about
   z) and `sweep` (a round cone between two points);
 - surfaces read as patterns: `checker` and `lean` (the sine of the
-  angle between `n` and an axis, less `onset`, over `spread`).
+  angle between `n` and an axis, less `onset`, over `spread`);
+- functions for a tile's tolerance (see Tiles): `fbm_within(q, octaves,
+  height, tolerance)` is `fbm(q, octaves)` without its finest octaves
+  where they move `height` times it by at most the tolerance, each
+  octave kept with its share of the whole sum, so `height *
+  fbm_within(...)` stays within the tolerance of `height * fbm(q,
+  octaves)` and is it at a tolerance of 0; its parts are
+  `fbm_octaves(octaves, height, tolerance)` (how many octaves it keeps),
+  `fbm_kept(q, octaves, kept)` (the sum of the first `kept`) and
+  `fbm_left(octaves, kept, height)` (how far leaving the rest out moves
+  it at most), for noise of its own built the same way. Lists are
+  filtered by size with a comprehension's `if`.
 
 ## Formatting
 

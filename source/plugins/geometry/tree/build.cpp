@@ -27,15 +27,17 @@ constexpr std::size_t reachSteps    = 18;
 
 Reach shotReach(const Shot& shot) {
 	return Reach {
-		.eye = shot.camera.eye,
-		.far = shot.render.far,
+		.eye    = shot.camera.eye,
+		.far    = shot.render.far,
+		.spread = 2 * std::tan(double(shot.camera.fov) / 2) / double(shot.render.height),
 	};
 }
 
 Reach openReach(const Region& region) {
 	return Reach {
-		.eye = { region.lower[0] + region.size[0] / 2, region.lower[1] + region.size[1] / 2, region.lower[2] + region.size[2] / 2 },
-		.far = std::numeric_limits<double>::infinity(),
+		.eye    = { region.lower[0] + region.size[0] / 2, region.lower[1] + region.size[1] / 2, region.lower[2] + region.size[2] / 2 },
+		.far    = std::numeric_limits<double>::infinity(),
+		.spread = 0,
 	};
 }
 

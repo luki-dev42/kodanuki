@@ -588,8 +588,15 @@ const Value* sharedName(const Evaluator& evaluator, const std::string& name) {
 	return readInScope(evaluator.shared, name);
 }
 
+void noteTolerance(Evaluator& evaluator, const std::string& name) {
+	if (evaluator.tiled && toleranceReadName(name)) {
+		evaluator.reads.insert(name);
+	}
+}
+
 const Value* outerName(Evaluator& evaluator, const std::string& name) {
 	if (const Value* found = readInScope(evaluator.tile, name)) {
+		noteTolerance(evaluator, name);
 		return found;
 	}
 	if (const Value* found = findTop(evaluator, name)) {
@@ -630,7 +637,7 @@ bool readsHold(Evaluator& evaluator, const std::vector<OuterRead>& reads) {
 }
 
 bool tileBinding(const std::string& name) {
-	return name == "tile" || name == "tile_origin" || name == "tile_step";
+	return name == "tile" || name == "tile_origin" || name == "tile_step" || toleranceReadName(name);
 }
 
 std::optional<Value> builtinName(const Evaluator& evaluator, const std::string& name) {
@@ -1499,6 +1506,10 @@ Value fbmValue(const Call& call) {
 	const std::vector<double> p = noisePoint(call);
 	const std::size_t octaves   = octaveCount(call);
 	return numberValue(failed() ? 0 : fractalNoise(p, octaves));
+}
+
+bool toleranceReadName(const std::string& name) {
+	return name == "tolerance";
 }
 
 std::string eyeReadName(double step) {
@@ -4416,13 +4427,14 @@ std::vector<double> tileOrigin(const TileBlock& block, const TilePlace& place) {
 	return { block.step[0] * double(place.index[0]), block.step[1] * double(place.index[1]), block.step[2] * double(place.index[2]) };
 }
 
-Scope tileScope(const TileBlock& block, const TilePlace& place) {
+Scope tileScope(const TileBlock& block, const TilePlace& place, double tolerance) {
 	const std::vector<double> index = { double(place.index[0]), double(place.index[1]), double(place.index[2]) };
 	const std::vector<double> step  = { block.step[0], block.step[1], block.step[2] };
 	Scope scope;
 	scope["tile"]        = numbersValue(index);
 	scope["tile_origin"] = numbersValue(tileOrigin(block, place));
 	scope["tile_step"]   = numbersValue(step);
+	scope["tolerance"]   = numberValue(tolerance);
 	return scope;
 }
 
@@ -4472,13 +4484,13 @@ Evaluator tileEvaluator(SceneFile& file, const TileSnapshot& snapshot, const Sco
 	};
 }
 
-TileContent evaluatedTile(const Scene& scene, const TilePlace& place, const math::Vector& eye) {
+TileContent evaluatedTile(const Scene& scene, const TilePlace& place, const TileView& view) {
 	takenFailure();
 	const TileBlock& block       = scene.tiles[place.block];
 	const TileSnapshot& snapshot = *block.snapshot;
 	SceneFile file               = emptySceneFile();
-	const Scope names            = tileScope(block, place);
-	Evaluator evaluator          = tileEvaluator(file, snapshot, names, eye);
+	const Scope names            = tileScope(block, place, view.tolerance);
+	Evaluator evaluator          = tileEvaluator(file, snapshot, names, view.eye);
 	runBlock(evaluator, snapshot.block->body, tileContext(block, place));
 	if (failed()) {
 		return failedTile(takenFailure());
@@ -4544,12 +4556,12 @@ void checkedBoundValue(const Value& value, const std::set<std::string>& reads, c
 	}
 }
 
-TileBound evaluatedBound(const Scene& scene, const TilePlace& place) {
+TileBound evaluatedBound(const Scene& scene, const TilePlace& place, double tolerance) {
 	takenFailure();
 	const TileBlock& block  = scene.tiles[place.block];
 	const Expression* bound = boundExpression(block);
 	SceneFile file          = emptySceneFile();
-	const Scope names       = tileScope(block, place);
+	const Scope names       = tileScope(block, place, tolerance);
 	const math::Vector eye  = { 0, 0, 0 };
 	Evaluator evaluator     = tileEvaluator(file, *block.snapshot, names, eye);
 	const Value value       = evaluateExpression(evaluator, *bound);

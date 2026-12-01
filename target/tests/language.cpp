@@ -476,21 +476,29 @@ TilePlace tilePlace(std::int64_t i, std::int64_t j, std::int64_t k) {
 	};
 }
 
+TileContent tileSeenFrom(const Scene& scene, const TilePlace& place, const math::Vector& eye) {
+	const TileView view = {
+		.eye       = eye,
+		.tolerance = 1,
+	};
+
+	return evaluatedTile(scene, place, view);
+}
+
 TileContent stillTile(const Scene& scene, const TilePlace& place) {
-	const math::Vector eye = { 0, 0, 0 };
-	return evaluatedTile(scene, place, eye);
+	return tileSeenFrom(scene, place, { 0, 0, 0 });
 }
 
 std::string boundError(const char* name, const std::string& bound) {
 	const std::string path   = writeScene(name, ballText("camera {\n\teye    = [130, -30, 7.5];\n\ttarget = [0, 0, 0];\n}\n\ntiles(step = 4, bound = " + bound + ") {\n\tball(1);\n}\n").c_str());
 	const LoadedScene loaded = loadScene(path, 0);
-	return loaded.error.empty() ? evaluatedBound(loaded.file.scene, tilePlace(1, 0, 0)).error.substr(path.size()) : loaded.error;
+	return loaded.error.empty() ? evaluatedBound(loaded.file.scene, tilePlace(1, 0, 0), 1).error.substr(path.size()) : loaded.error;
 }
 
 void checkTileBound() {
 	const std::string text   = ballText("let k = 3;\n\nfunction top() {\n\treturn tile_origin.x + k;\n}\n\ntiles(step = [4, 8, 16], bound = [tile.x, top()]) {\n\tball(1);\n}\n");
 	const LoadedScene loaded = loadScene(writeScene("tile_bound", text.c_str()), 0);
-	const TileBound bound    = evaluatedBound(loaded.file.scene, tilePlace(2, 0, 0));
+	const TileBound bound    = evaluatedBound(loaded.file.scene, tilePlace(2, 0, 0), 1);
 	check(loaded.error.empty() && boundedBlock(loaded.file.scene.tiles.at(0)) && bound.error.empty() && bound.low == 2 && bound.high == 11, "a tile's bound is worked out per tile, with the tile's names and the functions it calls, not at the load");
 	check(bound.reads.contains("k") && !bound.reads.contains("tile") && !boundedBlock(sceneOrExit(writeScene("unbound_tiles", ballText("tiles(step = 4) {\n\tball(1);\n}\n").c_str())).scene.tiles.at(0)), "a bound notes the top-level names it read, and a block may have none");
 	check(boundError("eyed_bound", "[0, eye(10).z]") == ":10:25: a tile's bound may not read eye or eye_band", "a tile's bound may not read the eye");
@@ -531,6 +539,38 @@ double placedBy(const char* name, const std::string& body) {
 std::string loadError(const char* name, const std::string& body) {
 	const std::string path = writeScene(name, ballText(body).c_str());
 	return loadScene(path, 0).error.substr(path.size());
+}
+
+TileContent tileAtTolerance(const Scene& scene, const TilePlace& place, double tolerance) {
+	const TileView view = {
+		.eye       = { 0, 0, 0 },
+		.tolerance = tolerance,
+	};
+
+	return evaluatedTile(scene, place, view);
+}
+
+void checkToleranceErrors() {
+	check(loadError("top_tolerance", "at([tolerance, 0, 0]) ball(1);\n") == ":5:5: tolerance is known only inside tiles", "tolerance outside tiles is an error");
+	check(loadError("function_tolerance", "function fine() {\n\treturn tolerance;\n}\n\nat([fine(), 0, 0]) ball(1);\n") == ":6:9: tolerance is known only inside tiles", "a function called outside tiles may not read the tolerance");
+	check(loadError("bound_tolerance", "let tolerance = 1;\nball(1);\n") == ":5:1: tolerance belongs to the tiles and may not be bound at the top level", "a top-level binding of tolerance is an error");
+}
+
+void checkTolerance() {
+	const std::string text   = ballText("surface thin(r) {\n\treturn length(p) - r - tolerance;\n}\n\nfunction twice() {\n\treturn 2 * tolerance;\n}\n\nshape small() {\n\tif tolerance < 1 {\n\t\tat([twice(), 0, 0]) ball(0.1);\n\t}\n}\n\ntiles(step = 4, bound = [0, 4 * tolerance]) {\n\tat([tolerance, 0, 0]) thin(1);\n\tsmall();\n}\n\ntiles(step = 4) {\n\tball(1);\n}\n");
+	const LoadedScene loaded = loadScene(writeScene("tiled_tolerance", text.c_str()), 0);
+	const Scene& scene       = loaded.file.scene;
+	const TileContent fine   = tileAtTolerance(scene, tilePlace(0, 0, 0), 0.25);
+	const TileContent coarse = tileAtTolerance(scene, tilePlace(0, 0, 0), 2);
+	check(loaded.error.empty() && fine.error.empty() && fine.scene.leaves.size() == 2 && fine.scene.leaves[0].placement.origin[0] == 0.25 && fine.scene.leaves[1].placement.origin[0] == 0.5 && coarse.scene.leaves.size() == 1, "a tile, the shapes and functions it calls read the tolerance it is run with, and may leave out what is smaller");
+	check(distanceAt(fine.scene, { 3.25, 0, 0 }) == 1.75 && distanceAt(coarse.scene, { 5, 0, 0 }) == 0, "a surface a tile calls reads its tolerance, built in");
+	check(fine.reads.contains("tolerance") && toleranceReadName("tolerance") && !toleranceReadName("tile") && !eyeReadStep("tolerance"), "a tile notes that it read its tolerance");
+	TilePlace other = tilePlace(0, 0, 0);
+	other.block     = 1;
+	check(!tileAtTolerance(scene, other, 0.25).reads.contains("tolerance"), "a tile that reads no tolerance notes none");
+	const TileBound bound = evaluatedBound(scene, tilePlace(0, 0, 0), 0.5);
+	check(bound.error.empty() && bound.high == 2 && bound.reads.contains("tolerance"), "a tile's bound reads the tolerance it is worked out at");
+	checkToleranceErrors();
 }
 
 void checkTileNames() {
@@ -1194,8 +1234,8 @@ void checkBand() {
 	const std::string text   = ballText("tiles(step = 10) {\n\tat([eye_band(tile_origin.xy + [5, 5], [200], 100), 0, 0]) ball(1);\n}\n");
 	const LoadedScene loaded = loadScene(writeScene("tiled_band", text.c_str()), 0);
 	const math::Vector eye   = { 120, 0, 3 };
-	const TileContent near   = evaluatedTile(loaded.file.scene, tilePlace(1, 0, 0), eye);
-	const TileContent far    = evaluatedTile(loaded.file.scene, tilePlace(-6, 0, 0), eye);
+	const TileContent near   = tileSeenFrom(loaded.file.scene, tilePlace(1, 0, 0), eye);
+	const TileContent far    = tileSeenFrom(loaded.file.scene, tilePlace(-6, 0, 0), eye);
 	const std::string name   = near.reads.empty() ? std::string() : *near.reads.begin();
 	check(near.error.empty() && near.scene.leaves.at(0).placement.origin[0] == 10 && far.scene.leaves.at(0).placement.origin[0] == -59, "a tile reads the band of a point by the eye it is run with");
 	check(near.reads == far.reads && bandReadStep(name) == 100.0 && !eyeReadStep(name) && bandOfRead(name, eye, { 10, 0, 0 }) == 0 && bandOfRead(name, eye, { -60, 0, 0 }) == 1, "tiles note the band of the same place in them as one name, and the band follows from it, the eye and the tile's corner");
@@ -1219,7 +1259,7 @@ void checkEye() {
 	const std::string text   = ballText("function near() {\n\treturn eye(1000);\n}\n\ntiles(step = 10) {\n\tat(eye(100) - tile_origin) ball(1);\n\tat(near() - tile_origin) ball(1);\n}\n");
 	const LoadedScene loaded = loadScene(writeScene("tiled_eye", text.c_str()), 0);
 	const math::Vector flown = { -130, 250, 3 };
-	const TileContent tile   = evaluatedTile(loaded.file.scene, tilePlace(1, 0, 0), flown);
+	const TileContent tile   = tileSeenFrom(loaded.file.scene, tilePlace(1, 0, 0), flown);
 	const double* first      = tile.scene.leaves.at(0).placement.origin;
 	const double* second     = tile.scene.leaves.at(1).placement.origin;
 	check(tile.error.empty() && first[0] == -150 && first[1] == 250 && first[2] == 50 && second[0] == -500 && second[1] == 500 && second[2] == 500, "a tile and the functions it calls see the eye they are run with, without a camera block");
@@ -1391,6 +1431,7 @@ void checkLanguage() {
 	checkCompared();
 	checkTiles();
 	checkTileNames();
+	checkTolerance();
 	checkFunctions();
 	checkNestedArguments();
 	checkComprehensions();

@@ -2586,6 +2586,109 @@ void checkClipEye() {
 	check(runs == expected, "in a clip the timed tile runs every frame, once also where the eye it reads moved, and the tiles that read the eye only where its snapped value changes");
 }
 
+const char* toleranceTileText = R"(render {
+	far = 2000;
+}
+
+camera {
+	eye    = [96, 5, 3];
+	target = [1000, 5, 3];
+	fov    = 0.6;
+}
+
+surface ball(r) {
+	return length(p) - r;
+}
+
+tiles(step = [10, 10, 10], from = [60, 0, 0], to = [79, 0, 0]) {
+	at([5, 5, 1]) ball(0.5 + tolerance / 8);
+}
+
+tiles(step = [10, 10, 10], from = [60, 1, 0], to = [79, 1, 0]) {
+	at([5, 5, 1]) ball(0.5);
+}
+)";
+
+Box boxAlong(double x) {
+	Box box     = {};
+	box.axes[0] = { x, x + 10 };
+	box.axes[1] = { 27, 37 };
+	box.axes[2] = { 0, 64 };
+	return box;
+}
+
+void checkTileLevel() {
+	SceneFile file   = smallScene(writeScene("tile_level", toleranceTileText));
+	Tree tree        = lazyTree(lazyInput(tiledCase(file)));
+	HeldTiles& tiles = tree.growth->tiles;
+	tiles.eye        = { 40, 20, 10 };
+	tiles.spread     = 0.01;
+	tiles.least      = 1e-3;
+	const int plain  = tileLevel(tiles, boxAlong(132), noLevel);
+	const int kept   = tileLevel(tiles, boxAlong(132), -2);
+	const int finer  = tileLevel(tiles, boxAlong(132), 0);
+	const int coarse = tileLevel(tiles, boxAlong(162), -2);
+	const int least  = tileLevel(tiles, boxAlong(25), noLevel);
+	tiles.eye        = { 63, 1, 60 };
+	check(plain == -1 && least == -10 && tileLevel(tiles, boxAlong(132), noLevel) == -1, "a tile's level is half the pixel's footprint at its point nearest the eye snapped to 64 m, at least the least tolerance, rounded down to a power of two");
+	check(kept == -2 && finer == -1 && coarse == -1, "a tile goes finer at a power of two and coarser only 15 % past the next");
+}
+
+void heldToleranceTiles(Tree& tree, const SceneFile& file) {
+	const Geometry geometry = treeGeometry(file.scene, tree);
+	for (int i = 60; i < 80; ++i) {
+		hitDistance(geometry, { 10.0 * i + 5, -5, 1 }, { 10.0 * i + 5, 5, 1 });
+		hitDistance(geometry, { 10.0 * i + 5, 25, 1 }, { 10.0 * i + 5, 15, 1 });
+	}
+}
+
+std::size_t plainLevelsApart(HeldTiles& tiles, const math::Vector& a, const math::Vector& b) {
+	const math::Vector eye = tiles.eye;
+	std::size_t apart      = 0;
+	for (int i = 60; i < 80; ++i) {
+		Box box     = {};
+		box.axes[0] = { 10.0 * i, 10.0 * i + 10 };
+		box.axes[1] = { 0, 10 };
+		box.axes[2] = { 0, 10 };
+		tiles.eye   = a;
+		const int x = tileLevel(tiles, box, noLevel);
+		tiles.eye   = b;
+		apart += x != tileLevel(tiles, box, noLevel) ? 1 : 0;
+	}
+	tiles.eye = eye;
+	return apart;
+}
+
+std::uint64_t turnedRuns(Tree& tree, const Shot& shot) {
+	const std::uint64_t before = tree.growth->tiles.evaluated;
+	Shot turned                = shot;
+	turned.camera.target       = { -1000, 300, 3 };
+	moveReach(tree, shotReach(turned));
+	return tree.growth->tiles.evaluated - before;
+}
+
+void checkFlownTolerance() {
+	SceneFile file = smallScene(writeScene("flown_tolerance", toleranceTileText));
+	Tree tree      = lazyTree(lazyInput(tiledCase(file)));
+	moveReach(tree, shotReach(file.shot));
+	heldToleranceTiles(tree, file);
+	const std::uint64_t first = tree.growth->tiles.evaluated;
+	const double radius       = 10 - hitDistance(treeGeometry(file.scene, tree), { 605, -5, 1 }, { 605, 5, 1 });
+	const std::size_t apart   = plainLevelsApart(tree.growth->tiles, { 30, 5, 3 }, { 96, 5, 3 });
+	std::uint64_t hovered     = 0;
+	for (int k = 0; k < 4; ++k) {
+		hovered += flownRuns(tree, file.shot, 30) + flownRuns(tree, file.shot, 96);
+	}
+	const std::uint64_t turned = turnedRuns(tree, file.shot);
+	const std::uint64_t closer = flownRuns(tree, file.shot, 560);
+	const double nearer        = 10 - hitDistance(treeGeometry(file.scene, tree), { 605, -5, 1 }, { 605, 5, 1 });
+	const std::uint64_t again  = flownRuns(tree, file.shot, 560);
+	std::printf("flown tolerance: %llu tiles run; hovering across a 64 m edge where %zu tiles' plain levels differ runs %llu again, turning %llu, flying 464 m closer %llu, staying %llu; a ball reads %.4f, then %.4f\n", (unsigned long long)first, apart, (unsigned long long)hovered, (unsigned long long)turned, (unsigned long long)closer, (unsigned long long)again, radius, nearer);
+	check(first == 40 && std::abs(radius - 0.5625) < 1e-2, "a tile reads its tolerance, half a pixel's footprint at its distance rounded down to a power of two");
+	check(apart > 0 && hovered == 0 && turned == 0, "a camera hovering across an edge where tiles' levels would change, or turning, runs no tile again");
+	check(closer > 0 && closer <= 20 && again == 0 && nearer < radius, "a camera flying closer runs again only tiles that read their tolerance and whose level changed, at the finer level");
+}
+
 bool tileStepsRefused(const char* name, const char* step) {
 	const std::string text               = std::string("surface ball(r) {\n\treturn length(p) - r;\n}\n\ntiles(step = ") + step + ") {\n\tif tile.z == 0 {\n\t\tat([0.5, 0.5, 0.5]) ball(0.2);\n\t}\n}\n";
 	const SceneFile file                 = sceneOrExit(writeScene(name, text.c_str()));
@@ -2661,6 +2764,8 @@ void checkTree() {
 	checkWalkedTiles();
 	checkFlownEye();
 	checkFlownBand();
+	checkTileLevel();
+	checkFlownTolerance();
 	checkClipEye();
 }
 

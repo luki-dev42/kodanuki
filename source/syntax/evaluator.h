@@ -321,8 +321,9 @@ struct TileContent {
 	 */
 	Scene scene;
 	/**
-	 * The names of the top level the tile read, and a name for each step
-	 * it read the eye at (eyeReadStep()).
+	 * The names of the top level the tile read, a name for each step it
+	 * read the eye at (eyeReadStep()), and `tolerance` where it read its
+	 * tolerance (toleranceReadName()).
 	 */
 	std::set<std::string> reads;
 	/**
@@ -587,6 +588,22 @@ struct TileBound {
 };
 
 /**
+ * What a tile is run with besides its place.
+ */
+struct TileView {
+	/**
+	 * The frame's camera's eye, which `eye(step)` and `eye_band` read.
+	 */
+	math::Vector eye;
+	/**
+	 * The tile's tolerance, which `tolerance` reads: a power of two in
+	 * metres, how far the tile may move its surfaces by what it leaves
+	 * out or simplifies.
+	 */
+	double tolerance;
+};
+
+/**
  * A scene file as loaded: the scene, or the error that stopped it.
  */
 struct LoadedScene {
@@ -639,13 +656,15 @@ LoadedScene loadScene(const std::string& path, double time);
  * any order, on any thread, each alone. Its objects are cut and
  * compiled as a load does; its leaves name the snapshot's materials.
  * `eye(step)` in it snaps the eye given, and each step read is noted
- * among its reads (eyeReadStep()).
+ * among its reads (eyeReadStep()). `tolerance` in it, and in the shapes,
+ * functions and surfaces it calls, is the view's tolerance, and a read
+ * of it is noted as `tolerance` (toleranceReadName()).
  *
  * @param scene The scene the block is of.
  * @param place The block and the tile.
- * @param eye The frame's camera's eye.
+ * @param view The frame's eye and the tile's tolerance.
  */
-TileContent evaluatedTile(const Scene& scene, const TilePlace& place, const math::Vector& eye);
+TileContent evaluatedTile(const Scene& scene, const TilePlace& place, const TileView& view);
 
 /**
  * Return whether a tiles block states a bound for its tiles (`bound`).
@@ -662,12 +681,15 @@ bool boundedBlock(const TileBlock& block);
  * `tile`, `tile_origin` and `tile_step`, before the body and without
  * it. It gives 2 numbers, `[low, high]`, else the error is `a tile's
  * bound is 2 numbers, [low, high]`; it may not read the eye
- * (`a tile's bound may not read eye or eye_band`).
+ * (`a tile's bound may not read eye or eye_band`). `tolerance` in it is
+ * the tolerance given, the finest any tile gets, so the bound holds at
+ * every level.
  *
  * @param scene The scene the block is of.
  * @param place The block and the tile.
+ * @param tolerance The tolerance the bound reads.
  */
-TileBound evaluatedBound(const Scene& scene, const TilePlace& place);
+TileBound evaluatedBound(const Scene& scene, const TilePlace& place, double tolerance);
 
 /**
  * Return a camera's eye snapped to a grid of a step: the middle of the
@@ -678,6 +700,16 @@ TileBound evaluatedBound(const Scene& scene, const TilePlace& place);
  * @param step The grid's step, above 0.
  */
 math::Vector snappedEye(const math::Vector& eye, double step);
+
+/**
+ * Return whether a name a tile noted (TileContent::reads) is its read of
+ * `tolerance`, which no top-level binding can have: a tile reads
+ * `tolerance` as it reads `tile`, and a top-level binding of it is an
+ * error.
+ *
+ * @param name The name read.
+ */
+bool toleranceReadName(const std::string& name);
 
 /**
  * Return the step of a read of the eye a tile noted (TileContent::reads),

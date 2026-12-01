@@ -92,6 +92,12 @@ struct HeldTile {
 	 */
 	std::uint64_t readKey;
 	/**
+	 * The level it was last run at (tileLevel()): its tolerance is 2 to
+	 * that power. Kept while it is dropped, so a run again keeps the
+	 * level's hysteresis; noLevel before its first run.
+	 */
+	int level;
+	/**
 	 * How many bytes its shapes hold, with its objects' keys, boxes and
 	 * slots.
 	 */
@@ -180,7 +186,17 @@ struct HeldTiles {
 	 */
 	math::Vector eye;
 	/**
-	 * Each step some tile read the eye at.
+	 * The footprint of a pixel per metre from the eye (Reach::spread),
+	 * which the tiles' tolerance reads, set with the eye.
+	 */
+	double spread;
+	/**
+	 * The tree's least tolerance: no tile's tolerance is below it.
+	 */
+	double least;
+	/**
+	 * Each step some tile read the eye at, levelEyeStep where some tile
+	 * read its tolerance.
 	 */
 	std::set<double> eyeSteps;
 	/**
@@ -268,6 +284,26 @@ constexpr double tileReach = 4;
  * meets no more than two tiles along an axis.
  */
 constexpr double leastTileSteps = 16;
+
+/**
+ * The grid, in metres, the eye is snapped to (snappedEye()) for the
+ * tiles' tolerance, so a tile's level changes only as the eye crosses
+ * into another cell of it.
+ */
+constexpr double levelEyeStep = 64;
+
+/**
+ * How far past a power of two a tile's footprint must grow, as a
+ * factor, before it goes one level coarser; it goes finer again as soon
+ * as the footprint falls below its level's power. A camera hovering at
+ * a boundary so runs no tile again and again.
+ */
+constexpr double coarserMargin = 1.15;
+
+/**
+ * The level of a tile that has not run yet (HeldTile::level).
+ */
+constexpr int noLevel = -1000000;
 
 /**
  * Where a tree's tiles come from and what happens on an error.
@@ -397,21 +433,41 @@ std::vector<std::uint32_t> ranTiles(Tree& tree, const Box& box);
 bool newTilesReached(const Tree& tree, const Box& box, const Reach& old);
 
 /**
- * Return whether a tile that read the eye sees it elsewhere at the eye
- * given: at some step a tile read it at (HeldTiles::eyeSteps), the eye
+ * Return whether a tile that read the eye sees it elsewhere at a reach:
+ * at some step a tile read it at (HeldTiles::eyeSteps), the reach's eye
  * snapped to that step (snappedEye()) differs from the tiles' eye
- * snapped to it.
+ * snapped to it, or a tile read its tolerance and the reach's pixel
+ * footprint differs from the tiles'.
  *
  * @param tiles The tree's tiles.
- * @param eye The frame's camera's eye.
+ * @param reach The frame's reach.
  */
-bool eyeMoved(const HeldTiles& tiles, const math::Vector& eye);
+bool eyeMoved(const HeldTiles& tiles, const Reach& reach);
+
+/**
+ * Return the level a tile runs at, its tolerance being 2 to that power:
+ * half a pixel's footprint (HeldTiles::spread) at the point of the tile
+ * nearest the eye snapped to levelEyeStep, at least the least tolerance,
+ * rounded down to a power of two. The tile is its box, held to its kept
+ * bound where it has one. Only the distance counts, not the view's
+ * direction, so turning changes no level.
+ *
+ * A tile that ran before keeps its level until the footprint falls below
+ * its power (finer at once) or reaches coarserMargin times the next one
+ * (coarser).
+ *
+ * @param tiles The tree's tiles.
+ * @param box The tile, held to its bound.
+ * @param level Its level before, noLevel for none.
+ */
+int tileLevel(const HeldTiles& tiles, const Box& box, int level);
 
 /**
  * Return the numbers of the tiles a tree knows that a scene whose tiles
  * blocks were replaced, or the eye they see (HeldTiles::eye), makes
- * anew: those whose block's source, a binding they read, or the eye
- * snapped to a step they read it at differs from what they were run
+ * anew: those whose block's source, a binding they read, the eye
+ * snapped to a step they read it at, or, where they read their
+ * tolerance, their level (tileLevel()) differs from what they were run
  * from.
  *
  * @param tree The growing tree, whose scene is the new one.

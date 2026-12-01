@@ -78,3 +78,33 @@ surface lean(axis, onset, spread) {
 	let along = dot(n, axis);
 	return clamp((sqrt(max(1 - along * along, 0)) - onset) / spread, 0, 1);
 }
+
+// How far height times fbm(q, octaves) moves at most when only its first `kept` octaves are summed (fbm_kept()).
+function fbm_left(octaves, kept, height) {
+	return abs(height) * (pow(0.5, kept) - pow(0.5, octaves)) / (1 - pow(0.5, octaves));
+}
+
+// How many of the octaves of fbm(q, octaves) a value height times it keeps at a tolerance: the fewest whose left-out
+// octaves move it by at most the tolerance; all of them at a tolerance of 0.
+function fbm_octaves(octaves, height, tolerance) {
+	for kept in 1..octaves {
+		if fbm_left(octaves, kept, height) <= tolerance {
+			return kept;
+		}
+	}
+	return octaves;
+}
+
+// fbm(q, octaves) summed over its first `kept` octaves alone, each with its share of the whole sum.
+function fbm_kept(q, octaves, kept) {
+	if kept >= octaves {
+		return fbm(q, octaves);
+	}
+	return fbm(q, kept) * (1 - pow(0.5, kept)) / (1 - pow(0.5, octaves));
+}
+
+// fbm(q, octaves) without its finest octaves where they move height times it by at most the tolerance, as a tile
+// leaves them out at its `tolerance`: height * fbm_within(q, octaves, height, tolerance).
+function fbm_within(q, octaves, height, tolerance) {
+	return fbm_kept(q, octaves, fbm_octaves(octaves, height, tolerance));
+}

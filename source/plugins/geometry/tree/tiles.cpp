@@ -21,6 +21,7 @@ struct RanTile {
 	TileContent content;
 	std::vector<std::uint64_t> keys;
 	std::vector<Box> boxes;
+	int level;
 	double seconds;
 };
 
@@ -86,6 +87,8 @@ HeldTiles noTiles(const TileSource& source) {
 		.readNames   = {},
 		.keptBounds  = {},
 		.eye         = source.eye,
+		.spread      = 0,
+		.least       = source.least,
 		.eyeSteps    = {},
 		.leaves      = emptyStore(),
 		.steps       = steps,
@@ -248,11 +251,15 @@ KeptBound storedBound(Growth& growth, const TilePlace& place, const TileBound& b
 	return found->second;
 }
 
+double finestTolerance(const HeldTiles& tiles) {
+	return std::ldexp(1.0, int(std::floor(std::log2(tiles.least))));
+}
+
 KeptBound keptBound(Growth& growth, const TilePlace& place) {
 	if (const std::optional<KeptBound> found = foundBound(growth, place)) {
 		return *found;
 	}
-	const TileBound bound = evaluatedBound(growth.scene, place);
+	const TileBound bound = evaluatedBound(growth.scene, place, finestTolerance(growth.tiles));
 	if (!bound.error.empty()) {
 		toldError(growth, bound.error);
 	}
@@ -318,15 +325,48 @@ double tileSecondsSince(std::chrono::steady_clock::time_point start) {
 	return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
-RanTile ranTile(Growth& growth, const TilePlace& place) {
+double distanceToBox(const Box& box, const math::Vector& point) {
+	const math::Vector nearest = {
+		std::clamp(point.x, box.axes[0].lower, box.axes[0].upper),
+		std::clamp(point.y, box.axes[1].lower, box.axes[1].upper),
+		std::clamp(point.z, box.axes[2].lower, box.axes[2].upper),
+	};
+	return math::length(nearest - point);
+}
+
+int plainLevel(double tolerance) {
+	return int(std::floor(std::log2(tolerance)));
+}
+
+int tileLevel(const HeldTiles& tiles, const Box& box, int level) {
+	const double distance  = distanceToBox(box, snappedEye(tiles.eye, levelEyeStep));
+	const double tolerance = std::max(tiles.least, 0.5 * tiles.spread * distance);
+	if (level == noLevel || tolerance < std::ldexp(1.0, level)) {
+		return plainLevel(tolerance);
+	}
+	return std::max(level, plainLevel(tolerance / coarserMargin));
+}
+
+Box levelBox(const Box& tile, const Box& held) {
+	return boxEmpty(held) ? tile : held;
+}
+
+RanTile ranTile(Growth& growth, const TilePlace& place, int before) {
+	const TileBlock& block                            = growth.scene.tiles[place.block];
 	const Box held                                    = keptTileBox(growth, place);
+	const int level                                   = tileLevel(growth.tiles, levelBox(tileBox(block, place), held), before);
 	const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-	TileContent content                               = evaluatedTile(growth.scene, place, growth.tiles.eye);
-	const double seconds                              = tileSecondsSince(start);
+
+	const TileView view = {
+		.eye       = growth.tiles.eye,
+		.tolerance = std::ldexp(1.0, level),
+	};
+
+	TileContent content  = evaluatedTile(growth.scene, place, view);
+	const double seconds = tileSecondsSince(start);
 	if (!content.error.empty()) {
 		toldError(growth, content.error);
 	}
-	const TileBlock& block                = growth.scene.tiles[place.block];
 	const std::vector<Box> boxes          = objectBoxes(content.scene, 1).boxes;
 	const std::vector<std::uint64_t> keys = objectKeys(content.scene);
 	checkedBound(growth, block, reachedOutside(boxes, tileBox(block, place), held));
@@ -334,6 +374,7 @@ RanTile ranTile(Growth& growth, const TilePlace& place) {
 		.content = std::move(content),
 		.keys    = keys,
 		.boxes   = boxesHeldTo(boxes, held),
+		.level   = level,
 		.seconds = seconds,
 	};
 }
@@ -455,6 +496,9 @@ std::uint64_t bandKey(const std::vector<std::string>& names, const math::Vector&
 
 void noteEyeSteps(HeldTiles& tiles, const std::vector<std::string>& names) {
 	for (const std::string& name : names) {
+		if (toleranceReadName(name)) {
+			tiles.eyeSteps.insert(levelEyeStep);
+		}
 		if (const std::optional<double> step = eyeReadStep(name)) {
 			tiles.eyeSteps.insert(*step);
 		}
@@ -485,6 +529,7 @@ void placedTile(Growth& growth, std::uint32_t number, RanTile ran, const std::ve
 		program = reachedProgram(program, growth.reach);
 	}
 	tile.slots = slots;
+	tile.level = ran.level;
 	for (std::uint32_t object = 0; object < tile.slots.size(); ++object) {
 		tile.slots[object]     = tile.slots[object] == noObject ? takenSlot(growth) : tile.slots[object];
 		const Program& program = tile.content.scene.objectPrograms[object];
@@ -529,6 +574,7 @@ std::uint32_t takenNumber(HeldTiles& tiles, const TilePlace& place) {
 		.source  = 0,
 		.names   = nullptr,
 		.readKey = noBinding,
+		.level   = noLevel,
 		.bytes   = 0,
 		.marked  = false,
 		.named   = false,
@@ -563,8 +609,9 @@ const HeldTile& heldTile(Growth& growth, const TilePlace& place) {
 		return *growth.tiles.tiles[growth.tiles.numbers.at(placeKey(place))];
 	}
 	const HeldTile& tile = *growth.tiles.tiles[number];
+	const int before     = tile.level;
 	hold.unlock();
-	RanTile ran                            = ranTile(growth, place);
+	RanTile ran                            = ranTile(growth, place, before);
 	const std::vector<std::uint32_t> slots = std::vector<std::uint32_t>(ran.keys.size(), noObject);
 	hold.lock();
 	placedTile(growth, number, std::move(ran), slots);
@@ -644,7 +691,7 @@ bool keptTileBounds(Tree& tree) {
 	const std::vector<std::array<std::int64_t, 4>> stale = staleBounds(growth);
 	std::vector<TileBound> again(stale.size());
 	inParallel(growth.workers, stale.size(), [&](std::size_t k) {
-		again[k] = evaluatedBound(growth.scene, keyedPlace(stale[k]));
+		again[k] = evaluatedBound(growth.scene, keyedPlace(stale[k]), finestTolerance(growth.tiles));
 	});
 	bool same = true;
 	for (std::size_t k = 0; k < stale.size(); ++k) {
@@ -666,20 +713,37 @@ bool newTilesReached(const Tree& tree, const Box& box, const Reach& old) {
 	return false;
 }
 
-bool eyeMoved(const HeldTiles& tiles, const math::Vector& eye) {
+bool eyeMoved(const HeldTiles& tiles, const Reach& reach) {
+	if (tiles.eyeSteps.contains(levelEyeStep) && reach.spread != tiles.spread) {
+		return true;
+	}
 	return std::any_of(tiles.eyeSteps.begin(), tiles.eyeSteps.end(), [&](double step) {
-		return eyeKey(tiles.eye, step) != eyeKey(eye, step);
+		return eyeKey(tiles.eye, step) != eyeKey(reach.eye, step);
 	});
 }
 
-bool staleTile(const HeldTile& tile, const TileBlock& block, const math::Vector& eye, std::map<const std::vector<std::string>*, std::uint64_t>& keys) {
-	if (tile.source != block.source) {
+bool readsTolerance(const std::vector<std::string>& names) {
+	return std::any_of(names.begin(), names.end(), toleranceReadName);
+}
+
+Box heldLevelBox(const HeldTiles& tiles, const TileBlock& block, const TilePlace& place) {
+	const Box tile   = tileBox(block, place);
+	const auto found = tiles.keptBounds.find(placeKey(place));
+	return found == tiles.keptBounds.end() ? tile : levelBox(tile, heldToBound(tile, found->second));
+}
+
+bool levelMoved(const HeldTiles& tiles, const HeldTile& tile, const TileBlock& block) {
+	return readsTolerance(*tile.names) && tileLevel(tiles, heldLevelBox(tiles, block, tile.place), tile.level) != tile.level;
+}
+
+bool staleTile(const HeldTile& tile, const TileBlock& block, const HeldTiles& tiles, std::map<const std::vector<std::string>*, std::uint64_t>& keys) {
+	if (tile.source != block.source || levelMoved(tiles, tile, block)) {
 		return true;
 	}
 	const auto found        = keys.find(tile.names);
-	const std::uint64_t key = found == keys.end() ? readKey(block, *tile.names, eye) : found->second;
+	const std::uint64_t key = found == keys.end() ? readKey(block, *tile.names, tiles.eye) : found->second;
 	keys[tile.names]        = key;
-	return mixedKey(key, bandKey(*tile.names, eye, tileCorner(block, tile.place))) != tile.readKey;
+	return mixedKey(key, bandKey(*tile.names, tiles.eye, tileCorner(block, tile.place))) != tile.readKey;
 }
 
 std::vector<KeyedObject> keyedTileObjects(const std::vector<std::uint64_t>& keys) {
@@ -748,7 +812,7 @@ std::vector<std::uint32_t> staleTiles(const Tree& tree) {
 	std::vector<std::map<const std::vector<std::string>*, std::uint64_t>> keys(growth.scene.tiles.size());
 	for (std::uint32_t number = 0; number < growth.tiles.tiles.size(); ++number) {
 		const HeldTile* tile = growth.tiles.tiles[number].get();
-		if (tile && staleTile(*tile, growth.scene.tiles[tile->place.block], growth.tiles.eye, keys[tile->place.block])) {
+		if (tile && staleTile(*tile, growth.scene.tiles[tile->place.block], growth.tiles, keys[tile->place.block])) {
 			stale.push_back(number);
 		}
 	}
@@ -759,7 +823,8 @@ std::vector<std::uint32_t> followedTiles(Tree& tree, const std::vector<std::uint
 	Growth& growth = *tree.growth;
 	std::vector<RanTile> ran(stale.size());
 	inParallel(growth.workers, stale.size(), [&](std::size_t k) {
-		ran[k] = ranTile(growth, growth.tiles.tiles[stale[k]]->place);
+		const HeldTile& tile = *growth.tiles.tiles[stale[k]];
+		ran[k]               = ranTile(growth, tile.place, tile.level);
 	});
 
 	std::vector<std::uint32_t> changed;

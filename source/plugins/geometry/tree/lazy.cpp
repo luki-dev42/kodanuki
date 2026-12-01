@@ -1202,7 +1202,7 @@ void reachedBelow(Tree& tree, const Visit& visit) {
 }
 
 bool sameReach(const Reach& a, const Reach& b) {
-	return a.eye.x == b.eye.x && a.eye.y == b.eye.y && a.eye.z == b.eye.z && a.far == b.far;
+	return a.eye.x == b.eye.x && a.eye.y == b.eye.y && a.eye.z == b.eye.z && a.far == b.far && a.spread == b.spread;
 }
 
 bool settledBox(const Box& box, const Reach& old, const Reach& now) {
@@ -1293,10 +1293,11 @@ void moveReach(Tree& tree, const Reach& reach) {
 	if (!tree.growth || sameReach(reach, tree.growth->reach)) {
 		return;
 	}
-	const Reach old        = tree.growth->reach;
-	const bool seen        = eyeMoved(tree.growth->tiles, reach.eye);
-	tree.growth->reach     = reach;
-	tree.growth->tiles.eye = reach.eye;
+	const Reach old           = tree.growth->reach;
+	const bool seen           = eyeMoved(tree.growth->tiles, reach);
+	tree.growth->reach        = reach;
+	tree.growth->tiles.eye    = reach.eye;
+	tree.growth->tiles.spread = reach.spread;
 	movedPrograms(*tree.growth);
 	collapseForwards(tree);
 	reachedTiles(tree);
