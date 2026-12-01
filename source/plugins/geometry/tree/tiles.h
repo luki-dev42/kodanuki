@@ -186,8 +186,8 @@ struct HeldTiles {
 	 */
 	math::Vector eye;
 	/**
-	 * The footprint of a pixel per metre from the eye (Reach::spread),
-	 * which the tiles' tolerance reads, set with the eye.
+	 * The tiles' tolerance per metre from the eye (Reach::spread), set
+	 * with the eye.
 	 */
 	double spread;
 	/**
@@ -446,9 +446,9 @@ bool eyeMoved(const HeldTiles& tiles, const Reach& reach);
 
 /**
  * Return the level a tile runs at, its tolerance being 2 to that power:
- * half a pixel's footprint (HeldTiles::spread) at the point of the tile
- * nearest the eye snapped to levelEyeStep, at least the least tolerance,
- * rounded down to a power of two. The tile is its box, held to its kept
+ * the render's coarseness in pixels' footprints (HeldTiles::spread) at
+ * the point of the tile nearest the eye snapped to levelEyeStep, at least
+ * the least tolerance, rounded down to a power of two. The tile is its box, held to its kept
  * bound where it has one. Only the distance counts, not the view's
  * direction, so turning changes no level.
  *

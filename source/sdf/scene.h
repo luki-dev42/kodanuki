@@ -591,6 +591,11 @@ struct Render {
 	 */
 	float far;
 	/**
+	 * How far a tile may move its surfaces, in pixels at its point nearest
+	 * the eye: its `tolerance` (Reach::spread).
+	 */
+	float coarseness;
+	/**
 	 * The most samples a pixel draws, 0 for the tolerance's.
 	 */
 	int samples;

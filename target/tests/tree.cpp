@@ -2587,7 +2587,8 @@ void checkClipEye() {
 }
 
 const char* toleranceTileText = R"(render {
-	far = 2000;
+	far        = 2000;
+	coarseness = 0.5;
 }
 
 camera {
@@ -2622,7 +2623,7 @@ void checkTileLevel() {
 	Tree tree        = lazyTree(lazyInput(tiledCase(file)));
 	HeldTiles& tiles = tree.growth->tiles;
 	tiles.eye        = { 40, 20, 10 };
-	tiles.spread     = 0.01;
+	tiles.spread     = 0.005;
 	tiles.least      = 1e-3;
 	const int plain  = tileLevel(tiles, boxAlong(132), noLevel);
 	const int kept   = tileLevel(tiles, boxAlong(132), -2);
@@ -2630,7 +2631,7 @@ void checkTileLevel() {
 	const int coarse = tileLevel(tiles, boxAlong(162), -2);
 	const int least  = tileLevel(tiles, boxAlong(25), noLevel);
 	tiles.eye        = { 63, 1, 60 };
-	check(plain == -1 && least == -10 && tileLevel(tiles, boxAlong(132), noLevel) == -1, "a tile's level is half the pixel's footprint at its point nearest the eye snapped to 64 m, at least the least tolerance, rounded down to a power of two");
+	check(plain == -1 && least == -10 && tileLevel(tiles, boxAlong(132), noLevel) == -1, "a tile's level is its tolerance per metre times the distance from its point nearest the eye snapped to 64 m, at least the least tolerance, rounded down to a power of two");
 	check(kept == -2 && finer == -1 && coarse == -1, "a tile goes finer at a power of two and coarser only 15 % past the next");
 }
 

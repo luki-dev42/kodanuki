@@ -2839,13 +2839,14 @@ bool splitNamed(int split) {
 }
 
 void readRender(Shot& shot, const Fields& fields) {
-	checkFields(fields, { "width", "height", "tolerance", "margin", "seed", "far", "samples", "batch", "split", "surfaces", "collisions" });
+	checkFields(fields, { "width", "height", "tolerance", "margin", "seed", "far", "coarseness", "samples", "batch", "split", "surfaces", "collisions" });
 	readInt(fields, "width", shot.render.width);
 	readInt(fields, "height", shot.render.height);
 	readFloat(fields, "tolerance", shot.render.tolerance);
 	readFloat(fields, "margin", shot.render.margin);
 	readInt(fields, "seed", shot.render.seed);
 	readFloat(fields, "far", shot.render.far);
+	readFloat(fields, "coarseness", shot.render.coarseness);
 	readInt(fields, "samples", shot.render.samples);
 	readInt(fields, "batch", shot.render.batch);
 	readInt(fields, "split", shot.render.split);
@@ -2853,6 +2854,9 @@ void readRender(Shot& shot, const Fields& fields) {
 	readInt(fields, "collisions", shot.render.collisions);
 	if (!(shot.render.margin > 0)) {
 		fail(fields.setting.location, "a render's margin must be above zero");
+	}
+	if (!(shot.render.coarseness > 0)) {
+		fail(fields.setting.location, "a render's coarseness must be above zero");
 	}
 	if (shot.render.surfaces < 1) {
 		fail(fields.setting.location, "a render's surfaces must be at least one");
@@ -4160,6 +4164,7 @@ Render defaultRender() {
 		.margin     = 1,
 		.seed       = 1,
 		.far        = 1000,
+		.coarseness = 1,
 		.samples    = 0,
 		.batch      = 0,
 		.split      = 0,

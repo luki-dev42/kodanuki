@@ -567,11 +567,11 @@ a top-level name: tiles run in any order, each alone.
   power of two, so the bound holds the tile at every level: leave room
   for what a coarser body moves.
 - `tolerance` is how far a tile may move its surfaces by what it leaves
-  out or simplifies, in metres: half a pixel's footprint at the tile's
-  point nearest the eye, at least the least tolerance, rounded down to
-  a power of two. The tile is its box, held to its `bound`; the eye is
-  the frame's camera's snapped to a grid of 64 m, as `eye(64)` snaps
-  it. Only the distance counts, not where the camera looks, so turning
+  out or simplifies, in metres: the render's `coarseness` in pixels'
+  footprints at the tile's point nearest the eye, at least the least
+  tolerance, rounded down to a power of two. The tile is its box, held
+  to its `bound`; the eye is the frame's camera's snapped to a grid of
+  64 m, as `eye(64)` snaps it. Only the distance counts, not where the camera looks, so turning
   runs no tile again. The renderer and the viewer work it out alike.
   The body, and the shapes, functions and surfaces it calls, read it as
   they read `tile`; outside a tile it is an error (`tolerance is known
@@ -963,8 +963,10 @@ light moon   { direction = [...]; angle = 0.0093; power = [...]; }
 
 Every light also takes `reaches` and `caustics` (see Rules).
 
-`render` also takes `far`, the radius of the reach (default 1000), `samples`, the most samples a pixel draws, `surfaces`, the most
-surfaces a path stands on (default 10, at least 1; it scatters from one
+`render` also takes `far`, the radius of the reach (default 1000),
+`coarseness`, how many pixels a tile may move its surfaces by, its
+`tolerance` (default 1, above 0), `samples`, the most samples a pixel
+draws, `surfaces`, the most surfaces a path stands on (default 10, at least 1; it scatters from one
 fewer), and `collisions`, the most times a path turns aside inside
 scattering bodies (default 256, at least 1). Collisions are counted
 apart from surfaces: a path ends at its last surface or at its last
@@ -1009,9 +1011,9 @@ and keeps nothing of the frames before it. A file without `clip` is a
 still. A `clip` block holds fields; `clip` with statements in its
 braces is the join (see Joins).
 
-The command line overrides every `render` field but `far`: `--size w
-h`, `--tolerance t`, `--samples n`, `--batch n`, `--split n`, `--surfaces n`,
-`--collisions n` and `--seed n` (surfaces and collisions below 1 are
+The command line overrides every `render` field but `far` and
+`coarseness`: `--size w h`, `--tolerance t`, `--samples n`, `--batch
+n`, `--split n`, `--surfaces n`, `--collisions n` and `--seed n` (surfaces and collisions below 1 are
 taken as 1). `make render` draws the scene with the config's settings
 into `output/`; rule 51 lists the settings a config takes.
 

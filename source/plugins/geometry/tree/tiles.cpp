@@ -340,7 +340,7 @@ int plainLevel(double tolerance) {
 
 int tileLevel(const HeldTiles& tiles, const Box& box, int level) {
 	const double distance  = distanceToBox(box, snappedEye(tiles.eye, levelEyeStep));
-	const double tolerance = std::max(tiles.least, 0.5 * tiles.spread * distance);
+	const double tolerance = std::max(tiles.least, tiles.spread * distance);
 	if (level == noLevel || tolerance < std::ldexp(1.0, level)) {
 		return plainLevel(tolerance);
 	}

@@ -53,8 +53,9 @@ struct Reach {
 	 */
 	double far;
 	/**
-	 * The footprint of a pixel per metre from the eye, 2 tan(fov / 2) over
-	 * the frame's height, which the tiles' tolerance reads (tileLevel());
+	 * The tiles' tolerance per metre from the eye (tileLevel()): the
+	 * render's coarseness times a pixel's footprint, 2 tan(fov / 2) over
+	 * the frame's height;
 	 * 0 before the first frame.
 	 */
 	double spread;

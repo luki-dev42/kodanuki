@@ -29,7 +29,7 @@ Reach shotReach(const Shot& shot) {
 	return Reach {
 		.eye    = shot.camera.eye,
 		.far    = shot.render.far,
-		.spread = 2 * std::tan(double(shot.camera.fov) / 2) / double(shot.render.height),
+		.spread = shot.render.coarseness * 2 * std::tan(double(shot.camera.fov) / 2) / double(shot.render.height),
 	};
 }
 
