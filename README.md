@@ -41,5 +41,5 @@ bit of time on code quality, but comments etc still read weird.
 <tr><td><img src="target/images/chess-board.png"></td><td><img src="target/images/sapphire.png"></td></tr>
 <tr><td><img src="target/images/magic-cube.png"></td><td><img src="target/images/gallery.png"></td></tr>
 <tr><td><img src="target/images/city.png"></td><td><img src="target/images/vitrine.png"></td></tr>
-<tr><td><img src="target/images/showcase.png"></td></tr>
+<tr><td><img src="target/images/showcase.png"></td><td><img src="target/images/keyboard.png"></td></tr>
 </table>
