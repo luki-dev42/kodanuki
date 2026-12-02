@@ -8,6 +8,7 @@
 #include "viewer/leaves.h"
 #include "viewer/options.h"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -85,9 +86,10 @@ struct Link {
 	 */
 	std::optional<Geometry> geometry;
 	/**
-	 * The frame's width over its height, which the view's pyramid takes.
+	 * The frame's width over its height, which the view's pyramid takes;
+	 * the window's resize writes it while the builders read it.
 	 */
-	double aspect;
+	std::atomic<double> aspect;
 	/**
 	 * The frame's view, which orders the asks and chooses the children
 	 * built ahead; under `viewLock`.

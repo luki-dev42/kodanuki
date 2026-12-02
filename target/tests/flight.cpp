@@ -1,4 +1,5 @@
 #include "viewer/fly.h"
+#include "viewer/places.h"
 
 #include "check.h"
 #include "math/vector.h"
@@ -71,10 +72,25 @@ void checkWheelAndStillness() {
 	check(std::memcmp(&still.camera, &start.camera, sizeof(Camera)) == 0 && still.speed == start.speed && !viewer::steers(viewer::stillSteering()), "no steering leaves the camera and the speed as they were");
 }
 
+void checkFarEyePlace() {
+	const Region region          = { .lower = { -1.5, -1.5, -1.5 }, .size = { 3, 3, 3 } };
+	const math::Vector eye       = { 0, -38, 35 };
+	const viewer::EyePlace found = viewer::eyePlaceOf(region, eye);
+	const double top             = double(1 << 30);
+	bool kept                    = true;
+	for (int axis = 0; axis < 3; ++axis) {
+		const double place = found.place[axis];
+		const double back  = region.lower[axis] + (place + double(found.fraction[axis])) * found.unit;
+		kept               = kept && place >= 1 - top && place <= 2 * top - 1 && std::abs(back - math::component(eye, axis)) < 1e-4;
+	}
+	check(kept, "an eye twelve regions out keeps its place in an int and the rest in its fraction, so the GPU walk finds the region");
+}
+
 void checkFlight() {
 	checkForwardFlight();
 	checkTurns();
 	checkWheelAndStillness();
+	checkFarEyePlace();
 }
 
 }

@@ -339,11 +339,12 @@ struct CameraBlock {
 struct FrameBlock {
 	/**
 	 * The eye's integer place on the grid of 2^30 a side over the
-	 * region; w the frame's stamp byte.
+	 * region, clamped to [1 - 2^30, 2^31 - 1]; w the frame's stamp byte.
 	 */
 	LAYOUT_INT4 eyePlace;
 	/**
-	 * The eye within its place, in places; w one place's length.
+	 * The eye from its integer place, in places: within it, or beyond
+	 * it for an eye clamped far out; w one place's length.
 	 */
 	LAYOUT_FLOAT4 eyeFraction;
 	/**

@@ -79,7 +79,7 @@ target_link_libraries(kodanuki PRIVATE kodanuki_objects)
 
 file(GLOB tests CONFIGURE_DEPENDS tests/*.cpp)
 if(tests)
-	add_executable(kodanuki_tests ${tests} ${root}/source/viewer/fly.cpp)
+	add_executable(kodanuki_tests ${tests} ${root}/source/viewer/fly.cpp ${root}/source/viewer/places.cpp)
 	target_link_libraries(kodanuki_tests PRIVATE kodanuki_objects)
 endif()
 

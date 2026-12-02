@@ -196,17 +196,31 @@ ScenePasses createdScenePasses(const Device& device, const PassSetup& setup) {
 	return made;
 }
 
+void destroyFrameImages(const Device& device, const FrameImages& images) {
+	for (const StorageImage& image : { images.shown, images.history[1], images.history[0], images.lit, images.specular, images.visibility, images.hits }) {
+		destroyStorageImage(device, image);
+	}
+	vkDestroySampler(device.logical, images.sampler, nullptr);
+}
+
 void destroyScenePasses(const Device& device, const ScenePasses& passes) {
 	for (const Pass& pass : passes.passes) {
 		for (const ComputePipeline& pipeline : pass.pipelines) {
 			destroyComputePipeline(device, pipeline);
 		}
 	}
-	const FrameImages& images = passes.images;
-	for (const StorageImage& image : { images.shown, images.history[1], images.history[0], images.lit, images.specular, images.visibility, images.hits }) {
-		destroyStorageImage(device, image);
+	destroyFrameImages(device, passes.images);
+}
+
+ScenePasses resizedPasses(const Device& device, const ScenePasses& passes, const PassSetup& setup) {
+	destroyFrameImages(device, passes.images);
+	ScenePasses changed = passes;
+	changed.images      = createdFrameImages(device, setup);
+	changed.drawnSize   = drawnSize(setup.size, setup.options.upscale);
+	for (const Pass& pass : changed.passes | std::views::filter(&Pass::runs)) {
+		bindImages(device, pass, changed.images);
 	}
-	vkDestroySampler(device.logical, images.sampler, nullptr);
+	return changed;
 }
 
 BufferBinding arrayBinding(std::uint32_t binding, const ImportedArray& array) {

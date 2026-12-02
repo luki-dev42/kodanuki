@@ -266,6 +266,18 @@ void destroyScenePasses(const Device& device, const ScenePasses& passes);
 void bindPassBuffers(const Device& device, const ScenePasses& passes, const PassBuffers& buffers);
 
 /**
+ * Return the passes with their images made anew at a new size and
+ * bound again; the old images are destroyed. Only while no submitted
+ * frame reads them.
+ *
+ * @param device The device.
+ * @param passes The passes.
+ * @param setup The options and the new shown size; its light words go
+ * unused.
+ */
+ScenePasses resizedPasses(const Device& device, const ScenePasses& passes, const PassSetup& setup);
+
+/**
  * Return the passes with the light pass made anew from new words (the
  * old one destroyed) and bound to the images; its buffers are bound by
  * `bindPassBuffers()` after. Only while no frame reads them.

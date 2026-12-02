@@ -106,6 +106,17 @@ struct SceneView {
 std::unique_ptr<SceneView> openedSceneView(const Device& device, const ViewerOptions& options);
 
 /**
+ * Draw the frame at a new size from now on: the frame's images made
+ * anew, the upscale history reset and the view's pyramid widened or
+ * narrowed for the builders; nothing for an empty or unchanged size.
+ * Between frames.
+ *
+ * @param view The scene view.
+ * @param size The new shown size in pixels.
+ */
+void resizeSceneView(SceneView& view, VkExtent2D size);
+
+/**
  * Finish the maintenance, clear the tile hook, stop the builders and
  * destroy the GPU side, after the last frame.
  *

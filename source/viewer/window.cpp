@@ -74,7 +74,6 @@ struct SceneWindow {
 struct SceneFrame {
 	const WindowView& view;
 	SceneView& scene;
-	const Buffer* readback;
 };
 
 struct SceneStep {
@@ -395,9 +394,6 @@ FrameDraw sceneDraw(const SceneFrame& frame, const SceneWindow& state) {
 		.shown  = frame.scene.passes.images.shown,
 		.record = [&frame, camera = state.camera, shown = state.shown](VkCommandBuffer commands) {
 			recordScene(commands, frame.scene, camera, shown);
-			if (frame.readback != nullptr) {
-				recordReadback(commands, frame.scene.passes.images.shown, *frame.readback);
-			}
 		},
 	};
 }
@@ -439,6 +435,9 @@ SceneStep drawnSceneStep(const SceneFrame& frame, const SceneStep& before, const
 	const int presented = loop.presented;
 	{
 		const std::lock_guard drawing(frame.scene.link->drawing);
+		if (tick.input.resized) {
+			resizeSceneView(frame.scene, windowPixels(frame.view.window));
+		}
 		loop = drawnStep(frame.view, loop, sceneDraw(frame, state));
 	}
 	state = loop.presented > presented ? measuredFrame(state, frame, tick.seconds) : state;
@@ -449,10 +448,13 @@ SceneStep drawnSceneStep(const SceneFrame& frame, const SceneStep& before, const
 }
 
 void writtenScreenshot(const SceneFrame& frame, const ViewerOptions& options) {
-	if (frame.readback == nullptr) {
-		return;
-	}
-	writeUngradedPpm(readBackImage(*frame.readback, frame.scene.size), options.out);
+	const SceneView& scene         = frame.scene;
+	const Buffer readback          = createdHostBuffer(scene.device, VkDeviceSize(scene.size.width) * scene.size.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+	const VkCommandBuffer commands = begunCommands(scene.device);
+	recordReadback(commands, scene.passes.images.shown, readback);
+	submitAndWait(scene.device, plainSubmission());
+	writeUngradedPpm(readBackImage(readback, scene.size), options.out);
+	destroyBuffer(scene.device, readback);
 	std::printf("window: wrote %s (the last frame shown)\n", options.out.c_str());
 }
 
@@ -479,12 +481,9 @@ SceneStep ranSceneSteps(const SceneFrame& frame, const ViewerOptions& options) {
 }
 
 void runSceneLoop(const WindowView& view, SceneView& scene, const ViewerOptions& options) {
-	const bool screenshot  = !options.out.empty();
-	const Buffer readback  = createdHostBuffer(view.device, VkDeviceSize(scene.size.width) * scene.size.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
 	const SceneFrame frame = {
-		.view     = view,
-		.scene    = scene,
-		.readback = screenshot ? &readback : nullptr,
+		.view  = view,
+		.scene = scene,
 	};
 	const SceneStep step = ranSceneSteps(frame, options);
 	finishMaintenance(scene);
@@ -492,11 +491,12 @@ void runSceneLoop(const WindowView& view, SceneView& scene, const ViewerOptions&
 	waitForBuilds(*scene.link);
 	if (step.loop.presented > 0) {
 		printPassTimes(view.device, scene.timing, runningPassNames(scene.passes));
+	}
+	if (step.loop.presented > 0 && !options.out.empty()) {
 		writtenScreenshot(frame, options);
 	}
 	printTreeSummary(scene);
 	destroySwapchain(view.device, step.loop.swapchain);
-	destroyBuffer(view.device, readback);
 }
 
 void viewSceneInWindow(const ViewerOptions& options) {

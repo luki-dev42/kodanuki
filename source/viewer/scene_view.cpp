@@ -112,6 +112,22 @@ std::unique_ptr<SceneView> openedSceneView(const Device& device, const ViewerOpt
 	return view;
 }
 
+void resizeSceneView(SceneView& view, VkExtent2D size) {
+	if (size.width == 0 || size.height == 0 || (size.width == view.size.width && size.height == view.size.height)) {
+		return;
+	}
+	vkDeviceWaitIdle(view.device.logical);
+	const PassSetup setup = {
+		.options    = view.options,
+		.size       = size,
+		.lightWords = {},
+	};
+	view.passes       = resizedPasses(view.device, view.passes, setup);
+	view.size         = size;
+	view.history      = freshHistory();
+	view.link->aspect = double(size.width) / double(size.height);
+}
+
 void closeSceneView(SceneView& view) {
 	finishMaintenance(view);
 	clearTileHook(view);

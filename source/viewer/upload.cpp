@@ -2,6 +2,7 @@
 #include "math/vector.h"
 #include "plugins/geometry/tree/lazy.h"
 #include "viewer/link.h"
+#include "viewer/places.h"
 
 #include <algorithm>
 #include <cmath>
@@ -27,7 +28,6 @@ constexpr std::uint32_t askHeader    = 8;
 constexpr std::uint32_t stepCap      = 2048;
 constexpr std::size_t tileCapacity   = std::size_t(1) << 22;
 constexpr std::size_t topsWords      = std::size_t(1024) * 1024 * 4 / 3 + 16;
-constexpr int gridLevels             = 30;
 constexpr VkBufferUsageFlags storage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 
 struct HostSpan {
@@ -292,25 +292,6 @@ std::array<float, 4> unitSun(const SunLight& sun) {
 	return { float(x / length), float(y / length), float(z / length), sun.angle };
 }
 
-double placesOf(const FrameInput& input, int axis) {
-	const double unit = input.place.region.size[0] / double(1 << gridLevels);
-	return (math::component(input.camera.eye, axis) - input.place.region.lower[axis]) / unit;
-}
-
-std::array<std::int32_t, 4> eyePlace(const FrameInput& input) {
-	return { std::int32_t(std::floor(placesOf(input, 0))), std::int32_t(std::floor(placesOf(input, 1))), std::int32_t(std::floor(placesOf(input, 2))), std::int32_t(input.place.frame) };
-}
-
-float placeFraction(const FrameInput& input, int axis) {
-	const double places = placesOf(input, axis);
-	return float(places - std::floor(places));
-}
-
-std::array<float, 4> eyeFraction(const FrameInput& input) {
-	const double unit = input.place.region.size[0] / double(1 << gridLevels);
-	return { placeFraction(input, 0), placeFraction(input, 1), placeFraction(input, 2), float(unit) };
-}
-
 std::array<float, 4> topsFrame(const FrameInput& input) {
 	if (input.tops.levels == 0) {
 		return { 0, 0, 0, 0 };
@@ -319,9 +300,10 @@ std::array<float, 4> topsFrame(const FrameInput& input) {
 }
 
 void writeFrameBlock(const TreeBuffers& buffers, const Tree& tree, const FrameInput& input) {
+	const EyePlace eye     = eyePlaceOf(input.place.region, input.camera.eye);
 	const FrameBlock block = {
-		.eyePlace    = eyePlace(input),
-		.eyeFraction = eyeFraction(input),
+		.eyePlace    = { eye.place[0], eye.place[1], eye.place[2], std::int32_t(input.place.frame) },
+		.eyeFraction = { eye.fraction[0], eye.fraction[1], eye.fraction[2], eye.unit },
 		.root        = { std::uint32_t(input.place.root.kind), input.place.root.payload, std::uint32_t(tree.nodes.capacity()), std::uint32_t(tree.runs.capacity()) },
 		.limits      = { std::uint32_t(tree.surfaces.capacity()), std::uint32_t(tree.solids.capacity()), std::uint32_t(tree.lists.capacity()), std::uint32_t(tree.references.capacity()) },
 		.more        = { std::uint32_t(tree.cuts.capacity()), std::uint32_t(tree.growth->slots.capacity()), std::uint32_t(buffers.sceneLeafCount), std::uint32_t(buffers.tileCapacity) },
