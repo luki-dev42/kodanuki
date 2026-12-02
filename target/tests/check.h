@@ -10,6 +10,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <source_location>
 #include <string>
 #include <vector>
 
@@ -23,8 +24,8 @@ struct Near {
 };
 
 int& failures();
-void check(bool passed, const char* what);
-void checkNear(const Near& near);
+void check(bool passed, const char* what, std::source_location location = std::source_location::current());
+void checkNear(const Near& near, std::source_location location = std::source_location::current());
 
 struct TestTree {
 	Detail detail;

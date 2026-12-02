@@ -242,7 +242,8 @@ LegLanes legLanes(const PacketSpan& span, int descending) {
 }
 
 LaneVerdicts settledLanes(const PacketWalker& walker, const LeafRun& run, const PacketCell& cell) {
-	if (std::popcount(cell.lanes) < walker.verdictsFrom) {
+	const unsigned lanes = cell.lanes & belowLanes(Lanes(0.0f), cell.span.lower);
+	if (std::popcount(lanes) < walker.verdictsFrom) {
 		return LaneVerdicts {
 			.missed = 0,
 			.landed = 0,
@@ -255,8 +256,8 @@ LaneVerdicts settledLanes(const PacketWalker& walker, const LeafRun& run, const 
 	const LeafLanes asked = {
 		.run    = run,
 		.legs   = legs,
-		.lanes  = cell.lanes,
-		.inside = cell.lanes & ~walker.outside,
+		.lanes  = lanes,
+		.inside = lanes & ~walker.outside,
 	};
 
 	return laneVerdicts(asked);

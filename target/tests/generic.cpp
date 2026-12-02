@@ -175,7 +175,8 @@ double farthestErrors(const GenericSpread& a, const GenericSpread& b) {
 	double farthest = 0;
 	for (int c = 0; c < 3; ++c) {
 		const double error = std::sqrt(a.variance[c] + b.variance[c]) + 1e-9;
-		farthest           = std::max(farthest, std::abs(a.mean[c] - b.mean[c]) / error);
+		const double apart = std::abs(a.mean[c] - b.mean[c]) / error;
+		farthest           = apart <= farthest ? farthest : apart;
 	}
 	return farthest;
 }

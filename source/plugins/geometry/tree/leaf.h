@@ -9,7 +9,8 @@ namespace kodanuki {
 
 /**
  * How far past either end of a leg a crossing still counts, in the
- * leg's own length, and how close two crossings are a tie.
+ * leg's own length, and how close two crossings are a tie. A leg that
+ * starts at the ray's origin counts no crossing before it (Leg.lower).
  */
 constexpr float rootSlack = 1e-4f;
 
@@ -37,6 +38,14 @@ struct Leg {
 	 * How far it moves across the cell.
 	 */
 	float rate[3];
+	/**
+	 * The lower end of its root window: -rootSlack, or 0 where the leg
+	 * starts at the ray's origin. The slack is a share of the leg, so in
+	 * a large cell it would reach behind the origin farther than a ray
+	 * is lifted off the surface it leaves, and the ray would land on
+	 * that surface again.
+	 */
+	float lower;
 };
 
 /**

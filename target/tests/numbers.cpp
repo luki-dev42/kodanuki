@@ -113,7 +113,29 @@ void checkInterval(const Scene& scene, const Point& low, std::mt19937& random) {
 	}
 }
 
+void checkZeroProducts() {
+	const Scene scene = sceneOrExit(writeScene("zero_products", R"(
+		surface pit(k) {
+			return max(abs(p.y) - 10, min(0.5 * abs(p.z) * pow(abs(p.x), 1.5), 0.3) - 0.01) * k;
+		}
+
+		pit(1);
+	)"))
+							.scene;
+	std::mt19937 random(11);
+	const std::vector<Point> corners = {
+		{ 0, 0, 0 },
+		{ -0.3, 0, 0 },
+		{ 0, 0.2, -0.3 },
+		{ -0.3, -0.3, -0.3 },
+	};
+	for (const Point& low : corners) {
+		checkInterval(scene, low, random);
+	}
+}
+
 void checkNumbers() {
+	checkZeroProducts();
 	const Scene scene = sceneOrExit(writeScene("numbers", R"(
 		surface mixed(k) {
 			let q = abs(p) - [0.5, 0.4, 0.3];

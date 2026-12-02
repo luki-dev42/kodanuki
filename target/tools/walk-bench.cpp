@@ -350,6 +350,7 @@ FaceNormal faceNormal(const LeafRun& run, std::uint32_t face, const double* u) {
 	double value = 0;
 	for (int axis = 0; axis < 3; ++axis) {
 		Leg leg;
+		leg.lower = -rootSlack;
 		for (int k = 0; k < 3; ++k) {
 			leg.base[k] = float(u[k]);
 			leg.rate[k] = k == axis ? 1.0f : 0.0f;

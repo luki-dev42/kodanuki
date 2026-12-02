@@ -2,7 +2,9 @@
 #include "core/plugin.h"
 #include "core/render.h"
 
+#include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -34,16 +36,21 @@ int& failures() {
 	return count;
 }
 
-void check(bool passed, const char* what) {
+const char* fileOf(const std::source_location& location) {
+	const char* slash = std::strrchr(location.file_name(), '/');
+	return slash ? slash + 1 : location.file_name();
+}
+
+void check(bool passed, const char* what, std::source_location location) {
 	if (!passed) {
-		std::printf("FAIL %s\n", what);
+		std::printf("FAIL %s:%u: %s\n", fileOf(location), unsigned(location.line()), what);
 		failures() += 1;
 	}
 }
 
-void checkNear(const Near& near) {
+void checkNear(const Near& near, std::source_location location) {
 	if (!(std::abs(near.got - near.want) <= near.tolerance)) {
-		std::printf("FAIL %s: got %.9g, want %.9g\n", near.what, near.got, near.want);
+		std::printf("FAIL %s:%u: %s: got %.9g, want %.9g\n", fileOf(location), unsigned(location.line()), near.what, near.got, near.want);
 		failures() += 1;
 	}
 }
@@ -184,26 +191,69 @@ const char* writeScene(const char* name, const char* text) {
 	return path.c_str();
 }
 
+struct CheckStage {
+	const char* name;
+	void (*run)();
+};
+
+std::vector<CheckStage> everyStage() {
+	return {
+		{ "language", checkLanguage },
+		{ "numbers", checkNumbers },
+		{ "tree", checkTree },
+		{ "face", checkFaces },
+		{ "walk", checkWalk },
+		{ "spectral", checkSpectral },
+		{ "shading", checkShading },
+		{ "light", checkLight },
+		{ "weight", checkWeight },
+		{ "transport", checkTransport },
+		{ "execution", checkExecution },
+		{ "sampler", checkSampler },
+		{ "stopping", checkStopping },
+		{ "sequence", checkSequence },
+		{ "run", checkRun },
+		{ "generic", checkGeneric },
+		{ "flight", checkFlight },
+	};
 }
 
-int main() {
-	kodanuki::checkLanguage();
-	kodanuki::checkNumbers();
-	kodanuki::checkTree();
-	kodanuki::checkFaces();
-	kodanuki::checkWalk();
-	kodanuki::checkSpectral();
-	kodanuki::checkShading();
-	kodanuki::checkLight();
-	kodanuki::checkWeight();
-	kodanuki::checkTransport();
-	kodanuki::checkExecution();
-	kodanuki::checkSampler();
-	kodanuki::checkStopping();
-	kodanuki::checkSequence();
-	kodanuki::checkRun();
-	kodanuki::checkGeneric();
-	kodanuki::checkFlight();
+bool stageNamed(const std::vector<std::string>& names, const std::string& name) {
+	return std::find(names.begin(), names.end(), name) != names.end();
+}
+
+std::string unknownStage(const std::vector<std::string>& names) {
+	std::vector<std::string> known;
+	for (const CheckStage& stage : everyStage()) {
+		known.push_back(stage.name);
+	}
+	for (const std::string& name : names) {
+		if (!stageNamed(known, name)) {
+			return name;
+		}
+	}
+	return "";
+}
+
+void runStages(const std::vector<std::string>& names) {
+	for (const CheckStage& stage : everyStage()) {
+		if (names.empty() || stageNamed(names, stage.name)) {
+			stage.run();
+		}
+	}
+}
+
+}
+
+int main(int count, char** values) {
+	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	const std::vector<std::string> names(values + 1, values + count);
+	const std::string unknown = kodanuki::unknownStage(names);
+	if (!unknown.empty()) {
+		std::printf("FAIL no stage is named %s\n", unknown.c_str());
+		return 1;
+	}
+	kodanuki::runStages(names);
 	if (kodanuki::failures() == 0) {
 		std::printf("all checks passed\n");
 	}

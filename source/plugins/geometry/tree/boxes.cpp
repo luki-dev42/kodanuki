@@ -15,7 +15,7 @@
 namespace kodanuki {
 
 constexpr double localReach    = 4096;
-constexpr double unboundedEdge = 0.99 * localReach;
+constexpr double unboundedEdge = 0.99;
 constexpr int sideDepth        = 8;
 constexpr int cellDepth        = 6;
 constexpr int boxPasses        = 7;
@@ -268,22 +268,34 @@ Box zoomedBox(const PrimitiveSearch& primitive, const Box& found, int passes) {
 	return zoomedBox(primitive, tighter, passes - 1);
 }
 
-bool reachesEdge(const Box& box) {
+bool reachesEdge(const Box& box, double reach) {
 	for (const math::Interval& span : box.axes) {
-		if (span.lower <= -unboundedEdge || span.upper >= unboundedEdge) {
+		if (span.lower <= -unboundedEdge * reach || span.upper >= unboundedEdge * reach) {
 			return true;
 		}
 	}
 	return false;
 }
 
-Box openedSides(const Box& box) {
+Box openedSides(const Box& box, double reach) {
 	const double far = std::numeric_limits<double>::infinity();
 	Box opened       = box;
 	for (int axis = 0; axis < 3; ++axis) {
-		opened.axes[axis] = spanFrom(box.axes[axis].lower <= -unboundedEdge ? -far : box.axes[axis].lower, box.axes[axis].upper >= unboundedEdge ? far : box.axes[axis].upper);
+		opened.axes[axis] = spanFrom(box.axes[axis].lower <= -unboundedEdge * reach ? -far : box.axes[axis].lower, box.axes[axis].upper >= unboundedEdge * reach ? far : box.axes[axis].upper);
 	}
 	return opened;
+}
+
+Box boxWithin(const PrimitiveSearch& primitive, double reach) {
+	const Box cube = {
+		.axes = { spanFrom(-reach, reach), spanFrom(-reach, reach), spanFrom(-reach, reach) },
+	};
+
+	const Box slabbed = refinedBox(primitive, cube, boxPasses);
+	if (boxEmpty(slabbed) || !reachesEdge(slabbed, reach)) {
+		return slabbed;
+	}
+	return openedSides(zoomedBox(primitive, slabbed, boxPasses), reach);
 }
 
 Box primitiveBox(const Scene& scene, const Unbounded& unbounded) {
@@ -293,15 +305,12 @@ Box primitiveBox(const Scene& scene, const Unbounded& unbounded) {
 		.level     = unbounded.key[2],
 	};
 
-	const Box reach = {
-		.axes = { spanFrom(-localReach, localReach), spanFrom(-localReach, localReach), spanFrom(-localReach, localReach) },
-	};
-
-	const Box slabbed = refinedBox(primitive, reach, boxPasses);
-	if (boxEmpty(slabbed) || !reachesEdge(slabbed)) {
-		return slabbed;
+	const Box near = boxWithin(primitive, localReach);
+	if (!boxEmpty(near)) {
+		return near;
 	}
-	return openedSides(zoomedBox(primitive, slabbed, boxPasses));
+	const Box far = boxWithin(primitive, localReach * localReach);
+	return boxEmpty(far) && belowLevel(primitive, everywhereBox()) ? everywhereBox() : far;
 }
 
 std::vector<double> primitiveKey(const Scene& scene, const Primitive& primitive) {

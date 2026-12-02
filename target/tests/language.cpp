@@ -427,10 +427,14 @@ std::string tileError(const char* name, const std::string& body) {
 	return loadScene(writeScene(name, text.c_str()), 0).error;
 }
 
+std::string pathless(const std::string& error, const std::string& path) {
+	return error.starts_with(path) ? error.substr(path.size()) : "no error at the path: " + error;
+}
+
 std::string tiledError(const char* name, const std::string& body) {
 	const std::string text = ballText("tiles(step = 4) {\n" + body + "}\n");
 	const std::string path = writeScene(name, text.c_str());
-	return loadScene(path, 0).error.substr(path.size());
+	return pathless(loadScene(path, 0).error, path);
 }
 
 void checkTileErrors() {
@@ -492,7 +496,7 @@ TileContent stillTile(const Scene& scene, const TilePlace& place) {
 std::string boundError(const char* name, const std::string& bound) {
 	const std::string path   = writeScene(name, ballText("camera {\n\teye    = [130, -30, 7.5];\n\ttarget = [0, 0, 0];\n}\n\ntiles(step = 4, bound = " + bound + ") {\n\tball(1);\n}\n").c_str());
 	const LoadedScene loaded = loadScene(path, 0);
-	return loaded.error.empty() ? evaluatedBound(loaded.file.scene, tilePlace(1, 0, 0), 1).error.substr(path.size()) : loaded.error;
+	return loaded.error.empty() ? pathless(evaluatedBound(loaded.file.scene, tilePlace(1, 0, 0), 1).error, path) : loaded.error;
 }
 
 void checkTileBound() {
@@ -538,7 +542,7 @@ double placedBy(const char* name, const std::string& body) {
 
 std::string loadError(const char* name, const std::string& body) {
 	const std::string path = writeScene(name, ballText(body).c_str());
-	return loadScene(path, 0).error.substr(path.size());
+	return pathless(loadScene(path, 0).error, path);
 }
 
 TileContent tileAtTolerance(const Scene& scene, const TilePlace& place, double tolerance) {

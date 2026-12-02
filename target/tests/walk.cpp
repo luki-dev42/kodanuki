@@ -438,6 +438,44 @@ void checkExit() {
 	checkNear(near);
 }
 
+Ray floorRay(const math::Vector& origin, const math::Vector& direction) {
+	return Ray {
+		.origin    = origin,
+		.direction = direction,
+		.far       = 1e6f,
+		.inside    = false,
+		.sharp     = 1,
+		.within    = 0,
+	};
+}
+
+void checkLeavingFloor() {
+	const SceneFile file = sceneOrExit(writeScene("leaving_floor", R"(
+		render {
+			far = 1000;
+		}
+
+		surface ground(h) {
+			return p.z - h;
+		}
+
+		ground(0.7);
+	)"));
+	const TestTree built = testTree(file, 2);
+	const Geometry tree  = treeGeometry(file.scene, built.tree);
+	int landed           = 0;
+	int returned         = 0;
+	for (int k = 0; k < 64; ++k) {
+		const Hit hit           = intersect(tree, floorRay({ 0.1 * k, 0.05 * k, 2 }, { 0.6, 0, -0.8 }));
+		const math::Vector away = math::normalized({ 0.3, 0.2 * (k % 5) - 0.4, 0.05 + 0.1 * (k % 7) });
+		const math::Vector from = math::Vector(hit.point) + away * (4e-3 + 2 * double(hit.loosened));
+		landed += hit.kind == HitKind::Surface ? 1 : 0;
+		returned += intersect(tree, floorRay(from, away)).kind == HitKind::Missed ? 0 : 1;
+	}
+	std::printf("leaving a floor: %d of 64 rays landed, %d met something on leaving\n", landed, returned);
+	check(landed == 64 && returned == 0, "a ray leaving a ground of a large reach meets nothing");
+}
+
 void checkLawn() {
 	const SceneFile file = sceneOrExit(writeScene("lawn", R"(
 		surface box(size) {
@@ -871,8 +909,9 @@ void checkRingRoots() {
 		const float b[3] = { unit(random), unit(random), unit(random) };
 
 		const Leg leg = {
-			.base = { a[0], a[1], a[2] },
-			.rate = { b[0] - a[0], b[1] - a[1], b[2] - a[2] },
+			.base  = { a[0], a[1], a[2] },
+			.rate  = { b[0] - a[0], b[1] - a[1], b[2] - a[2] },
+			.lower = -rootSlack,
 		};
 
 		const LeafVisit visit = {
@@ -971,8 +1010,9 @@ Leg randomLeg(std::mt19937& random) {
 	const float b[3] = { unit(random), unit(random), unit(random) };
 	const float part = unit(random) < 0.5f ? 1.0f : unit(random);
 	return Leg {
-		.base = { a[0], a[1], a[2] },
-		.rate = { (b[0] - a[0]) * part, (b[1] - a[1]) * part, (b[2] - a[2]) * part },
+		.base  = { a[0], a[1], a[2] },
+		.rate  = { (b[0] - a[0]) * part, (b[1] - a[1]) * part, (b[2] - a[2]) * part },
+		.lower = -rootSlack,
 	};
 }
 
@@ -1065,6 +1105,7 @@ void checkWalk() {
 	checkRingRoots();
 	checkSlabLandings();
 	checkExit();
+	checkLeavingFloor();
 	checkBlend();
 	checkFar();
 	checkStripe();

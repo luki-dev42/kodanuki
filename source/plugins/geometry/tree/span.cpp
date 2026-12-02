@@ -60,8 +60,9 @@ bool crosses(const CellSpan& span) {
 
 Leg legOf(const Walker& walker, const CellSpan& span) {
 	Leg leg = {
-		.base = { 0, 0, 0 },
-		.rate = { 0, 0, 0 },
+		.base  = { 0, 0, 0 },
+		.rate  = { 0, 0, 0 },
+		.lower = span.lower > 0.0f ? -rootSlack : 0.0f,
 	};
 
 	for (int axis = 0; axis < 3; ++axis) {

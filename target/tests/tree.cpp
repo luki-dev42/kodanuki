@@ -1378,6 +1378,36 @@ void checkObjectBoxes() {
 	check(open <= 1, "only the ground's half-space is unbounded");
 }
 
+void checkFarBoxes() {
+	const SceneFile file    = sceneOrExit(writeScene("far_boxes", R"(
+		surface plane(normal, offset) {
+			return dot(p, normal) - offset;
+		}
+
+		surface ring(big, small) {
+			return length([length(p.xy) - big, p.z]) - small;
+		}
+
+		camera {
+			eye    = [0, -6, 2];
+			target = [0, 0, 0];
+			fov    = 0.5;
+		}
+
+		plane([0, 0, 1], -5000);
+		ring(6000, 100);
+	)"));
+	const ObjectBoxes boxes = objectBoxes(file.scene, 4);
+	std::size_t empty       = 0;
+	for (const Box& box : boxes.boxes) {
+		empty += boxEmpty(box) ? 1 : 0;
+	}
+	const math::Interval across = boxes.boxes.back().axes[0];
+	std::printf("far boxes: %zu of %zu objects have an empty box, the ring spans %.0f to %.0f\n", empty, boxes.boxes.size(), across.lower, across.upper);
+	check(boxes.boxes.size() == 2 && empty == 0, "a primitive whose inside lies beyond the first search cube keeps a box");
+	check(across.lower <= -6100 && across.lower > -6200 && across.upper >= 6100 && across.upper < 6200, "a ring beyond the first search cube is bounded closely");
+}
+
 void checkLazyHits() {
 	const SceneFile file        = smallScene("scenes/chess-board.sdf");
 	const LazyCase made         = lazyCase(file);
@@ -2831,6 +2861,7 @@ void checkTileSteps() {
 
 void checkTree() {
 	checkObjectBoxes();
+	checkFarBoxes();
 	checkLazyHits();
 	checkLazyThreads();
 	checkSharpRefines();

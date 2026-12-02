@@ -11,15 +11,27 @@ Read `reference_rules.md` in full and `reference_architecture.md`;
 - Format every file you change:
   `clang-format -style=file:target/.clang-format -i <files>`, and
   remove empty lines inside functions by hand (rules 13, 38).
-- Build one target at a time, then run the checks:
+- Build one target at a time. While working, run only the stages that
+  cover the change and skip the rest; this is encouraged, a stage
+  that cannot be affected is not worth its wait:
 
   ```
   ninja -C output/build -j1 kodanuki_tests   # after make test configured it
-  make test
+  output/build/kodanuki_tests language walk  # only these stages
   ```
 
-  `make test CONFIG=target/configs/render_final.toml` checks the build
-  with the plugins it builds off left out; both must pass.
+  A stage is named after its file in `target/tests/` (`language`,
+  `tree`, `walk`, ...); without a name every stage runs. A failure
+  prints `FAIL file:line: what`.
+- When the task is done, always run the full suite once:
+
+  ```
+  make test
+  make test CONFIG=target/configs/render_final.toml
+  ```
+
+  The second checks the build with the plugins it builds off left
+  out; both must pass.
 - `target/tools/lines.sh` counts the code lines, the core with the
   foundation and the plugins apart.
 - `target/tools/within-noise.py` checks that a frame stays within noise

@@ -700,8 +700,9 @@ LaneLanding crossedLanding(const LeafRun& run, const CrossedLane& lane) {
 	const LeafVisit visit = {
 		.run = run,
 		.leg = Leg {
-			.base = { 0, 0, 0 },
-			.rate = { 0, 0, 0 },
+			.base  = { 0, 0, 0 },
+			.rate  = { 0, 0, 0 },
+			.lower = -rootSlack,
 		},
 		.inside = lane.inside,
 	};

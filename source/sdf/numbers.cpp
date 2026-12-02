@@ -223,8 +223,12 @@ Interval operator-(const Interval& a, const Interval& b) {
 	};
 }
 
+double cornerProduct(double a, double b) {
+	return a == 0 || b == 0 ? 0 : a * b;
+}
+
 Interval operator*(const Interval& a, const Interval& b) {
-	return hullOf({ a.lower * b.lower, a.lower * b.upper, a.upper * b.lower, a.upper * b.upper });
+	return hullOf({ cornerProduct(a.lower, b.lower), cornerProduct(a.lower, b.upper), cornerProduct(a.upper, b.lower), cornerProduct(a.upper, b.upper) });
 }
 
 bool containsZero(const Interval& a) {

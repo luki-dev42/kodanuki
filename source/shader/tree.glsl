@@ -1054,6 +1054,12 @@ struct Leg {
 	 * Its rate: where it leaves less where it enters.
 	 */
 	vec3 rate;
+	/**
+	 * The lower end of its root window: -rootSlack, or 0 where the leg
+	 * starts at the ray's origin, so that no crossing behind the origin
+	 * counts.
+	 */
+	float lower;
 };
 
 /**
@@ -1229,7 +1235,7 @@ Crossings leafCrossings(LeafCrossing crossing, Leg leg, out bool missed) {
 	const uint header   = runWords[crossing.run];
 	const uint count    = header & 0xFu;
 	const uint needed   = (header >> 24) & 0xFFu;
-	const Window window = Window(-rootSlack, 1.0 + rootSlack);
+	const Window window = Window(leg.lower, 1.0 + rootSlack);
 	Crossings crossings;
 	crossings.faces    = 0u;
 	crossings.count    = 0;
@@ -1747,7 +1753,7 @@ TreeHit walkedTree(TreeRay ray) {
 		uint leafPayload  = 0u;
 		float leafIn      = 0.0;
 		float leafOut     = 0.0;
-		Leg leafLeg       = Leg(vec3(0.0), vec3(0.0));
+		Leg leafLeg       = Leg(vec3(0.0), vec3(0.0), -rootSlack);
 		vec3 leafSide     = vec3(0.0);
 		while (!done && !leaf) {
 			if (iteration >= cap) {
@@ -1774,7 +1780,7 @@ TreeHit walkedTree(TreeRay ray) {
 				leafPayload = cell.payload;
 				leafIn      = cellIn;
 				leafOut     = cellOut;
-				leafLeg     = Leg((direction * cellIn - low) / size, direction * ((cellOut - cellIn) / size));
+				leafLeg     = Leg((direction * cellIn - low) / size, direction * ((cellOut - cellIn) / size), cellIn > 0.0 ? -rootSlack : 0.0);
 				leafSide    = max(max(nearT.x, nearT.y), nearT.z) >= t ? enteredSide(nearT, direction) : vec3(0.0);
 			}
 			if (!leaf && standIn && !shadow) {

@@ -469,28 +469,29 @@ Roots quarticRoots(const Quartic& quartic, const RootSpan& span) {
 	return roots;
 }
 
-RootSpan legWindow() {
+RootSpan legWindow(float lower) {
 	return RootSpan {
-		.lower = -rootSlack,
+		.lower = lower,
 		.upper = 1.0f + rootSlack,
 	};
 }
 
 WindowRoots quarticWindowRoots(const Quartic& quartic) {
-	const Roots roots = quarticRoots(quartic, legWindow());
+	const Roots roots = quarticRoots(quartic, legWindow(-rootSlack));
 	return WindowRoots {
 		.at    = { roots.items[0], roots.items[1], roots.items[2], roots.items[3] },
 		.count = roots.count,
 	};
 }
 
-Roots faceRoots(const LeafRun& run, const Restricted& restricted, std::uint32_t face) {
-	const Quartic& along = restricted.faces[face];
-	switch (faceKind(run.header, face)) {
-		case FaceKind::Plane: return linearRoots(along.linear, along.constant, legWindow());
-		case FaceKind::Quadric: return quadricRoots(along, legWindow());
+Roots faceRoots(const LeafVisit& visit, const Restricted& restricted, std::uint32_t face) {
+	const Quartic& along  = restricted.faces[face];
+	const RootSpan window = legWindow(visit.leg.lower);
+	switch (faceKind(visit.run.header, face)) {
+		case FaceKind::Plane: return linearRoots(along.linear, along.constant, window);
+		case FaceKind::Quadric: return quadricRoots(along, window);
 		case FaceKind::Patch:
-		case FaceKind::Ring: return quarticRoots(along, legWindow());
+		case FaceKind::Ring: return quarticRoots(along, window);
 	}
 
 	return noRoots();
@@ -558,7 +559,7 @@ bool solvedFace(const FaceSolve& asked, SolvedFaces& solved, std::uint32_t face)
 	const LeafVisit& visit        = asked.visit;
 	const int side                = keptSide(asked, face);
 	solved.restricted.faces[face] = side != 0 ? linearQuartic(0, float(side)) : faceAlong(visit.run, face, visit.leg);
-	const Roots roots             = side != 0 ? noRoots() : faceRoots(visit.run, solved.restricted, face);
+	const Roots roots             = side != 0 ? noRoots() : faceRoots(visit, solved.restricted, face);
 	if (isNeeded(visit, face) && neverInside(solved.restricted, face, roots)) {
 		solved.crossings.blocked = true;
 		return false;
