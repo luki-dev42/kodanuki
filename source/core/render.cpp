@@ -266,6 +266,7 @@ int closeRenderer(Renderer& renderer) {
 }
 
 int runFrames(Renderer& renderer) {
+	openRenderer(renderer);
 	while (nextFrame(renderer)) {
 		buildWorld(renderer);
 		prepareFrame(renderer);
@@ -313,18 +314,12 @@ Renderer rendererOf(SceneFile file, const Options& options) {
 		.observing    = noObserving(),
 		.states       = States { .held = {} },
 	};
-
 	return renderer;
-}
-
-int rendered(Renderer& renderer) {
-	openRenderer(renderer);
-	return runFrames(renderer);
 }
 
 int render(SceneFile file, const Options& options) {
 	Renderer renderer = rendererOf(std::move(file), options);
-	return rendered(renderer);
+	return runFrames(renderer);
 }
 
 void* stateOf(const Renderer& renderer, const std::string& name) {

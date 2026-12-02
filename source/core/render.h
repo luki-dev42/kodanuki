@@ -180,19 +180,9 @@ int render(SceneFile file, const Options& options);
 Renderer rendererOf(SceneFile file, const Options& options);
 
 /**
- * Open the renderer's plugins and draw its frames, as render() does.
+ * Renders one or multiple frames of a run with the given renderer.
  *
- * @param renderer The renderer (rendererOf()).
- */
-int rendered(Renderer& renderer);
-
-/**
- * Draw the frames of a run until a Source plugin says none follows:
- * nextFrame, buildWorld, prepareFrame, drawFrame and deliverFrame,
- * each a step the observers are told of; then
- * closeRenderer.
- *
- * @param renderer The opened renderer.
+ * @param renderer The renderer holding all scene information.
  */
 int runFrames(Renderer& renderer);
 

@@ -136,7 +136,7 @@ void drawnRun(const GenericRun& run, int seed) {
 	SceneFile file        = sceneOrExit(words[1]);
 	const Options options = readOptions(file, arguments);
 	Renderer renderer     = rendererOf(std::move(file), options);
-	rendered(renderer);
+	runFrames(renderer);
 }
 
 Image stillOf(const GenericRun& run, int seed) {
