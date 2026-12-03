@@ -1,304 +1,17 @@
 #include "syntax/parser.h"
 
+#include "syntax/failure.h"
+#include "syntax/lexer.h"
+
 #include <algorithm>
 #include <cstdint>
-#include <initializer_list>
 #include <optional>
-#include <set>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace kodanuki {
-
-thread_local std::string firstFailure;
-
-void fail(const Location& location, const std::string& message) {
-	if (!firstFailure.empty()) {
-		return;
-	}
-	const std::string file = location.file ? *location.file : "?";
-	firstFailure           = file + ":" + std::to_string(location.line) + ":" + std::to_string(location.column) + ": " + message;
-}
-
-bool failed() {
-	return !firstFailure.empty();
-}
-
-std::string takenFailure() {
-	const std::string taken = firstFailure;
-	firstFailure.clear();
-	return taken;
-}
-
-enum class TokenKind : std::uint8_t {
-	Number,
-	Name,
-	String,
-	Colour,
-	Symbol,
-	End,
-};
-
-struct Token {
-	TokenKind kind;
-	std::string text;
-	double number;
-	Location location;
-};
-
-struct Lexer {
-	const std::string& text;
-	std::size_t at;
-	Location location;
-};
-
-char peekChar(const Lexer& lexer, std::size_t ahead) {
-	const std::size_t index = lexer.at + ahead;
-	return index < lexer.text.size() ? lexer.text[index] : '\0';
-}
-
-void advance(Lexer& lexer) {
-	if (peekChar(lexer, 0) == '\n') {
-		lexer.location.line += 1;
-		lexer.location.column = 0;
-	}
-	lexer.location.column += 1;
-	lexer.at += 1;
-}
-
-void advanceBy(Lexer& lexer, int count) {
-	for (int i = 0; i < count; ++i) {
-		advance(lexer);
-	}
-}
-
-bool startsComment(const Lexer& lexer, char second) {
-	return peekChar(lexer, 0) == '/' && peekChar(lexer, 1) == second;
-}
-
-void skipLineComment(Lexer& lexer) {
-	while (peekChar(lexer, 0) != '\n' && peekChar(lexer, 0) != '\0') {
-		advance(lexer);
-	}
-}
-
-void skipBlockComment(Lexer& lexer) {
-	const Location start = lexer.location;
-	advanceBy(lexer, 2);
-	while (!(peekChar(lexer, 0) == '*' && peekChar(lexer, 1) == '/')) {
-		if (peekChar(lexer, 0) == '\0') {
-			fail(start, "comment never ends");
-			return;
-		}
-		advance(lexer);
-	}
-	advanceBy(lexer, 2);
-}
-
-bool isSpace(char c) {
-	return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-}
-
-void skipSpace(Lexer& lexer) {
-	while (!failed()) {
-		if (startsComment(lexer, '/')) {
-			skipLineComment(lexer);
-			continue;
-		}
-		if (startsComment(lexer, '*')) {
-			skipBlockComment(lexer);
-			continue;
-		}
-		if (!isSpace(peekChar(lexer, 0))) {
-			return;
-		}
-		advance(lexer);
-	}
-}
-
-bool isDigit(char c) {
-	return c >= '0' && c <= '9';
-}
-
-bool isNameChar(char c) {
-	return isDigit(c) || c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-}
-
-bool isHex(char c) {
-	return isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-}
-
-std::string takeWhile(Lexer& lexer, bool (*keep)(char)) {
-	const std::size_t start = lexer.at;
-	while (keep(peekChar(lexer, 0))) {
-		advance(lexer);
-	}
-	return lexer.text.substr(start, lexer.at - start);
-}
-
-void takeFraction(Lexer& lexer) {
-	if (peekChar(lexer, 0) == '.' && isDigit(peekChar(lexer, 1))) {
-		advance(lexer);
-		takeWhile(lexer, isDigit);
-	}
-}
-
-void takeExponent(Lexer& lexer) {
-	const char e            = peekChar(lexer, 0);
-	const char sign         = peekChar(lexer, 1);
-	const bool signedDigits = (sign == '+' || sign == '-') && isDigit(peekChar(lexer, 2));
-	if ((e == 'e' || e == 'E') && (isDigit(sign) || signedDigits)) {
-		advanceBy(lexer, 2);
-		takeWhile(lexer, isDigit);
-	}
-}
-
-Token lexNumber(Lexer& lexer) {
-	const Location location = lexer.location;
-	const std::size_t start = lexer.at;
-	takeWhile(lexer, isDigit);
-	takeFraction(lexer);
-	takeExponent(lexer);
-	const std::string text = lexer.text.substr(start, lexer.at - start);
-	return Token {
-		.kind     = TokenKind::Number,
-		.text     = text,
-		.number   = std::stod(text),
-		.location = location,
-	};
-}
-
-Token lexColour(Lexer& lexer) {
-	const Location location = lexer.location;
-	advance(lexer);
-	const std::string digits = takeWhile(lexer, isHex);
-	if (digits.size() != 6) {
-		fail(location, "a colour is # and six hex digits");
-	}
-	return Token {
-		.kind     = TokenKind::Colour,
-		.text     = digits,
-		.number   = 0,
-		.location = location,
-	};
-}
-
-Token lexString(Lexer& lexer) {
-	const Location location = lexer.location;
-	advance(lexer);
-	const std::size_t start = lexer.at;
-	while (peekChar(lexer, 0) != '"') {
-		if (peekChar(lexer, 0) == '\0' || peekChar(lexer, 0) == '\n') {
-			fail(location, "string never ends");
-			break;
-		}
-		advance(lexer);
-	}
-	const std::string text = lexer.text.substr(start, lexer.at - start);
-	advance(lexer);
-	return Token {
-		.kind     = TokenKind::String,
-		.text     = text,
-		.number   = 0,
-		.location = location,
-	};
-}
-
-std::optional<Token> lexPair(Lexer& lexer) {
-	const Location location = lexer.location;
-	const std::string pair  = { peekChar(lexer, 0), peekChar(lexer, 1) };
-	for (const char* two : { "..", "==", "!=", "<=", ">=", "&&", "||" }) {
-		if (pair == two) {
-			advanceBy(lexer, 2);
-			return Token {
-				.kind     = TokenKind::Symbol,
-				.text     = pair,
-				.number   = 0,
-				.location = location,
-			};
-		}
-	}
-	return std::nullopt;
-}
-
-Token lexSymbol(Lexer& lexer) {
-	if (std::optional<Token> pair = lexPair(lexer)) {
-		return *pair;
-	}
-	const Location location = lexer.location;
-	const char c            = peekChar(lexer, 0);
-	if (std::string("(){}[],;=+-*/<>!.").find(c) == std::string::npos) {
-		fail(location, std::string("unexpected character '") + c + "'");
-	}
-	advance(lexer);
-	return Token {
-		.kind     = TokenKind::Symbol,
-		.text     = std::string(1, c),
-		.number   = 0,
-		.location = location,
-	};
-}
-
-Token lexName(Lexer& lexer) {
-	const Location location = lexer.location;
-	return Token {
-		.kind     = TokenKind::Name,
-		.text     = takeWhile(lexer, isNameChar),
-		.number   = 0,
-		.location = location,
-	};
-}
-
-Token endToken(const Lexer& lexer) {
-	return Token {
-		.kind     = TokenKind::End,
-		.text     = {},
-		.number   = 0,
-		.location = lexer.location,
-	};
-}
-
-Token lexToken(Lexer& lexer) {
-	const char c = peekChar(lexer, 0);
-	if (c == '\0') {
-		return endToken(lexer);
-	}
-	if (isDigit(c)) {
-		return lexNumber(lexer);
-	}
-	if (isNameChar(c)) {
-		return lexName(lexer);
-	}
-	if (c == '#') {
-		return lexColour(lexer);
-	}
-	if (c == '"') {
-		return lexString(lexer);
-	}
-	return lexSymbol(lexer);
-}
-
-std::vector<Token> tokenize(const std::string& text, const std::string* file) {
-	Lexer lexer = {
-		.text     = text,
-		.at       = 0,
-		.location = Location {
-			.file   = file,
-			.line   = 1,
-			.column = 1,
-		},
-	};
-
-	std::vector<Token> tokens;
-	while (true) {
-		skipSpace(lexer);
-		tokens.push_back(failed() ? endToken(lexer) : lexToken(lexer));
-		if (tokens.back().kind == TokenKind::End) {
-			return tokens;
-		}
-	}
-}
 
 struct Parser {
 	const std::vector<Token>& tokens;
@@ -372,56 +85,133 @@ Expression makeExpression(ExpressionKind kind, const Location& location, const s
 		.text     = text,
 		.number   = 0,
 		.builtin  = Builtin::None,
+		.modifier = ModifierWord::None,
+		.effect   = EffectWord::None,
+		.mask     = MaskWord::None,
 		.items    = {},
 		.names    = {},
 	};
 }
 
-Builtin builtinOf(const std::string& name) {
-	static const std::unordered_map<std::string, Builtin> builtins = {
-		{ "sqrt", Builtin::SquareRoot },
-		{ "abs", Builtin::Absolute },
-		{ "floor", Builtin::Floor },
-		{ "sin", Builtin::Sine },
-		{ "cos", Builtin::Cosine },
-		{ "sign", Builtin::Sign },
-		{ "atan2", Builtin::ArcTangent },
-		{ "pow", Builtin::Power },
-		{ "min", Builtin::Minimum },
-		{ "max", Builtin::Maximum },
-		{ "clamp", Builtin::Clamp },
-		{ "mix", Builtin::Mix },
-		{ "select", Builtin::Select },
-		{ "dot", Builtin::Dot },
-		{ "cross", Builtin::Cross },
-		{ "length", Builtin::Length },
-		{ "normalize", Builtin::Normalize },
-		{ "all", Builtin::All },
-		{ "any", Builtin::Any },
-		{ "count", Builtin::Count },
-		{ "append", Builtin::Append },
-		{ "join", Builtin::Join },
-		{ "linear", Builtin::Linear },
-		{ "smooth", Builtin::Smooth },
-		{ "hash", Builtin::Hash },
-		{ "noise", Builtin::Noise },
-		{ "fbm", Builtin::FractalNoise },
-		{ "eye", Builtin::Eye },
-		{ "eye_band", Builtin::EyeBand },
-		{ "network", Builtin::Network },
-		{ "nearest", Builtin::Nearest },
-		{ "within", Builtin::Within },
-		{ "matte", Builtin::Matte },
-		{ "plastic", Builtin::Plastic },
-		{ "metal", Builtin::Metal },
-		{ "glass", Builtin::Glass },
-		{ "world", Builtin::World },
-		{ "ramp", Builtin::Ramp },
-		{ "print", Builtin::Print },
+LanguageWord languageWord(const char* text, WordRole role, std::uint8_t value) {
+	return LanguageWord {
+		.text  = text,
+		.role  = role,
+		.value = value,
+	};
+}
+
+const std::vector<LanguageWord>& languageWords() {
+	static const std::vector<LanguageWord> words = {
+		languageWord("import", WordRole::Keyword, std::uint8_t(Keyword::Import)),
+		languageWord("let", WordRole::Keyword, std::uint8_t(Keyword::Let)),
+		languageWord("for", WordRole::Keyword, std::uint8_t(Keyword::For)),
+		languageWord("if", WordRole::Keyword, std::uint8_t(Keyword::If)),
+		languageWord("return", WordRole::Keyword, std::uint8_t(Keyword::Return)),
+		languageWord("surface", WordRole::Keyword, std::uint8_t(Keyword::Surface)),
+		languageWord("shape", WordRole::Keyword, std::uint8_t(Keyword::Shape)),
+		languageWord("function", WordRole::Keyword, std::uint8_t(Keyword::Function)),
+		languageWord("with", WordRole::Keyword, std::uint8_t(Keyword::With)),
+		languageWord("sqrt", WordRole::Builtin, std::uint8_t(Builtin::SquareRoot)),
+		languageWord("abs", WordRole::Builtin, std::uint8_t(Builtin::Absolute)),
+		languageWord("floor", WordRole::Builtin, std::uint8_t(Builtin::Floor)),
+		languageWord("sin", WordRole::Builtin, std::uint8_t(Builtin::Sine)),
+		languageWord("cos", WordRole::Builtin, std::uint8_t(Builtin::Cosine)),
+		languageWord("sign", WordRole::Builtin, std::uint8_t(Builtin::Sign)),
+		languageWord("atan2", WordRole::Builtin, std::uint8_t(Builtin::ArcTangent)),
+		languageWord("pow", WordRole::Builtin, std::uint8_t(Builtin::Power)),
+		languageWord("min", WordRole::Builtin, std::uint8_t(Builtin::Minimum)),
+		languageWord("max", WordRole::Builtin, std::uint8_t(Builtin::Maximum)),
+		languageWord("clamp", WordRole::Builtin, std::uint8_t(Builtin::Clamp)),
+		languageWord("mix", WordRole::Builtin, std::uint8_t(Builtin::Mix)),
+		languageWord("select", WordRole::Builtin, std::uint8_t(Builtin::Select)),
+		languageWord("dot", WordRole::Builtin, std::uint8_t(Builtin::Dot)),
+		languageWord("cross", WordRole::Builtin, std::uint8_t(Builtin::Cross)),
+		languageWord("length", WordRole::Builtin, std::uint8_t(Builtin::Length)),
+		languageWord("normalize", WordRole::Builtin, std::uint8_t(Builtin::Normalize)),
+		languageWord("all", WordRole::Builtin, std::uint8_t(Builtin::All)),
+		languageWord("any", WordRole::Builtin, std::uint8_t(Builtin::Any)),
+		languageWord("count", WordRole::Builtin, std::uint8_t(Builtin::Count)),
+		languageWord("append", WordRole::Builtin, std::uint8_t(Builtin::Append)),
+		languageWord("join", WordRole::Builtin, std::uint8_t(Builtin::Join)),
+		languageWord("linear", WordRole::Builtin, std::uint8_t(Builtin::Linear)),
+		languageWord("smooth", WordRole::Builtin, std::uint8_t(Builtin::Smooth)),
+		languageWord("hash", WordRole::Builtin, std::uint8_t(Builtin::Hash)),
+		languageWord("noise", WordRole::Builtin, std::uint8_t(Builtin::Noise)),
+		languageWord("fbm", WordRole::Builtin, std::uint8_t(Builtin::FractalNoise)),
+		languageWord("eye", WordRole::Builtin, std::uint8_t(Builtin::Eye)),
+		languageWord("eye_band", WordRole::Builtin, std::uint8_t(Builtin::EyeBand)),
+		languageWord("network", WordRole::Builtin, std::uint8_t(Builtin::Network)),
+		languageWord("nearest", WordRole::Builtin, std::uint8_t(Builtin::Nearest)),
+		languageWord("within", WordRole::Builtin, std::uint8_t(Builtin::Within)),
+		languageWord("matte", WordRole::Builtin, std::uint8_t(Builtin::Matte)),
+		languageWord("plastic", WordRole::Builtin, std::uint8_t(Builtin::Plastic)),
+		languageWord("metal", WordRole::Builtin, std::uint8_t(Builtin::Metal)),
+		languageWord("glass", WordRole::Builtin, std::uint8_t(Builtin::Glass)),
+		languageWord("world", WordRole::Builtin, std::uint8_t(Builtin::World)),
+		languageWord("ramp", WordRole::Builtin, std::uint8_t(Builtin::Ramp)),
+		languageWord("print", WordRole::Builtin, std::uint8_t(Builtin::Print)),
+		languageWord("at", WordRole::Modifier, std::uint8_t(ModifierWord::At)),
+		languageWord("turn", WordRole::Modifier, std::uint8_t(ModifierWord::Turn)),
+		languageWord("scale", WordRole::Modifier, std::uint8_t(ModifierWord::Scale)),
+		languageWord("paint", WordRole::Modifier, std::uint8_t(ModifierWord::Paint)),
+		languageWord("coat", WordRole::Modifier, std::uint8_t(ModifierWord::Coat)),
+		languageWord("rule", WordRole::Modifier, std::uint8_t(ModifierWord::Rule)),
+		languageWord("group", WordRole::Modifier, std::uint8_t(ModifierWord::Group)),
+		languageWord("tint", WordRole::Effect, std::uint8_t(EffectWord::Tint)),
+		languageWord("shade", WordRole::Effect, std::uint8_t(EffectWord::Shade)),
+		languageWord("rough", WordRole::Effect, std::uint8_t(EffectWord::Rough)),
+		languageWord("polish", WordRole::Effect, std::uint8_t(EffectWord::Polish)),
+		languageWord("wet", WordRole::Effect, std::uint8_t(EffectWord::Wet)),
+		languageWord("glow", WordRole::Effect, std::uint8_t(EffectWord::Glow)),
+		languageWord("bump", WordRole::Effect, std::uint8_t(EffectWord::Bump)),
+		languageWord("above", WordRole::Mask, std::uint8_t(MaskWord::Above)),
+		languageWord("below", WordRole::Mask, std::uint8_t(MaskWord::Below)),
+		languageWord("facing", WordRole::Mask, std::uint8_t(MaskWord::Facing)),
+		languageWord("inside", WordRole::Mask, std::uint8_t(MaskWord::Inside)),
+		languageWord("along", WordRole::Mask, std::uint8_t(MaskWord::Along)),
+		languageWord("merge", WordRole::Join, std::uint8_t(JoinWord::Merge)),
+		languageWord("cut", WordRole::Join, std::uint8_t(JoinWord::Cut)),
+		languageWord("clip", WordRole::Join, std::uint8_t(JoinWord::Clip)),
+		languageWord("repeat", WordRole::Join, std::uint8_t(JoinWord::Repeat)),
+		languageWord("render", WordRole::Setting, std::uint8_t(SettingWord::Render)),
+		languageWord("camera", WordRole::Setting, std::uint8_t(SettingWord::Camera)),
+		languageWord("grade", WordRole::Setting, std::uint8_t(SettingWord::Grade)),
+		languageWord("clip", WordRole::Setting, std::uint8_t(SettingWord::Clip)),
+		languageWord("clouds", WordRole::Setting, std::uint8_t(SettingWord::Clouds)),
+		languageWord("stars", WordRole::Setting, std::uint8_t(SettingWord::Stars)),
+		languageWord("sky", WordRole::Setting, std::uint8_t(SettingWord::Sky)),
+		languageWord("light", WordRole::Setting, std::uint8_t(SettingWord::Light)),
 	};
 
-	const auto found = builtins.find(name);
-	return found == builtins.end() ? Builtin::None : found->second;
+	return words;
+}
+
+std::uint8_t wordValue(const std::string& text, WordRole role) {
+	static const std::unordered_multimap<std::string, LanguageWord> index = [] {
+		std::unordered_multimap<std::string, LanguageWord> words;
+		for (const LanguageWord& word : languageWords()) {
+			words.emplace(word.text, word);
+		}
+		return words;
+	}();
+
+	const auto [first, last] = index.equal_range(text);
+	for (auto found = first; found != last; ++found) {
+		if (found->second.role == role) {
+			return found->second.value;
+		}
+	}
+	return 0;
+}
+
+bool reservedWord(const std::string& name) {
+	const bool called = wordValue(name, WordRole::Builtin) != 0 || wordValue(name, WordRole::Modifier) != 0;
+	return name == "pi" || called || wordValue(name, WordRole::Effect) != 0 || wordValue(name, WordRole::Mask) != 0;
+}
+
+Builtin builtinOf(const std::string& name) {
+	return Builtin(wordValue(name, WordRole::Builtin));
 }
 
 bool isNamedArgument(const Parser& parser) {
@@ -458,9 +248,9 @@ void parseFilter(Parser& parser, Expression& comprehension) {
 	}
 }
 
-Expression parseComprehension(Parser& parser, const Expression& element) {
+Expression parseComprehension(Parser& parser, Expression element) {
 	Expression comprehension = makeExpression(ExpressionKind::Comprehension, element.location, "");
-	comprehension.items      = { element };
+	comprehension.items.push_back(std::move(element));
 	expectWord(parser, "for");
 	do {
 		comprehension.names.push_back(expectName(parser));
@@ -479,7 +269,7 @@ Expression parseList(Parser& parser, const Location& location) {
 	}
 	list.items.push_back(parseExpression(parser));
 	if (isName(peekToken(parser, 0), "for")) {
-		return parseComprehension(parser, list.items[0]);
+		return parseComprehension(parser, std::move(list.items[0]));
 	}
 	while (continues(parser, "]")) {
 		list.items.push_back(parseExpression(parser));
@@ -524,6 +314,9 @@ Expression parsePrimary(Parser& parser) {
 			.text     = {},
 			.number   = token.number,
 			.builtin  = Builtin::None,
+			.modifier = ModifierWord::None,
+			.effect   = EffectWord::None,
+			.mask     = MaskWord::None,
 			.items    = {},
 			.names    = {},
 		};
@@ -545,16 +338,17 @@ Expression parsePrimary(Parser& parser) {
 	return makeExpression(ExpressionKind::Number, token.location, "");
 }
 
-Expression parseIndex(Parser& parser, const Expression& target) {
+Expression parseIndex(Parser& parser, Expression target) {
 	Expression index = makeExpression(ExpressionKind::Index, target.location, "");
-	index.items      = { target, parseExpression(parser) };
+	index.items.push_back(std::move(target));
+	index.items.push_back(parseExpression(parser));
 	expect(parser, "]");
 	return index;
 }
 
-Expression parseMember(Parser& parser, const Expression& target) {
+Expression parseMember(Parser& parser, Expression target) {
 	Expression member = makeExpression(ExpressionKind::Member, target.location, expectName(parser));
-	member.items      = { target };
+	member.items.push_back(std::move(target));
 	return member;
 }
 
@@ -562,17 +356,20 @@ Expression parsePostfix(Parser& parser) {
 	Expression expression = parsePrimary(parser);
 	while (true) {
 		if (expression.kind == ExpressionKind::Name && accept(parser, "(")) {
-			expression.kind    = ExpressionKind::Call;
-			expression.builtin = builtinOf(expression.text);
+			expression.kind     = ExpressionKind::Call;
+			expression.builtin  = builtinOf(expression.text);
+			expression.modifier = ModifierWord(wordValue(expression.text, WordRole::Modifier));
+			expression.effect   = EffectWord(wordValue(expression.text, WordRole::Effect));
+			expression.mask     = MaskWord(wordValue(expression.text, WordRole::Mask));
 			parseArguments(parser, expression);
 			continue;
 		}
 		if (accept(parser, "[")) {
-			expression = parseIndex(parser, expression);
+			expression = parseIndex(parser, std::move(expression));
 			continue;
 		}
 		if (accept(parser, ".")) {
-			expression = parseMember(parser, expression);
+			expression = parseMember(parser, std::move(expression));
 			continue;
 		}
 		return expression;
@@ -586,7 +383,7 @@ Expression parseUnary(Parser& parser) {
 	}
 	parser.at += 1;
 	Expression unary = makeExpression(ExpressionKind::Unary, token.location, token.text);
-	unary.items      = { parseUnary(parser) };
+	unary.items.push_back(parseUnary(parser));
 	return unary;
 }
 
@@ -615,8 +412,9 @@ Expression parseLevel(Parser& parser, std::size_t level) {
 	while (isLevelOperator(peekToken(parser, 0), level)) {
 		const Token& token = takeToken(parser);
 		Expression binary  = makeExpression(ExpressionKind::Binary, token.location, token.text);
-		binary.items       = { left, parseLevel(parser, level + 1) };
-		left               = binary;
+		binary.items.push_back(std::move(left));
+		binary.items.push_back(parseLevel(parser, level + 1));
+		left = std::move(binary);
 	}
 	return left;
 }
@@ -631,6 +429,8 @@ Statement makeStatement(StatementKind kind, const Location& location, const std:
 		.location    = location,
 		.text        = text,
 		.word        = {},
+		.join        = kind == StatementKind::Join ? JoinWord(wordValue(text, WordRole::Join)) : JoinWord::None,
+		.setting     = kind == StatementKind::Setting ? SettingWord(wordValue(text, WordRole::Setting)) : SettingWord::None,
 		.names       = {},
 		.expressions = {},
 		.body        = {},
@@ -724,7 +524,7 @@ void parseField(Parser& parser, Statement& setting) {
 
 Statement parseSetting(Parser& parser, const Location& location, const std::string& block) {
 	Statement setting = makeStatement(StatementKind::Setting, location, block);
-	if (block == "sky" || block == "light") {
+	if (setting.setting == SettingWord::Sky || setting.setting == SettingWord::Light) {
 		setting.word = expectName(parser);
 	}
 	expect(parser, "{");
@@ -734,28 +534,22 @@ Statement parseSetting(Parser& parser, const Location& location, const std::stri
 	return setting;
 }
 
-bool isOneOf(const Token& token, std::initializer_list<const char*> names) {
-	for (const char* name : names) {
-		if (isName(token, name)) {
-			return true;
-		}
-	}
-	return false;
+std::uint8_t tokenWord(const Token& token, WordRole role) {
+	return token.kind == TokenKind::Name ? wordValue(token.text, role) : 0;
 }
 
 bool isModifier(const Parser& parser) {
-	return isOneOf(peekToken(parser, 0), { "at", "turn", "scale", "paint", "coat", "rule", "group" }) && isSymbol(peekToken(parser, 1), "(");
+	return tokenWord(peekToken(parser, 0), WordRole::Modifier) != 0 && isSymbol(peekToken(parser, 1), "(");
 }
 
 bool isSetting(const Parser& parser) {
-	const Token& token = peekToken(parser, 0);
-	if (isOneOf(token, { "render", "camera", "grade", "clouds", "stars" })) {
-		return isSymbol(peekToken(parser, 1), "{");
+	switch (SettingWord(tokenWord(peekToken(parser, 0), WordRole::Setting))) {
+		case SettingWord::None: return false;
+		case SettingWord::Clip: return isSymbol(peekToken(parser, 1), "{") && peekToken(parser, 2).kind == TokenKind::Name && isSymbol(peekToken(parser, 3), "=");
+		case SettingWord::Sky:
+		case SettingWord::Light: return isSymbol(peekToken(parser, 2), "{");
+		default: return isSymbol(peekToken(parser, 1), "{");
 	}
-	if (isName(token, "clip")) {
-		return isSymbol(peekToken(parser, 1), "{") && peekToken(parser, 2).kind == TokenKind::Name && isSymbol(peekToken(parser, 3), "=");
-	}
-	return isOneOf(token, { "sky", "light" }) && isSymbol(peekToken(parser, 2), "{");
 }
 
 std::vector<Expression> parseModifiers(Parser& parser) {
@@ -811,7 +605,7 @@ Statement parsePlace(Parser& parser, const Location& location, bool block) {
 	Statement place   = makeStatement(StatementKind::Place, location, "");
 	place.expressions = parseModifiers(parser);
 	if (place.expressions.empty()) {
-		fail(location, "expected at, turn, scale, paint or coat");
+		fail(location, "expected at, turn, scale, paint, coat, rule or group");
 	}
 	if (block) {
 		place.body = parseBlock(parser);
@@ -837,46 +631,35 @@ Statement parseCall(Parser& parser, const Location& location) {
 	return call;
 }
 
-StatementKind definitionKind(const std::string& word) {
-	if (word == "surface") {
+StatementKind definitionKind(Keyword keyword) {
+	if (keyword == Keyword::Surface) {
 		return StatementKind::Surface;
 	}
-	return word == "shape" ? StatementKind::Shape : StatementKind::Function;
+	return keyword == Keyword::Shape ? StatementKind::Shape : StatementKind::Function;
 }
 
 std::optional<Statement> parseKeyword(Parser& parser) {
-	const Token& token                          = peekToken(parser, 0);
-	const Location location                     = token.location;
-	const std::string word                      = token.kind == TokenKind::Name ? token.text : "";
-	static const std::set<std::string> keywords = { "import", "let", "for", "if", "return", "surface", "shape", "function", "with" };
-	if (!keywords.contains(word)) {
+	const Token& token      = peekToken(parser, 0);
+	const Location location = token.location;
+	const Keyword keyword   = Keyword(tokenWord(token, WordRole::Keyword));
+	if (keyword == Keyword::None) {
 		return std::nullopt;
 	}
 	parser.at += 1;
-	if (word == "import") {
-		return parseImport(parser, location);
+	switch (keyword) {
+		case Keyword::Import: return parseImport(parser, location);
+		case Keyword::Let: return parseLet(parser, location);
+		case Keyword::For: return parseFor(parser, location);
+		case Keyword::If: return parseIf(parser, location);
+		case Keyword::Return: return parseReturn(parser, location);
+		case Keyword::With: return parsePlace(parser, location, true);
+		default: return parseDefinition(parser, definitionKind(keyword), location);
 	}
-	if (word == "let") {
-		return parseLet(parser, location);
-	}
-	if (word == "for") {
-		return parseFor(parser, location);
-	}
-	if (word == "if") {
-		return parseIf(parser, location);
-	}
-	if (word == "return") {
-		return parseReturn(parser, location);
-	}
-	if (word == "with") {
-		return parsePlace(parser, location, true);
-	}
-	return parseDefinition(parser, definitionKind(word), location);
 }
 
 Statement parseStatement(Parser& parser) {
 	if (std::optional<Statement> keyword = parseKeyword(parser)) {
-		return *keyword;
+		return std::move(*keyword);
 	}
 	const Token& token = peekToken(parser, 0);
 	if (isSetting(parser)) {
@@ -886,11 +669,12 @@ Statement parseStatement(Parser& parser) {
 	if (isModifier(parser)) {
 		return parsePlace(parser, token.location, false);
 	}
-	if (isOneOf(token, { "merge", "cut", "clip" })) {
-		return parseJoin(parser, token.location);
-	}
-	if (isOneOf(token, { "repeat" })) {
+	const JoinWord join = JoinWord(tokenWord(token, WordRole::Join));
+	if (join == JoinWord::Repeat) {
 		return parseRepeat(parser, token.location);
+	}
+	if (join != JoinWord::None) {
+		return parseJoin(parser, token.location);
 	}
 	if (isName(token, "tiles") && isSymbol(peekToken(parser, 1), "(")) {
 		return parseTiles(parser, token.location);

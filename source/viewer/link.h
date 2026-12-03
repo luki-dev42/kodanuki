@@ -3,7 +3,6 @@
 #include "core/options.h"
 #include "plugins/geometry/tree/world.h"
 #include "sdf/scene.h"
-#include "syntax/evaluator.h"
 #include "viewer/builders.h"
 #include "viewer/leaves.h"
 #include "viewer/options.h"

@@ -1,13 +1,77 @@
 #include "syntax/compile.h"
 
+#include "syntax/evaluator.h"
+#include "syntax/expression.h"
+#include "syntax/failure.h"
+#include "syntax/operation.h"
+#include "syntax/scope.h"
+#include "syntax/value.h"
+
 #include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace kodanuki {
+
+Value slotValue(std::uint32_t slot) {
+	Value value = valueOfKind(ValueKind::Number);
+	value.slot  = std::int32_t(slot);
+	return value;
+}
+
+std::uint32_t pushStep(Compiler& compiler, const Step& step) {
+	compiler.program.steps.push_back(step);
+	return std::uint32_t(compiler.program.steps.size() - 1);
+}
+
+std::uint32_t constantSlot(Compiler& compiler, double number) {
+	const auto found = compiler.constants.find(number);
+	if (found != compiler.constants.end()) {
+		return found->second;
+	}
+
+	const Step constant = {
+		.opcode = Opcode::Constant,
+		.a      = 0,
+		.b      = 0,
+		.c      = 0,
+		.value  = number,
+		.leaf   = noLeaf,
+	};
+
+	const std::uint32_t slot = pushStep(compiler, constant);
+
+	compiler.constants[number] = slot;
+	return slot;
+}
+
+std::uint32_t slotOf(Evaluator& evaluator, const Value& value) {
+	if (value.slot >= 0) {
+		return std::uint32_t(value.slot);
+	}
+	return constantSlot(*evaluator.compiler, value.number);
+}
+
+Value emitOperation(Evaluator& evaluator, const Operation& operation) {
+	const std::uint32_t a = slotOf(evaluator, operation.a);
+	const std::uint32_t b = slotOf(evaluator, operation.b);
+	const std::uint32_t c = slotOf(evaluator, operation.c);
+
+	const Step step = {
+		.opcode = operation.opcode,
+		.a      = std::uint16_t(a),
+		.b      = std::uint16_t(b),
+		.c      = std::uint16_t(c),
+		.value  = 0,
+		.leaf   = noLeaf,
+	};
+
+	return slotValue(pushStep(*evaluator.compiler, step));
+}
 
 bool isRuntime(const Value& value) {
 	if (value.kind == ValueKind::Number) {
@@ -19,20 +83,20 @@ bool isRuntime(const Value& value) {
 	return std::all_of(value.items.begin(), value.items.end(), isRuntime);
 }
 
-bool holdsRecord(const Value& value) {
-	return value.kind == ValueKind::Record || std::any_of(value.items.begin(), value.items.end(), holdsRecord);
+bool holdsKind(const Value& value, ValueKind kind) {
+	return value.kind == kind || std::any_of(value.items.begin(), value.items.end(), [&](const Value& item) {
+			   return holdsKind(item, kind);
+		   });
 }
 
-bool holdsCoat(const Value& value) {
-	return value.kind == ValueKind::Coat || std::any_of(value.items.begin(), value.items.end(), holdsCoat);
-}
-
-bool holdsNetwork(const Value& value) {
-	return value.kind == ValueKind::Network || std::any_of(value.items.begin(), value.items.end(), holdsNetwork);
+bool anyHolds(const std::vector<Value>& values, ValueKind kind) {
+	return std::any_of(values.begin(), values.end(), [&](const Value& value) {
+		return holdsKind(value, kind);
+	});
 }
 
 bool unpassable(const Value& argument) {
-	return holdsRecord(argument) && !isRuntime(argument);
+	return holdsKind(argument, ValueKind::Record) && !isRuntime(argument);
 }
 
 void describeShape(std::ostringstream& out, const Value& value);
@@ -182,12 +246,11 @@ Compiler compileFunction(Evaluator& evaluator, const Pattern& pattern) {
 
 	const Invocation invocation = {
 		.definition = *pattern.function,
-		.arguments  = arguments,
 		.context    = rootContext(),
 		.location   = pattern.location,
 	};
 
-	const Value result = inlineFunction(evaluator, invocation);
+	const Value result = inlineFunction(evaluator, invocation, std::move(arguments));
 	if (result.kind != ValueKind::Number) {
 		fail(pattern.function->location, pattern.function->text + " must return a number");
 	}
@@ -229,7 +292,7 @@ std::uint32_t specialise(Evaluator& evaluator, const Pattern& pattern) {
 	if (failed()) {
 		return 0;
 	}
-	if (std::any_of(pattern.arguments.begin(), pattern.arguments.end(), holdsNetwork)) {
+	if (anyHolds(pattern.arguments, ValueKind::Network)) {
 		fail(pattern.location, "a surface takes no network");
 		return 0;
 	}
@@ -237,7 +300,7 @@ std::uint32_t specialise(Evaluator& evaluator, const Pattern& pattern) {
 		fail(pattern.location, "a record passed to a surface holds only numbers and lists of numbers");
 		return 0;
 	}
-	if (std::any_of(pattern.arguments.begin(), pattern.arguments.end(), holdsCoat)) {
+	if (anyHolds(pattern.arguments, ValueKind::Coat)) {
 		fail(pattern.location, "a surface takes no coat");
 		return 0;
 	}

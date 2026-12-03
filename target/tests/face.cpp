@@ -5,7 +5,6 @@
 #include "plugins/geometry/tree/quadric.h"
 #include "plugins/transport/paths/paths.h"
 #include "sdf/scene.h"
-#include "syntax/evaluator.h"
 
 #include <algorithm>
 #include <array>

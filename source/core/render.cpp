@@ -3,6 +3,7 @@
 #include "core/camera.h"
 #include "core/frame.h"
 #include "sdf/compare.h"
+#include "syntax/evaluator.h"
 
 #include <algorithm>
 #include <cstdio>

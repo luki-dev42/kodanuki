@@ -1,6 +1,5 @@
 #include "core/options.h"
 #include "sdf/scene.h"
-#include "syntax/evaluator.h"
 
 #include <cstdint>
 #include <cstdio>

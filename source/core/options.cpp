@@ -1,5 +1,7 @@
 #include "core/options.h"
 
+#include "syntax/evaluator.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>

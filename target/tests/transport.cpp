@@ -8,7 +8,7 @@
 #include "plugins/transport/paths/material/microfacet.h"
 #include "plugins/transport/paths/paths.h"
 #include "plugins/transport/paths/strategy.h"
-#include "syntax/evaluator.h"
+#include "sdf/scene.h"
 
 #include <cmath>
 #include <cstdio>

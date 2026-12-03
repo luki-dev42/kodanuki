@@ -228,6 +228,260 @@ enum class Builtin : std::uint8_t {
 };
 
 /**
+ * What part a word of the scene language plays.
+ */
+enum class WordRole : std::uint8_t {
+	/**
+	 * A keyword that starts a statement, as `let`.
+	 */
+	Keyword,
+	/**
+	 * A built-in function (Builtin), as `sqrt`.
+	 */
+	Builtin,
+	/**
+	 * A modifier before a statement, as `at`.
+	 */
+	Modifier,
+	/**
+	 * What a coat does, as `tint`.
+	 */
+	Effect,
+	/**
+	 * Where a coat lies, as `above`.
+	 */
+	Mask,
+	/**
+	 * A join of a block's shapes, as `merge`, or `repeat`.
+	 */
+	Join,
+	/**
+	 * A block of settings, as `render`.
+	 */
+	Setting,
+};
+
+/**
+ * A keyword that starts a statement.
+ */
+enum class Keyword : std::uint8_t {
+	/**
+	 * No keyword.
+	 */
+	None,
+	/**
+	 * `import`.
+	 */
+	Import,
+	/**
+	 * `let`.
+	 */
+	Let,
+	/**
+	 * `for`.
+	 */
+	For,
+	/**
+	 * `if`.
+	 */
+	If,
+	/**
+	 * `return`.
+	 */
+	Return,
+	/**
+	 * `surface`.
+	 */
+	Surface,
+	/**
+	 * `shape`.
+	 */
+	Shape,
+	/**
+	 * `function`.
+	 */
+	Function,
+	/**
+	 * `with`, before modifiers and a block.
+	 */
+	With,
+};
+
+/**
+ * A modifier, which places, paints or coats the shapes of the statement after it.
+ */
+enum class ModifierWord : std::uint8_t {
+	/**
+	 * No modifier: a call of anything else, or not a call.
+	 */
+	None,
+	/**
+	 * `at`.
+	 */
+	At,
+	/**
+	 * `turn`.
+	 */
+	Turn,
+	/**
+	 * `scale`.
+	 */
+	Scale,
+	/**
+	 * `paint`.
+	 */
+	Paint,
+	/**
+	 * `coat`, which is also a value.
+	 */
+	Coat,
+	/**
+	 * `rule`.
+	 */
+	Rule,
+	/**
+	 * `group`.
+	 */
+	Group,
+};
+
+/**
+ * What a coat does, the first argument of `coat`.
+ */
+enum class EffectWord : std::uint8_t {
+	/**
+	 * No effect: a call of anything else, or not a call.
+	 */
+	None,
+	/**
+	 * `tint`.
+	 */
+	Tint,
+	/**
+	 * `shade`.
+	 */
+	Shade,
+	/**
+	 * `rough`.
+	 */
+	Rough,
+	/**
+	 * `polish`.
+	 */
+	Polish,
+	/**
+	 * `wet`.
+	 */
+	Wet,
+	/**
+	 * `glow`.
+	 */
+	Glow,
+	/**
+	 * `bump`.
+	 */
+	Bump,
+};
+
+/**
+ * Where a coat lies, the second argument of `coat`.
+ */
+enum class MaskWord : std::uint8_t {
+	/**
+	 * No mask word: a call of anything else, or not a call.
+	 */
+	None,
+	/**
+	 * `above`.
+	 */
+	Above,
+	/**
+	 * `below`.
+	 */
+	Below,
+	/**
+	 * `facing`.
+	 */
+	Facing,
+	/**
+	 * `inside`.
+	 */
+	Inside,
+	/**
+	 * `along`.
+	 */
+	Along,
+};
+
+/**
+ * How a join statement joins its block's shapes.
+ */
+enum class JoinWord : std::uint8_t {
+	/**
+	 * Not a join.
+	 */
+	None,
+	/**
+	 * `merge`.
+	 */
+	Merge,
+	/**
+	 * `cut`.
+	 */
+	Cut,
+	/**
+	 * `clip`.
+	 */
+	Clip,
+	/**
+	 * `repeat`.
+	 */
+	Repeat,
+};
+
+/**
+ * Which block of settings a setting statement is.
+ */
+enum class SettingWord : std::uint8_t {
+	/**
+	 * Not a setting.
+	 */
+	None,
+	/**
+	 * `render`.
+	 */
+	Render,
+	/**
+	 * `camera`.
+	 */
+	Camera,
+	/**
+	 * `grade`.
+	 */
+	Grade,
+	/**
+	 * `clip`.
+	 */
+	Clip,
+	/**
+	 * `clouds`.
+	 */
+	Clouds,
+	/**
+	 * `stars`.
+	 */
+	Stars,
+	/**
+	 * `sky`.
+	 */
+	Sky,
+	/**
+	 * `light`.
+	 */
+	Light,
+};
+
+/**
  * What kind of statement a node of the syntax tree is.
  */
 enum class StatementKind : std::uint8_t {
@@ -297,6 +551,26 @@ enum class StatementKind : std::uint8_t {
 };
 
 /**
+ * A word of the scene language, as the one table of words holds it
+ * (languageWords()).
+ */
+struct LanguageWord {
+	/**
+	 * The word as written.
+	 */
+	std::string text;
+	/**
+	 * The part it plays; a word may stand in the table once for each part.
+	 */
+	WordRole role;
+	/**
+	 * Its value in the enum of its role (Keyword, Builtin, ModifierWord,
+	 * EffectWord, MaskWord, JoinWord or SettingWord), never None.
+	 */
+	std::uint8_t value;
+};
+
+/**
  * Where something stands in a scene file.
  */
 struct Location {
@@ -340,6 +614,18 @@ struct Expression {
 	 */
 	Builtin builtin;
 	/**
+	 * The modifier a call names, None for any other expression.
+	 */
+	ModifierWord modifier;
+	/**
+	 * The coat effect a call names, None for any other expression.
+	 */
+	EffectWord effect;
+	/**
+	 * The coat mask a call names, None for any other expression.
+	 */
+	MaskWord mask;
+	/**
 	 * The operands, elements or arguments, as its kind says.
 	 */
 	std::vector<Expression> items;
@@ -372,6 +658,14 @@ struct Statement {
 	 */
 	std::string word;
 	/**
+	 * How a join statement joins, None for any other statement.
+	 */
+	JoinWord join;
+	/**
+	 * Which block a setting statement is, None for any other statement.
+	 */
+	SettingWord setting;
+	/**
 	 * The loop variables, parameters or field names, as its kind says.
 	 */
 	std::vector<std::string> names;
@@ -394,36 +688,33 @@ struct Statement {
 std::vector<Statement> parseSource(const std::string& text, const std::string* file);
 
 /**
+ * Return every word of the scene language with the part it plays: the
+ * one table the parser and the evaluator read.
+ */
+const std::vector<LanguageWord>& languageWords();
+
+/**
+ * Return the value a word has in the enum of a role, 0 (None) where the
+ * word plays no such part.
+ *
+ * @param text The word.
+ * @param role The role.
+ */
+std::uint8_t wordValue(const std::string& text, WordRole role);
+
+/**
+ * Return whether a name is reserved for the language and cannot name a
+ * definition: `pi`, a built-in, a modifier, a coat effect or a coat mask.
+ *
+ * @param name The name.
+ */
+bool reservedWord(const std::string& name);
+
+/**
  * Return the built-in a call of this name makes, None for any other name.
  *
  * @param name The name.
  */
 Builtin builtinOf(const std::string& name);
-
-/**
- * Note an error of the load running on this thread as
- * `file:line:column: message`, unless that load has met one already.
- *
- * The first error is the load's result (rule 19): the caller returns at
- * once with a neutral value, the parser then sees only the end of the
- * text, and the evaluator runs no further statement or expression, so
- * the load ends quickly and loadScene returns the error as a value.
- *
- * @param location Where the error stands.
- * @param message What is wrong.
- */
-void fail(const Location& location, const std::string& message);
-
-/**
- * Whether the load running on this thread has met an error.
- */
-bool failed();
-
-/**
- * Return the first error the load running on this thread met, empty
- * when it met none, and forget it, so the thread's next load starts
- * clean.
- */
-std::string takenFailure();
 
 }

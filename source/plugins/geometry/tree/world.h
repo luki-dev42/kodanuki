@@ -3,7 +3,7 @@
 #include "core/options.h"
 #include "plugins/geometry/tree/detail.h"
 #include "plugins/geometry/tree/tree.h"
-#include "syntax/evaluator.h"
+#include "sdf/scene.h"
 
 namespace kodanuki {
 

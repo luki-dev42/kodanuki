@@ -6,7 +6,7 @@
 #include "plugins/feature/scattering/scattering.h"
 #include "plugins/transport/paths/material/material.h"
 #include "plugins/transport/paths/paths.h"
-#include "syntax/evaluator.h"
+#include "sdf/scene.h"
 
 #include <algorithm>
 #include <cmath>

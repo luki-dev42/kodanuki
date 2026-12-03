@@ -3,6 +3,7 @@
 #include "plugins/geometry/tree/lazy.h"
 #include "plugins/geometry/tree/walk.h"
 #include "sdf/compare.h"
+#include "syntax/evaluator.h"
 
 #include <cstdio>
 #include <limits>

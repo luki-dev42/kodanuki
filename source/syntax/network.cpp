@@ -1,6 +1,10 @@
 #include "syntax/network.h"
 
 #include "sdf/compare.h"
+#include "syntax/builtins.h"
+#include "syntax/expression.h"
+#include "syntax/failure.h"
+#include "syntax/value.h"
 
 #include <algorithm>
 #include <bit>
@@ -544,6 +548,86 @@ Value withinValue(const Network& network, const NetworkBox& box) {
 		items.push_back(segmentRecord(network, segment));
 	}
 	return listValue(std::move(items));
+}
+
+bool namedOnly(const Call& call, const std::string& name) {
+	return call.arguments.named.empty() || (call.arguments.named.size() == 1 && call.arguments.named.contains(name));
+}
+
+double networkSpacing(const Call& call) {
+	const auto found = call.arguments.named.find("spacing");
+	return found == call.arguments.named.end() ? 8 : loadedNumber(found->second, call);
+}
+
+Value madeNetwork(const Call& call) {
+	if (call.arguments.positional.size() != 1 || !namedOnly(call, "spacing")) {
+		fail(call.expression.location, "network takes a list of lines and a spacing");
+		return numberValue(0);
+	}
+
+	const NetworkSource source = {
+		.lines    = call.arguments.positional[0],
+		.spacing  = networkSpacing(call),
+		.key      = valueKey(call.arguments.positional[0]),
+		.location = call.expression.location,
+	};
+
+	const std::shared_ptr<const Network> network = failed() ? nullptr : builtNetwork(source);
+	return network ? networkValue(network) : numberValue(0);
+}
+
+bool networkCall(const Call& call, std::size_t least, std::size_t most) {
+	const std::vector<Value>& positional = call.arguments.positional;
+	const bool counted                   = positional.size() >= least && positional.size() <= most && call.arguments.named.empty();
+	return counted && positional[0].kind == ValueKind::Network;
+}
+
+std::vector<double> networkPoint(const Value& value, const Call& call) {
+	if (value.kind != ValueKind::List || (value.items.size() != 2 && value.items.size() != 3)) {
+		return {};
+	}
+	return loadedNumbers(value, call);
+}
+
+Value nearestCall(const Call& call) {
+	const std::vector<Value>& positional = call.arguments.positional;
+	const bool shaped                    = networkCall(call, 2, 3);
+	const std::vector<double> q          = shaped ? networkPoint(positional[1], call) : std::vector<double> {};
+	const double reach                   = shaped && positional.size() == 3 ? loadedNumber(positional[2], call) : std::numeric_limits<double>::infinity();
+	if (!failed() && q.empty()) {
+		fail(call.expression.location, "nearest takes a network, a point of 2 or 3 numbers and a reach");
+	}
+	if (failed()) {
+		return numberValue(0);
+	}
+
+	const NetworkQuery query = {
+		.x     = q[0],
+		.y     = q[1],
+		.reach = reach,
+	};
+
+	return nearestValue(valueNetwork(positional[0]), query);
+}
+
+Value withinCall(const Call& call) {
+	const std::vector<Value>& positional = call.arguments.positional;
+	const bool shaped                    = networkCall(call, 3, 3);
+	const std::vector<double> a          = shaped ? networkPoint(positional[1], call) : std::vector<double> {};
+	const std::vector<double> b          = shaped ? networkPoint(positional[2], call) : std::vector<double> {};
+	if (!failed() && (a.empty() || b.empty())) {
+		fail(call.expression.location, "within takes a network and two corners of 2 or 3 numbers");
+	}
+	if (failed()) {
+		return numberValue(0);
+	}
+
+	const NetworkBox box = {
+		.lower = { std::min(a[0], b[0]), std::min(a[1], b[1]) },
+		.upper = { std::max(a[0], b[0]), std::max(a[1], b[1]) },
+	};
+
+	return withinValue(valueNetwork(positional[0]), box);
 }
 
 }

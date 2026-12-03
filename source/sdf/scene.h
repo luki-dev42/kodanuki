@@ -785,7 +785,7 @@ struct TileReads {
  *
  * Its body is run for a tile when the geometry first needs the tile, on
  * whichever thread asks, from the snapshot of the file the load kept
- * (evaluatedTile(), syntax/evaluator.h).
+ * (evaluatedTile(), syntax/tiling.h).
  */
 struct TileBlock {
 	/**

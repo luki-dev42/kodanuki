@@ -1,7 +1,6 @@
 #include "core/options.h"
 #include "math/vector.h"
 #include "sdf/scene.h"
-#include "syntax/evaluator.h"
 
 #include <cstdio>
 #include <fstream>

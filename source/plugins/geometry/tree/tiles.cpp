@@ -229,18 +229,17 @@ std::optional<KeptBound> foundBound(Growth& growth, const TilePlace& place) {
 	return found->second;
 }
 
-std::uint64_t readKey(const TileBlock& block, const std::vector<std::string>& names, const math::Vector& eye);
+std::uint64_t readKey(const TileBlock& block, const NotedReads& reads, const math::Vector& eye);
 
 KeptBound keptOf(HeldTiles& tiles, const TileBlock& block, const TileBound& bound) {
-	const std::vector<std::string> names(bound.reads.begin(), bound.reads.end());
-	const std::vector<std::string>* read = &*tiles.readNames.insert(names).first;
-	block.reads->names.insert(names.begin(), names.end());
+	const NotedReads* read = &*tiles.readNames.insert(bound.reads).first;
+	block.reads->names.insert(bound.reads.names.begin(), bound.reads.names.end());
 	return KeptBound {
 		.low     = bound.low,
 		.high    = bound.high,
 		.source  = block.source,
-		.names   = read,
-		.readKey = readKey(block, names, tiles.eye),
+		.reads   = read,
+		.readKey = readKey(block, bound.reads, tiles.eye),
 	};
 }
 
@@ -464,18 +463,18 @@ std::uint64_t eyeKey(const math::Vector& eye, double step) {
 	return mixedKey(mixedKey(x, std::bit_cast<std::uint64_t>(snapped.y)), std::bit_cast<std::uint64_t>(snapped.z));
 }
 
-std::uint64_t bindingKey(const TileBlock& block, const std::string& name, const math::Vector& eye) {
-	if (const std::optional<double> step = eyeReadStep(name)) {
-		return eyeKey(eye, *step);
-	}
+std::uint64_t bindingKey(const TileBlock& block, const std::string& name) {
 	const auto found = block.bindings.find(name);
 	return found == block.bindings.end() ? noBinding : found->second;
 }
 
-std::uint64_t readKey(const TileBlock& block, const std::vector<std::string>& names, const math::Vector& eye) {
+std::uint64_t readKey(const TileBlock& block, const NotedReads& reads, const math::Vector& eye) {
 	std::uint64_t key = noBinding;
-	for (const std::string& name : names) {
-		key = mixedKey(key, bindingKey(block, name, eye));
+	for (const std::string& name : reads.names) {
+		key = mixedKey(key, bindingKey(block, name));
+	}
+	for (const double step : reads.eyeSteps) {
+		key = mixedKey(key, eyeKey(eye, step));
 	}
 	return key;
 }
@@ -485,38 +484,31 @@ math::Vector tileCorner(const TileBlock& block, const TilePlace& place) {
 	return { box.axes[0].lower, box.axes[1].lower, box.axes[2].lower };
 }
 
-std::uint64_t bandKey(const std::vector<std::string>& names, const math::Vector& eye, const math::Vector& corner) {
+std::uint64_t bandKey(const NotedReads& reads, const math::Vector& eye, const math::Vector& corner) {
 	std::uint64_t key = noBinding;
-	for (const std::string& name : names) {
-		if (bandReadStep(name)) {
-			key = mixedKey(key, bandOfRead(name, eye, corner));
-		}
+	for (const BandRead& band : reads.bands) {
+		key = mixedKey(key, bandOfRead(band, eye, corner));
 	}
 	return key;
 }
 
-void noteEyeSteps(HeldTiles& tiles, const std::vector<std::string>& names) {
-	for (const std::string& name : names) {
-		if (toleranceReadName(name)) {
-			tiles.eyeSteps.insert(levelEyeStep);
-		}
-		if (const std::optional<double> step = eyeReadStep(name)) {
-			tiles.eyeSteps.insert(*step);
-		}
-		if (const std::optional<double> step = bandReadStep(name)) {
-			tiles.eyeSteps.insert(*step);
-		}
+void noteEyeSteps(HeldTiles& tiles, const NotedReads& reads) {
+	if (reads.tolerance) {
+		tiles.eyeSteps.insert(levelEyeStep);
+	}
+	tiles.eyeSteps.insert(reads.eyeSteps.begin(), reads.eyeSteps.end());
+	for (const BandRead& band : reads.bands) {
+		tiles.eyeSteps.insert(band.step);
 	}
 }
 
 void readBindings(HeldTiles& tiles, HeldTile& tile, const TileBlock& block) {
-	const std::vector<std::string> names(tile.content.reads.begin(), tile.content.reads.end());
 	tile.source  = block.source;
-	tile.names   = &*tiles.readNames.insert(names).first;
-	tile.readKey = mixedKey(readKey(block, names, tiles.eye), bandKey(names, tiles.eye, tileCorner(block, tile.place)));
-	noteEyeSteps(tiles, names);
-	block.reads->names.insert(names.begin(), names.end());
-	tile.content.reads = {};
+	tile.reads   = &*tiles.readNames.insert(tile.content.reads).first;
+	tile.readKey = mixedKey(readKey(block, *tile.reads, tiles.eye), bandKey(*tile.reads, tiles.eye, tileCorner(block, tile.place)));
+	noteEyeSteps(tiles, *tile.reads);
+	block.reads->names.insert(tile.reads->names.begin(), tile.reads->names.end());
+	tile.content.reads = noReads();
 }
 
 void placedTile(Growth& growth, std::uint32_t number, RanTile ran, const std::vector<std::uint32_t>& slots) {
@@ -576,7 +568,7 @@ std::uint32_t takenNumber(HeldTiles& tiles, const TilePlace& place) {
 		.slots   = {},
 		.leaves  = noTileLeaves(),
 		.source  = 0,
-		.names   = nullptr,
+		.reads   = nullptr,
 		.readKey = noBinding,
 		.level   = noLevel,
 		.bytes   = 0,
@@ -677,7 +669,7 @@ TilePlace keyedPlace(const std::array<std::int64_t, 4>& key) {
 }
 
 bool staleBound(const KeptBound& bound, const TileBlock& block, const math::Vector& eye) {
-	return bound.source != block.source || readKey(block, *bound.names, eye) != bound.readKey;
+	return bound.source != block.source || readKey(block, *bound.reads, eye) != bound.readKey;
 }
 
 std::vector<std::array<std::int64_t, 4>> staleBounds(const Growth& growth) {
@@ -726,10 +718,6 @@ bool eyeMoved(const HeldTiles& tiles, const Reach& reach) {
 	});
 }
 
-bool readsTolerance(const std::vector<std::string>& names) {
-	return std::any_of(names.begin(), names.end(), toleranceReadName);
-}
-
 Box heldLevelBox(const HeldTiles& tiles, const TileBlock& block, const TilePlace& place) {
 	const Box tile   = tileBox(block, place);
 	const auto found = tiles.keptBounds.find(placeKey(place));
@@ -737,17 +725,17 @@ Box heldLevelBox(const HeldTiles& tiles, const TileBlock& block, const TilePlace
 }
 
 bool levelMoved(const HeldTiles& tiles, const HeldTile& tile, const TileBlock& block) {
-	return readsTolerance(*tile.names) && tileLevel(tiles, heldLevelBox(tiles, block, tile.place), tile.level) != tile.level;
+	return tile.reads->tolerance && tileLevel(tiles, heldLevelBox(tiles, block, tile.place), tile.level) != tile.level;
 }
 
-bool staleTile(const HeldTile& tile, const TileBlock& block, const HeldTiles& tiles, std::map<const std::vector<std::string>*, std::uint64_t>& keys) {
+bool staleTile(const HeldTile& tile, const TileBlock& block, const HeldTiles& tiles, std::map<const NotedReads*, std::uint64_t>& keys) {
 	if (tile.source != block.source || levelMoved(tiles, tile, block)) {
 		return true;
 	}
-	const auto found        = keys.find(tile.names);
-	const std::uint64_t key = found == keys.end() ? readKey(block, *tile.names, tiles.eye) : found->second;
-	keys[tile.names]        = key;
-	return mixedKey(key, bandKey(*tile.names, tiles.eye, tileCorner(block, tile.place))) != tile.readKey;
+	const auto found        = keys.find(tile.reads);
+	const std::uint64_t key = found == keys.end() ? readKey(block, *tile.reads, tiles.eye) : found->second;
+	keys[tile.reads]        = key;
+	return mixedKey(key, bandKey(*tile.reads, tiles.eye, tileCorner(block, tile.place))) != tile.readKey;
 }
 
 std::vector<KeyedObject> keyedTileObjects(const std::vector<std::uint64_t>& keys) {
@@ -864,7 +852,7 @@ std::vector<std::uint32_t> refollowedTile(Growth& growth, std::uint32_t number, 
 std::vector<std::uint32_t> staleTiles(const Tree& tree) {
 	const Growth& growth = *tree.growth;
 	std::vector<std::uint32_t> stale;
-	std::vector<std::map<const std::vector<std::string>*, std::uint64_t>> keys(growth.scene.tiles.size());
+	std::vector<std::map<const NotedReads*, std::uint64_t>> keys(growth.scene.tiles.size());
 	for (std::uint32_t number = 0; number < growth.tiles.tiles.size(); ++number) {
 		const HeldTile* tile = growth.tiles.tiles[number].get();
 		if (tile && staleTile(*tile, growth.scene.tiles[tile->place.block], growth.tiles, keys[tile->place.block])) {

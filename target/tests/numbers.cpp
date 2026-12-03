@@ -2,7 +2,6 @@
 #include "check.h"
 #include "plugins/transport/paths/paths.h"
 #include "sdf/scene.h"
-#include "syntax/evaluator.h"
 
 #include <array>
 #include <random>

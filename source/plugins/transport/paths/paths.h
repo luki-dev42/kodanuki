@@ -12,7 +12,6 @@
 #include "plugins/transport/paths/strategy.h"
 #include "plugins/transport/paths/trace.h"
 #include "sdf/scene.h"
-#include "syntax/evaluator.h"
 
 #include <cstdint>
 #include <optional>

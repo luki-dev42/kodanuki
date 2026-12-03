@@ -5,7 +5,6 @@
 #include "core/stopping.h"
 #include "sdf/scene.h"
 #include "shared/command_line.h"
-#include "syntax/evaluator.h"
 
 #include <cstdint>
 #include <optional>

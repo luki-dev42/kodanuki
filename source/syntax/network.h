@@ -1,8 +1,9 @@
 #pragma once
 
 #include "math/vector.h"
-#include "syntax/evaluator.h"
+#include "syntax/expression.h"
 #include "syntax/parser.h"
+#include "syntax/value.h"
 
 #include <cstdint>
 #include <memory>
@@ -230,5 +231,29 @@ Value nearestValue(const Network& network, const NetworkQuery& query);
  * @param box The box.
  */
 Value withinValue(const Network& network, const NetworkBox& box);
+
+/**
+ * Return `network(lines, spacing = ...)`: a network built from the lines
+ * (builtNetwork()).
+ *
+ * @param call The call and its arguments.
+ */
+Value madeNetwork(const Call& call);
+
+/**
+ * Return `nearest(network, point, reach)`: the network's nearest point
+ * to a point within the reach (nearestValue()).
+ *
+ * @param call The call and its arguments.
+ */
+Value nearestCall(const Call& call);
+
+/**
+ * Return `within(network, a, b)`: the network's segments that meet the
+ * box between two corners (withinValue()).
+ *
+ * @param call The call and its arguments.
+ */
+Value withinCall(const Call& call);
 
 }

@@ -8,7 +8,6 @@
 #include "core/step.h"
 #include "sdf/scene.h"
 #include "shared/image.h"
-#include "syntax/evaluator.h"
 
 #include <memory>
 #include <optional>

@@ -6,6 +6,8 @@
 #include "sdf/scene.h"
 #include "syntax/evaluator.h"
 #include "syntax/network.h"
+#include "syntax/tiling.h"
+#include "syntax/value.h"
 
 #include <algorithm>
 #include <array>
@@ -504,7 +506,7 @@ void checkTileBound() {
 	const LoadedScene loaded = loadScene(writeScene("tile_bound", text.c_str()), 0);
 	const TileBound bound    = evaluatedBound(loaded.file.scene, tilePlace(2, 0, 0), 1);
 	check(loaded.error.empty() && boundedBlock(loaded.file.scene.tiles.at(0)) && bound.error.empty() && bound.low == 2 && bound.high == 11, "a tile's bound is worked out per tile, with the tile's names and the functions it calls, not at the load");
-	check(bound.reads.contains("k") && !bound.reads.contains("tile") && !boundedBlock(sceneOrExit(writeScene("unbound_tiles", ballText("tiles(step = 4) {\n\tball(1);\n}\n").c_str())).scene.tiles.at(0)), "a bound notes the top-level names it read, and a block may have none");
+	check(bound.reads.names.contains("k") && !bound.reads.names.contains("tile") && !boundedBlock(sceneOrExit(writeScene("unbound_tiles", ballText("tiles(step = 4) {\n\tball(1);\n}\n").c_str())).scene.tiles.at(0)), "a bound notes the top-level names it read, and a block may have none");
 	check(boundError("eyed_bound", "[0, eye(10).z]") == ":10:25: a tile's bound may not read eye or eye_band", "a tile's bound may not read the eye");
 	check(boundError("banded_bound", "[0, eye_band(tile_origin.xy, [10], 10)]") == ":10:25: a tile's bound may not read eye or eye_band", "a tile's bound may not read the eye's band");
 	check(boundError("single_bound", "3") == ":10:25: a tile's bound is 2 numbers, [low, high]", "a tile's bound is 2 numbers");
@@ -522,7 +524,7 @@ void checkTiles() {
 	const double* moved      = second.scene.leaves[0].placement.origin;
 	check(second.error.empty() && second.scene.objectPrograms.size() == 1 && moved[0] == 8 + 13 && moved[1] == 9 && moved[2] == 2, "a tile's shapes are moved by its index times the step, from the bindings where the block stands");
 	check(first.scene.leaves[0].placement.origin[0] == 4 + 12 && stillTile(scene, tilePlace(2, 1, 0)).scene.leaves[0].placement.origin[0] == moved[0], "a tile's changes to the bindings are its own");
-	check(stillTile(scene, tilePlace(0, 0, 1)).scene.objects.empty() && first.reads.contains("n") && !first.reads.contains("tile"), "a tile may make nothing, and notes the top-level names it read");
+	check(stillTile(scene, tilePlace(0, 0, 1)).scene.objects.empty() && first.reads.names.contains("n") && !first.reads.names.contains("tile"), "a tile may make nothing, and notes the top-level names it read");
 	const std::string late = writeScene("late_tiles", ballText("tiles(step = 1) {\n\tat([after, 0, 0]) ball(1);\n}\n\nlet after = 1;\n").c_str());
 	check(stillTile(loadScene(late, 0).file.scene, tilePlace(0, 0, 0)).error == late + ":6:2: unknown name 'after'", "a tile sees no binding made after its block");
 	const std::string shaped = writeScene("shaped_material", ballText("shape red() {\n\tpaint(matte([1, 0, 0])) ball(1);\n}\n\ntiles(step = 1) {\n\tred();\n}\n").c_str());
@@ -568,12 +570,12 @@ void checkTolerance() {
 	const TileContent coarse = tileAtTolerance(scene, tilePlace(0, 0, 0), 2);
 	check(loaded.error.empty() && fine.error.empty() && fine.scene.leaves.size() == 2 && fine.scene.leaves[0].placement.origin[0] == 0.25 && fine.scene.leaves[1].placement.origin[0] == 0.5 && coarse.scene.leaves.size() == 1, "a tile, the shapes and functions it calls read the tolerance it is run with, and may leave out what is smaller");
 	check(distanceAt(fine.scene, { 3.25, 0, 0 }) == 1.75 && distanceAt(coarse.scene, { 5, 0, 0 }) == 0, "a surface a tile calls reads its tolerance, built in");
-	check(fine.reads.contains("tolerance") && toleranceReadName("tolerance") && !toleranceReadName("tile") && !eyeReadStep("tolerance"), "a tile notes that it read its tolerance");
+	check(fine.reads.tolerance && fine.reads.eyeSteps.empty() && !fine.reads.names.contains("tolerance"), "a tile notes that it read its tolerance");
 	TilePlace other = tilePlace(0, 0, 0);
 	other.block     = 1;
-	check(!tileAtTolerance(scene, other, 0.25).reads.contains("tolerance"), "a tile that reads no tolerance notes none");
+	check(!tileAtTolerance(scene, other, 0.25).reads.tolerance, "a tile that reads no tolerance notes none");
 	const TileBound bound = evaluatedBound(scene, tilePlace(0, 0, 0), 0.5);
-	check(bound.error.empty() && bound.high == 2 && bound.reads.contains("tolerance"), "a tile's bound reads the tolerance it is worked out at");
+	check(bound.error.empty() && bound.high == 2 && bound.reads.tolerance, "a tile's bound reads the tolerance it is worked out at");
 	checkToleranceErrors();
 }
 
@@ -583,7 +585,7 @@ void checkTileNames() {
 	const TileContent tile   = stillTile(loaded.file.scene, tilePlace(-3, 2, 0));
 	const double* origin     = tile.scene.leaves.at(0).placement.origin;
 	check(tile.error.empty() && origin[0] == -12 - 12 + 2 && origin[1] == 16 - 3 * 16 && origin[2] == 16, "shapes and functions a tile calls, two deep, read its index, origin and step, also for a negative index");
-	check(!tile.reads.contains("tile") && !tile.reads.contains("tile_origin") && !tile.reads.contains("tile_step"), "reading the tile's own names is no read of the top level");
+	check(!tile.reads.names.contains("tile") && !tile.reads.names.contains("tile_origin") && !tile.reads.names.contains("tile_step"), "reading the tile's own names is no read of the top level");
 	check(loadError("untiled", "at([tile.x, 0, 0]) ball(1);\n") == ":5:5: tile is known only inside tiles", "tile outside tiles is an error");
 	check(loadError("untiled_function", "function f() {\n\treturn tile_origin.x;\n}\n\nat([f(), 0, 0]) ball(1);\n") == ":6:9: tile_origin is known only inside tiles", "a function called outside tiles may not read the tile");
 	check(loadError("bound_tile", "let tile_step = 1;\nball(1);\n") == ":5:1: tile_step belongs to the tiles and may not be bound at the top level", "a top-level binding of a tile's name is an error");
@@ -608,7 +610,7 @@ void checkTopLevelFunctions() {
 	checkNear(grown);
 	const std::string tiled = writeScene("tiled_function", ballText("let k = 2;\nfunction f(a) {\n\treturn a + k;\n}\n\ntiles(step = 4) {\n\tat([f(1), 0, 0]) ball(1);\n}\n").c_str());
 	const TileContent tile  = stillTile(loadScene(tiled, 0).file.scene, tilePlace(0, 0, 0));
-	check(tile.error.empty() && tile.scene.leaves[0].placement.origin[0] == 3 && tile.reads.contains("k"), "a tile notes a top-level binding a function it calls read");
+	check(tile.error.empty() && tile.scene.leaves[0].placement.origin[0] == 3 && tile.reads.names.contains("k"), "a tile notes a top-level binding a function it calls read");
 }
 
 void checkListFunctions() {
@@ -842,7 +844,7 @@ void checkReadsInPlace() {
 	check(loadError("index_in_place", "let L = [1, 2];\nat([L[2], 0, 0]) ball(1);\n") == ":6:5: index 2 is outside the list", "an index read in place outside its list is an error");
 	const std::string tiled = writeScene("tiled_in_place", ballText("let L = [[1, 2], [3, 4]];\n\ntiles(step = 4) {\n\tat([L[1][1], 0, 0]) ball(count(L) / 2);\n}\n").c_str());
 	const TileContent tile  = stillTile(loadScene(tiled, 0).file.scene, tilePlace(1, 0, 0));
-	check(tile.error.empty() && tile.scene.leaves[0].placement.origin[0] == 8 && tile.reads.contains("L"), "a tile that reads an element of a top-level list notes the list");
+	check(tile.error.empty() && tile.scene.leaves[0].placement.origin[0] == 8 && tile.reads.names.contains("L"), "a tile that reads an element of a top-level list notes the list");
 }
 
 void checkRecords() {
@@ -852,7 +854,7 @@ void checkRecords() {
 	check(placedBy("swizzled_record", "let v = [1, 2, 3];\nlet r = { x = 7, xz = 9 };\nat([v.xz[1] + r.x * 10 + r.xz * 100, 0, 0]) ball(1);\n") == 973, "a member of a list is a swizzle, of a record a field");
 	const std::string tiled = writeScene("tiled_record", ballText("let C = { x = 2, r = 1 };\n\ntiles(step = 4) {\n\tat([C.x, 0, 0]) ball(C.r);\n}\n").c_str());
 	const TileContent tile  = stillTile(loadScene(tiled, 0).file.scene, tilePlace(1, 0, 0));
-	check(tile.error.empty() && tile.scene.leaves[0].placement.origin[0] == 6 && tile.reads.contains("C"), "a tile reads a top-level record and notes its name");
+	check(tile.error.empty() && tile.scene.leaves[0].placement.origin[0] == 6 && tile.reads.names.contains("C"), "a tile reads a top-level record and notes its name");
 	checkRecordArguments();
 	checkRecordErrors();
 }
@@ -877,7 +879,7 @@ void checkTiledCoats() {
 	const std::string path   = writeScene("tiled_coats", ballText("let wet_road = coat(wet(0.6), facing([0, 0, 1], level = 0.9));\n\ntiles(step = 4) {\n\tcoat(wet_road) at([2, 2, 2]) ball(1);\n}\n").c_str());
 	const LoadedScene loaded = loadScene(path, 0);
 	const TileContent tile   = stillTile(loaded.file.scene, tilePlace(1, 0, 0));
-	check(tile.error.empty() && woreCoats(tile.scene.leaves.at(0), { 0 }) && tile.reads.contains("wet_road"), "a tile applies a coat made before it, and its leaf carries the coat");
+	check(tile.error.empty() && woreCoats(tile.scene.leaves.at(0), { 0 }) && tile.reads.names.contains("wet_road"), "a tile applies a coat made before it, and its leaf carries the coat");
 	check(sceneWearsCoats(loaded.file.scene, loaded.file.looks) && !sceneWearsCoats(loaded.file.scene, Looks {}), "a scene with tiles and coats turns the coats on");
 }
 
@@ -934,7 +936,7 @@ void checkTiledReads() {
 	const std::string text   = readingText("surface placed(r) {\n\treturn length(p) - r - k - tile_origin.x;\n}\n\ntiles(step = 4) {\n\tplaced(1);\n\tlet k = 2;\n\tat([2, 0, 0]) placed(1);\n\tat([3, 0, 0]) direct(1);\n}\n");
 	const LoadedScene loaded = loadScene(writeScene("read_tiled", text.c_str()), 0);
 	const TileContent tile   = stillTile(loaded.file.scene, tilePlace(1, 0, 0));
-	check(tile.error.empty() && tile.scene.programs.size() == 3 && tile.reads.contains("k"), "a tile compiles a surface again when a top-level binding it read changes in the tile");
+	check(tile.error.empty() && tile.scene.programs.size() == 3 && tile.reads.names.contains("k"), "a tile compiles a surface again when a top-level binding it read changes in the tile");
 	check(distanceAt(tile.scene, { 4, 0, 0 }) == -6 && distanceAt(tile.scene, { 6, 0, 0 }) == -7, "each program in a tile keeps the top-level value and the tile origin it read");
 	const TileContent other = stillTile(loaded.file.scene, tilePlace(2, 0, 0));
 	check(distanceAt(other.scene, { 8, 0, 0 }) == -10, "another tile compiles its programs with its own origin");
@@ -1190,7 +1192,7 @@ void checkTiledNetwork() {
 	const double* top        = loaded.file.scene.leaves.at(0).placement.origin;
 	const double* tiled      = tile.scene.leaves.at(0).placement.origin;
 	check(tile.error.empty() && tiled[0] == top[0] && tiled[1] == top[1] && tiled[2] == top[2] && top[2] > 0, "a tile reading a network gets the answers the top level gets");
-	check(tile.reads.contains("ROADS"), "a tile notes the network it read");
+	check(tile.reads.names.contains("ROADS"), "a tile notes the network it read");
 	const std::uint64_t key = loaded.file.scene.tiles[0].bindings.at("ROADS");
 	check(key == loadScene(path, 0).file.scene.tiles[0].bindings.at("ROADS"), "a network's key is the same at every load");
 	const std::string spaced = writeScene("spaced_network", ballText(networkText("4") + "tiles(step = 64) {\n\tball(1);\n}\n").c_str());
@@ -1233,6 +1235,10 @@ void checkBandErrors() {
 	check(loadError("surface_band", "camera {\n\teye = [1, 2, 3];\n}\n\nsurface near(r) {\n\treturn p.x - eye_band([0, 0], [10], 1) - r;\n}\n\nnear(1);\n") == ":10:15: eye_band is not known in a surface", "eye_band in a surface is an error");
 }
 
+bool sameReads(const NotedReads& a, const NotedReads& b) {
+	return !(a < b) && !(b < a);
+}
+
 void checkBand() {
 	check(placedBy("top_band", "camera {\n\teye    = [130, -30, 7.5];\n\ttarget = [0, 0, 0];\n}\n\nat([eye_band([130, 0], [10, 20], 10) + 10 * eye_band([135, -35, 35], [1, 2], 10) + 100 * eye_band([136, -25], [5, 50], 10), 0, 0]) ball(1);\n") == 22, "eye_band counts the radii that the distance from a point, in x and y or in x, y and z, to the snapped eye reaches");
 	const std::string text   = ballText("tiles(step = 10) {\n\tat([eye_band(tile_origin.xy + [5, 5], [200], 100), 0, 0]) ball(1);\n}\n");
@@ -1240,9 +1246,8 @@ void checkBand() {
 	const math::Vector eye   = { 120, 0, 3 };
 	const TileContent near   = tileSeenFrom(loaded.file.scene, tilePlace(1, 0, 0), eye);
 	const TileContent far    = tileSeenFrom(loaded.file.scene, tilePlace(-6, 0, 0), eye);
-	const std::string name   = near.reads.empty() ? std::string() : *near.reads.begin();
 	check(near.error.empty() && near.scene.leaves.at(0).placement.origin[0] == 10 && far.scene.leaves.at(0).placement.origin[0] == -59, "a tile reads the band of a point by the eye it is run with");
-	check(near.reads == far.reads && bandReadStep(name) == 100.0 && !eyeReadStep(name) && bandOfRead(name, eye, { 10, 0, 0 }) == 0 && bandOfRead(name, eye, { -60, 0, 0 }) == 1, "tiles note the band of the same place in them as one name, and the band follows from it, the eye and the tile's corner");
+	check(sameReads(near.reads, far.reads) && near.reads.bands.size() == 1 && near.reads.eyeSteps.empty() && near.reads.bands.begin()->step == 100.0 && bandOfRead(*near.reads.bands.begin(), eye, { 10, 0, 0 }) == 0 && bandOfRead(*near.reads.bands.begin(), eye, { -60, 0, 0 }) == 1, "tiles note the band of the same place in them as one read, and the band follows from it, the eye and the tile's corner");
 	checkBandErrors();
 }
 
@@ -1267,7 +1272,7 @@ void checkEye() {
 	const double* first      = tile.scene.leaves.at(0).placement.origin;
 	const double* second     = tile.scene.leaves.at(1).placement.origin;
 	check(tile.error.empty() && first[0] == -150 && first[1] == 250 && first[2] == 50 && second[0] == -500 && second[1] == 500 && second[2] == 500, "a tile and the functions it calls see the eye they are run with, without a camera block");
-	check(tile.reads.contains("eye@100") && tile.reads.contains("eye@1000") && eyeReadStep("eye@100") == 100.0 && !eyeReadStep("time"), "a tile notes each step it read the eye at");
+	check(tile.reads.eyeSteps.size() == 2 && tile.reads.eyeSteps.contains(100.0) && tile.reads.eyeSteps.contains(1000.0) && tile.reads.bands.empty(), "a tile notes each step it read the eye at");
 	checkEyeErrors();
 }
 
@@ -1330,7 +1335,7 @@ void checkGrowing() {
 	const LoadedScene loaded = loadScene(tiled, 0);
 	const TileContent first  = stillTile(loaded.file.scene, tilePlace(1, 0, 0));
 	const TileContent second = stillTile(loaded.file.scene, tilePlace(2, 0, 0));
-	check(first.error.empty() && second.error.empty() && first.scene.leaves[0].placement.origin[0] == 4 + 31 && second.scene.leaves[0].placement.origin[0] == 8 + 32 && first.reads.contains("B"), "a tile appends to and joins a top-level list as its own copy");
+	check(first.error.empty() && second.error.empty() && first.scene.leaves[0].placement.origin[0] == 4 + 31 && second.scene.leaves[0].placement.origin[0] == 8 + 32 && first.reads.names.contains("B"), "a tile appends to and joins a top-level list as its own copy");
 	const Scene scene = sceneOrExit(writeScene("appended_surface", ballText("surface s(r) {\n\tlet L = append([r], r * 2);\n\treturn length(p) - L[1];\n}\n\ns(1);\n").c_str())).scene;
 
 	const Near doubled = {
@@ -1349,6 +1354,10 @@ void checkShadowing() {
 	check(loadError("builtin_function", "function sqrt(x) {\n\treturn x;\n}\n\nball(1);\n") == ":5:1: sqrt is a built-in and cannot be defined", "a function named like a built-in is an error");
 	check(loadError("builtin_shape", "shape plastic() {\n\tball(1);\n}\n\nplastic();\n") == ":5:1: plastic is a built-in and cannot be defined", "a shape named like a built-in is an error");
 	check(loadError("builtin_let", "let max = 2;\nball(1);\n") == ":5:1: max is a built-in and cannot be bound", "a top-level binding named like a built-in is an error");
+	check(loadError("modifier_surface", "surface at(r) {\n\treturn length(p) - r;\n}\n\nball(1);\n") == ":5:1: at is a built-in and cannot be defined", "a surface named like a modifier is an error");
+	check(loadError("effect_surface", "surface wet(r) {\n\treturn length(p) - r;\n}\n\nball(1);\n") == ":5:1: wet is a built-in and cannot be defined", "a surface named like a coat effect is an error");
+	check(loadError("mask_shape", "shape facing() {\n\tball(1);\n}\n\nfacing();\n") == ":5:1: facing is a built-in and cannot be defined", "a shape named like a coat mask is an error");
+	check(loadScene(writeScene("mask_let", ballText("let facing = 2;\nat([facing, 0, 0]) ball(1);\n").c_str()), 0).error.empty(), "a top-level binding may still take a coat mask's name");
 	check(loadError("kind_shape", "let door = matte([1, 0, 0]);\nshape s() {\n\tlet door = 1.5;\n}\n\ns();\nball(1);\n") == ":7:2: door holds a material and cannot be bound to a number", "a let that turns a material into a number is an error");
 	check(loadError("kind_top", "let a = 1;\nlet a = [1];\nball(1);\n") == ":6:1: a holds a number and cannot be bound to a list", "a let that turns a number into a list is an error");
 	check(placedBy("kind_same", "let d = 1;\nlet d = d + 1;\nlet L = [1];\nlet L = [[1, 2]];\nlet door = matte([1, 0, 0]);\nfunction f() {\n\tlet door = 3;\n\treturn door;\n}\n\nat([d * 10 + f() + count(L[0]) * 100, 0, 0]) ball(1);\n") == 223, "a let of the same kind, and a function's own name, are fine");

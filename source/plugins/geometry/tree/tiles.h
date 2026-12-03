@@ -5,7 +5,7 @@
 #include "plugins/geometry/tree/store.h"
 #include "plugins/geometry/tree/tree.h"
 #include "sdf/scene.h"
-#include "syntax/evaluator.h"
+#include "syntax/tiling.h"
 
 #include <array>
 #include <condition_variable>
@@ -81,14 +81,14 @@ struct HeldTile {
 	 */
 	std::uint64_t source;
 	/**
-	 * The top-level names the tile read, in order, one list shared by
-	 * every tile that read the same names (HeldTiles::readNames); null
-	 * while it first runs.
+	 * What the tile read (NotedReads), one record shared by every tile
+	 * that read the same (HeldTiles::readNames); null while it first runs.
 	 */
-	const std::vector<std::string>* names;
+	const NotedReads* reads;
 	/**
-	 * A key of the key of each of those bindings (TileBlock::bindings),
-	 * noBinding for a name the block did not bind.
+	 * A key of the key of each name it read (TileBlock::bindings),
+	 * noBinding for a name the block did not bind, of the eye snapped to
+	 * each step it read, and of the band of each band it read.
 	 */
 	std::uint64_t readKey;
 	/**
@@ -133,9 +133,9 @@ struct KeptBound {
 	 */
 	std::uint64_t source;
 	/**
-	 * The top-level names the bound read (HeldTiles::readNames).
+	 * What the bound read (HeldTiles::readNames).
 	 */
-	const std::vector<std::string>* names;
+	const NotedReads* reads;
 	/**
 	 * A key of the key of each of those bindings, as HeldTile::readKey.
 	 */
@@ -195,9 +195,10 @@ struct HeldTiles {
 	 */
 	std::vector<RetiredShapes> retired;
 	/**
-	 * Each list of top-level names some tile read (HeldTile::names).
+	 * Each record of reads some tile or bound read (HeldTile::reads), kept
+	 * once: its names, eye steps, bands and tolerance.
 	 */
-	std::set<std::vector<std::string>> readNames;
+	std::set<NotedReads> readNames;
 	/**
 	 * The bounds of the tiles of blocks that state one (boundedBlock()),
 	 * by block and index.

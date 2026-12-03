@@ -4,7 +4,7 @@
 #include "core/plugin.h"
 #include "plugins/transport/paths/feature.h"
 #include "plugins/transport/paths/paths.h"
-#include "syntax/evaluator.h"
+#include "sdf/scene.h"
 
 #include <array>
 #include <cmath>

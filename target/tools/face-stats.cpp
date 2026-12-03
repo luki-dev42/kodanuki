@@ -3,7 +3,6 @@
 #include "plugins/transport/paths/paths.h"
 #include "sdf/scene.h"
 #include "spots.h"
-#include "syntax/evaluator.h"
 
 #include <chrono>
 #include <cstdio>

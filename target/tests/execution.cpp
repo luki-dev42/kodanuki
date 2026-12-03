@@ -11,7 +11,7 @@
 #include "plugins/transport/paths/feature.h"
 #include "plugins/transport/paths/light/light.h"
 #include "plugins/transport/paths/paths.h"
-#include "syntax/evaluator.h"
+#include "sdf/scene.h"
 
 #include <algorithm>
 #include <array>
