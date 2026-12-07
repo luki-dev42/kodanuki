@@ -132,7 +132,9 @@ across frames.
   frame, and its node is Loose where that loosened a fit. A sharp ray
   that enters a loose node has a finer node built at a new index, which
   the loose one forwards to; between frames the finer node takes the
-  loose one's place.
+  loose one's place (`collapseForward()`), and a program that draws the
+  tree while it grows holds that until the finer node's cells in view
+  are built (reference_architecture.md, The viewer).
 - **Storage.** The arrays are reserved once, together `Choices.reserve`
   megabytes (0, the default, is a quarter of the machine's memory) and
   16 GiB at most, and never move, so rays read them while other nodes
@@ -162,7 +164,15 @@ across frames.
   right, so that none is built from a stale list. A tile run again retires the slots of
   its gone objects and its former leaves (`RetiredShapes`): no new
   object takes them while a stale node may name them, and every 16th
-  frame those no built node names are given back.
+  frame those no built node names are given back. A node that must run
+  its tiles again for a moved reach (one built beyond it that the reach
+  meets now, or one that ran its tiles and meets a tile the reach meets
+  now) stands loose too and waits for its tiles, keeping its list,
+  until it is built again, and so does a node whose slots the moved
+  reach changes. A change that touches a node inside a node that ran
+  tiles loosens that node instead, so the whole tile region is refined
+  and, by a program that holds a refined node until its closure in view
+  is built, shown at once.
 - **Each frame** (`prepareTree()`, the tree's `prepareFrame`): forwards
   are folded, the region grows where it must, the reach follows the
   eye, and the Detail looks through the frame's camera; where the
@@ -206,8 +216,8 @@ across frames.
 - **Tiles.** A node whose cell meets a `tiles` block's tiles
   (reference_language.md) within the block's bounds (`from`, `to`), and
   whose part inside the bounds' box is at most 4 steps wide along each
-  axis, runs those tiles on its thread, and their objects take slots and
-  join its list. A wider one waits: it lists no tile object, branches
+  axis, runs those tiles on its thread and on the threads that wait, and
+  their objects take slots and join its list. A wider one waits: it lists no tile object, branches
   into every slot no object fills, and passes the objects that change
   on to the nodes below it. A node whose cell meets no tile within the
   bounds lists the scene's objects alone, as every node below it does,
@@ -233,8 +243,9 @@ across frames.
   (`eyeMoved()`); a moving camera thus runs again the tiles that read
   the eye there and no other. Between frames, the stale tiles run a few
   thousand at a time, and each batch is followed down the tree and the
-  tiles swept before the next, so the old and new shapes of every tile
-  are never held at once.
+  tiles swept before the next, so a tile's old and new shapes are held
+  at once only while stale nodes name the old ones (Stale nodes): a
+  tile region keeps its old version shown until its new one is built.
 - **Hits.** `build/faced_hits` keeps a face's leaf as the program of the
   cell's list it comes from (7 bits) and how far it stands from that
   object's least leaf (16 bits), so it follows the object wherever the
@@ -253,7 +264,12 @@ across frames.
   (`SolidLeaf::sides`), read where the surface lies on a side, for a ray
   that enters it from a neighbour. With the option off, none of this is
   sampled or written; `SolidLeaf` keeps the two side words either way
-  (8 bytes a filled leaf).
+  (8 bytes a filled leaf). Such a reader, inside a glass, stops where a
+  face it crosses keeps the table inside only where the face is a
+  border of its own program's solid there (`facedBorder()`: the table
+  read with the other programs' faces at a pattern it has outside) and
+  wears another material: a box's plane that runs on through a ball
+  beside it is passed.
 - **Drawn while it grows.** A program that draws the tree while it
   grows (the GPU viewer) sets, besides `Choices.forgiving`,
   `keepStale`, `keepPages`, `paintWords` and `reserve`, and takes each

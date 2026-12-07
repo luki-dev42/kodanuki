@@ -433,7 +433,8 @@ bool keptTileBounds(Tree& tree);
  * Have every tile a cell meets within its block's bounds whose box the
  * reach (Growth::reach) meets held, running those not held yet or
  * waiting for those another thread runs, and return the slots of their objects whose box
- * meets the cell, ascending. A tile's object programs are cut to the
+ * meets the cell, ascending. They run on the calling thread and on as
+ * many more as the tree's threads that wait (Growth::idle). A tile's object programs are cut to the
  * reach (reachedProgram()) as it is placed.
  *
  * A tile whose bound (KeptBound) the cell lies outside does not run.

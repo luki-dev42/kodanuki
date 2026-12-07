@@ -40,6 +40,12 @@ struct UpscaleHistory {
 	 */
 	std::uint32_t settling;
 	/**
+	 * How many frames the camera stood still since it settled (or the
+	 * history was made, a load landed, or a frame met a node not built
+	 * yet), at most `stillFrames`.
+	 */
+	std::uint32_t still;
+	/**
 	 * How many frames were upscaled since the history was made: the next
 	 * frame's place in the jitter's cycle.
 	 */

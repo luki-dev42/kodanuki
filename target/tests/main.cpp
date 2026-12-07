@@ -18,6 +18,7 @@ void checkFaces();
 void checkFlight();
 void checkGeneric();
 void checkLanguage();
+void checkLeaves();
 void checkLight();
 void checkNumbers();
 void checkRun();
@@ -215,6 +216,7 @@ std::vector<CheckStage> everyStage() {
 		{ "run", checkRun },
 		{ "generic", checkGeneric },
 		{ "flight", checkFlight },
+		{ "leaves", checkLeaves },
 	};
 }
 

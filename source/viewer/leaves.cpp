@@ -8,13 +8,69 @@ namespace kodanuki::viewer {
 
 constexpr std::uint64_t mixingFactor = 0x9E3779B97F4A7C15ull;
 
-Leaves emptyLeaves() {
+std::vector<bool> ownSpaceMaterials(const Looks& looks) {
+	std::vector<bool> own;
+	for (const Material& material : looks.materials) {
+		own.push_back(material.albedo.program >= 0 && !material.albedo.world);
+	}
+	return own;
+}
+
+std::vector<std::uint32_t> freedPlacements(std::size_t room) {
+	std::vector<std::uint32_t> free;
+	for (std::size_t k = room; k > 0; --k) {
+		free.push_back(std::uint32_t(k - 1));
+	}
+	return free;
+}
+
+Leaves emptyLeaves(const Scene& scene, const Looks& looks) {
+	const std::vector<bool> own = ownSpaceMaterials(looks);
+	const bool room             = !scene.tiles.empty() && std::ranges::find(own, true) != own.end();
 	return Leaves {
-		.tileMaterials = {},
-		.slotLast      = {},
-		.seenSlots     = {},
-		.seenTiles     = {},
+		.tileWords      = {},
+		.ownSpace       = own,
+		.tilePlacements = std::vector<PlacementRecord>(room ? tilePlacementRoom : 0),
+		.freePlacements = freedPlacements(room ? tilePlacementRoom : 0),
+		.slotLast       = {},
+		.seenSlots      = {},
+		.seenTiles      = {},
 	};
+}
+
+std::array<float, 4> placementRow(const Placement& placement, int k) {
+	return { float(placement.linear[k][0]), float(placement.linear[k][1]), float(placement.linear[k][2]), float(placement.origin[k]) };
+}
+
+PlacementRecord placementRecord(const Placement& placement, std::uint32_t material) {
+	return PlacementRecord {
+		.x        = placementRow(placement, 0),
+		.y        = placementRow(placement, 1),
+		.z        = placementRow(placement, 2),
+		.material = { material, 0, 0, 0 },
+	};
+}
+
+bool readInOwnSpace(const Leaves& leaves, std::uint32_t material) {
+	return material < leaves.ownSpace.size() && leaves.ownSpace[material];
+}
+
+std::vector<std::uint32_t> sceneLeafWords(const Scene& scene, const Leaves& leaves) {
+	std::vector<std::uint32_t> words;
+	for (std::size_t k = 0; k < scene.leaves.size(); ++k) {
+		const std::uint32_t material = scene.leaves[k].material;
+		const std::uint32_t placed   = placedLeaf | std::uint32_t(leaves.tilePlacements.size() + k);
+		words.push_back(readInOwnSpace(leaves, material) ? placed : material);
+	}
+	return words;
+}
+
+std::vector<PlacementRecord> scenePlacements(const Scene& scene) {
+	std::vector<PlacementRecord> placements;
+	for (const Leaf& leaf : scene.leaves) {
+		placements.push_back(placementRecord(leaf.placement, leaf.material));
+	}
+	return placements;
 }
 
 std::uint32_t lastLeaf(const ObjectSlot& object) {
@@ -32,13 +88,27 @@ std::size_t tileLeavesEnd(const HeldTile& tile) {
 	return std::size_t(tile.leaves.first) + tile.leaves.count;
 }
 
+std::uint32_t tileWord(Leaves& leaves, const Leaf& leaf) {
+	if (!readInOwnSpace(leaves, leaf.material) || leaves.freePlacements.empty()) {
+		return leaf.material;
+	}
+	const std::uint32_t placement    = leaves.freePlacements.back();
+	leaves.tilePlacements[placement] = placementRecord(leaf.placement, leaf.material);
+	leaves.freePlacements.pop_back();
+	return placedLeaf | placement;
+}
+
 void readTileLeaves(Leaves& leaves, const HeldTile& tile) {
-	if (leaves.tileMaterials.size() < tileLeavesEnd(tile)) {
-		leaves.tileMaterials.resize(tileLeavesEnd(tile), 0);
+	if (leaves.tileWords.size() < tileLeavesEnd(tile)) {
+		leaves.tileWords.resize(tileLeavesEnd(tile), 0);
 	}
 	const std::vector<Leaf>& read = tile.content.scene.leaves;
 	for (std::uint32_t k = 0; k < tile.leaves.count && k < read.size(); ++k) {
-		leaves.tileMaterials[tile.leaves.first + k] = read[k].material;
+		std::uint32_t& word = leaves.tileWords[tile.leaves.first + k];
+		if ((word & placedLeaf) != 0) {
+			leaves.freePlacements.push_back(word & ~placedLeaf);
+		}
+		word = tileWord(leaves, read[k]);
 	}
 }
 
@@ -75,7 +145,7 @@ IndexRange tileRange(const HeldTile& tile) {
 	};
 }
 
-IndexRange readTileMaterials(Leaves& leaves, const Tree& tree) {
+IndexRange readTileWords(Leaves& leaves, const Tree& tree) {
 	const HeldTiles& held                              = tree.growth->tiles;
 	const std::pair<const void*, std::uint64_t> unseen = { nullptr, 0 };
 	leaves.seenTiles.resize(std::max(leaves.seenTiles.size(), held.tiles.size()), unseen);

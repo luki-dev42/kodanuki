@@ -65,3 +65,16 @@ vec4 shownLevels(vec3 linear, uvec2 pixel, uint flags) {
 	const vec3 levels  = vec3(encodedShare(graded.r), encodedShare(graded.g), encodedShare(graded.b)) * 255.0;
 	return vec4(clamp(floor(levels + offset + 0.5), 0.0, 255.0) / 255.0, 1.0);
 }
+
+/**
+ * Return a linear colour as `shownLevels()` does, graded by a scene's
+ * grade: its exposure, then its curve.
+ *
+ * @param linear The linear colour.
+ * @param pixel The pixel, which picks the dither's threshold.
+ * @param grade The frame block's grade: the exposure, 1 for the filmic
+ * curve.
+ */
+vec4 gradedLevels(vec3 linear, uvec2 pixel, vec4 grade) {
+	return shownLevels(linear * grade.x, pixel, grade.y > 0.5 ? filmicFlag : 0u);
+}

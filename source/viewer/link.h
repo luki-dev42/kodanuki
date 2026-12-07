@@ -8,12 +8,12 @@
 #include "viewer/options.h"
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace kodanuki::viewer {
@@ -39,7 +39,7 @@ namespace kodanuki::viewer {
  * - `viewLock`: `viewed`, the frame's view, which the builders read to
  *   choose the children in view;
  * - `drawing`: held by the main thread while the GPU draws a frame; the
- *   maintenance folds a refined node into its place only under it;
+ *   maintenance folds refined nodes into their place only under it;
  * - the tree's own lock (`Growth::lock`, reached as
  *   `built->tree.growth->lock`): held while a node or a tile is placed;
  *   the tile leaves and the slots' last leaves (`leaves`) are read and
@@ -108,13 +108,16 @@ struct Link {
 	 */
 	std::mutex drawing;
 	/**
-	 * How many preparations each refined node waited for its finer node
-	 * to cover what it shows in view.
+	 * The refined nodes a maintenance holds aside, their finer nodes'
+	 * closures in view not built yet: they stay out of the tree's
+	 * forwards (Growth::forwarded) while the scene is loaded and followed
+	 * and the tree readied, so nothing folds one unfinished, and go back
+	 * to them after.
 	 */
-	std::unordered_map<std::uint32_t, int> forwardWaits;
+	std::vector<std::uint32_t> aside;
 	/**
-	 * The tile leaves' materials and the slots' last leaves, as the GPU
-	 * reads them.
+	 * The tile leaves' words and placements and the slots' last leaves,
+	 * as the GPU reads them.
 	 */
 	Leaves leaves;
 };
@@ -163,18 +166,30 @@ std::unique_ptr<Link> openedLink(const ViewerOptions& options);
 void closeLink(Link& link);
 
 /**
- * Ready the tree for a view between frames, the builders idle: each
- * refined node whose finer node covers what it shows in view (or that
- * waited 240 preparations) is folded into its place under `drawing`,
- * the reach and the tiles follow the eye, and the tree is readied for
- * the view (`prepareTree()`); the finer nodes' children in view that are
- * missing are queued for the builders.
+ * Fold the refined nodes whose finer node's closure in view is built
+ * into their place, between frames and under `drawing`, all at once, the
+ * builders idle: the closure is every branch child of the finer node in
+ * the frame's view (Link::viewed), and of each node below it so. The
+ * others are held aside (Link::aside), without a timeout, and the
+ * unbuilt nodes of their closures queued for the builders, nearest
+ * first (queueChased()); every node the scan visits is stamped with the
+ * tree's frame, so a held one is not forgotten meanwhile.
+ *
+ * @param link The link.
+ */
+void foldedForwards(Link& link);
+
+/**
+ * Ready the tree for a view between frames, the builders idle, after
+ * foldedForwards(): the reach and the tiles follow the eye, and the tree
+ * is readied for the view (`prepareTree()`); then the refined nodes held
+ * aside go back to the tree's forwards. Return how many are held.
  *
  * @param link The link.
  * @param view The frame's camera.
  * @param moved Whether the camera moved or a shot begins.
  */
-void preparedLink(Link& link, const Camera& view, bool moved);
+std::size_t preparedLink(Link& link, const Camera& view, bool moved);
 
 /**
  * Load the scene file again at a time and have the tree follow it, the
@@ -217,12 +232,5 @@ void setViewed(Link& link, const Camera& view);
  * @param link The link.
  */
 Camera viewedOf(Link& link);
-
-/**
- * Return the material of each of the scene's own leaves.
- *
- * @param scene The scene.
- */
-std::vector<std::uint32_t> sceneLeafMaterials(const Scene& scene);
 
 }

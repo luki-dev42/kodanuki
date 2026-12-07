@@ -296,11 +296,12 @@ tree, shaded; without one, a test pattern.
 
 ```
 kodanuki_view scene.sdf [--size w h] [--time t] [--view shaded|steps|normals]
-              [--shadows on|off] [--shadow-half on|off] [--specular on|off]
+              [--shadows on|off] [--specular on|off] [--shadow-rays n]
               [--upscale on|off] [--near metres] [--threads n] [--builders n]
               [--reserve MB] [--memory MB]
               [--seconds s] [--validate] [--out image.ppm]
-              [--headless --out image.ppm [--frames n] [--wait] [--report report.json]]
+              [--headless --out image.ppm [--frames n] [--wait] [--paced]
+               [--report report.json]]
 ```
 
 - **The scene.** The renderer's own front end loads it (`readOptions()`
@@ -316,45 +317,97 @@ kodanuki_view scene.sdf [--size w h] [--time t] [--view shaded|steps|normals]
 - **The frame.** A fixed list of passes (`passes.h`), each a compute
   shader over the frame with the same bindings
   (`source/shader/frame_layout.h`), run in order with one barrier
-  after each; a pass the options turn off does not run, and with
-  upscaling the shadow and specular passes run one lane a 2 by 2 block
-  at half rate.
+  after each; a pass the options turn off does not run.
   - `march`: one camera ray a pixel through the tree's arrays, which
     the GPU maps where they lie, into the hits; a node the ray meets
-    that is not built is asked for and passed.
-  - `shadow` (`--shadows`, on): a ray from each hit toward the sun,
-    into the sun's visibility; sharp near the surface, loose beyond.
+    that is not built is asked for and passed. With each hit, the
+    placement its pattern is read through: its leaf's, where the leaf's
+    material reads its pattern in the leaf's own space (not `world`).
+  - `shadow` (`--shadows`, on): a ray from each hit toward a point of
+    the sun's disc (turned with the jitter, so the history blends the
+    penumbra), into the sun's visibility; sharp near the surface, loose
+    beyond; none without a sun of power. And a short occlusion ray from each
+    hit (4% of its distance, at most 2.5 metres, none where that is
+    under 8 drawn pixels' footprints; one direction a pixel and a frame,
+    turned with the jitter) into how open the sky is around it. And a
+    ray toward a point of one other light (of a sphere's disc or a
+    quad), the lights taken in turn over the pixels and frames, into
+    whether it is seen. A pixel traces `--shadow-rays` rays of each
+    kind a frame (1): more settle the shadows sooner at their cost. The
+    rays' points are spread over each 3 by 3 block of pixels and moved
+    by a random offset a frame. With upscaling, a point seen in fewer
+    than 4 frames (as the shades pass finds it in last frame's shades)
+    traces at least 4 rays of each kind.
   - `specular` (`--specular`, on): from each hit on a glass, the
-    mirror ray and the refracted path through the glass and on, mixed
-    by Fresnel.
+    mirror ray and the refracted path through the glass and on (where
+    it ends behind a pane, lit by its own ray toward the sun; behind a
+    curved glass, as the glass is lit; and by its own ray toward a
+    point of each of the two lamps that light it most, spread and
+    moved as the shadow pass's, the others taken as seen), mixed
+    by Fresnel; from each hit on a sharp metal (roughness below 0.25),
+    the mirror ray, which shows the sphere and quad lights it meets on a
+    metal smoother than 0.1 (whose gloss then leaves them out). What a
+    ray meets is shaded by its flat colour.
+  - `shades` (with shadows and upscaling): each hit's shades, the
+    shadow pass's sun, sky and lights averaged over the 3 by 3 drawn
+    pixels alike in distance and normal, each weighed by its rays, 5
+    by 5 for a point seen in fewer than 4 frames, and the mean over
+    the frames that saw the point, found through last frame's camera
+    (the nearest alike in distance of the 2 by 2 around it), the
+    newest taking at least 5% while the point moves a drawn pixel or
+    more a frame, and the plain mean of up to 2048 frames while it
+    stands still.
+  - `denoise1` to `denoise3` (with shades): three a-trous rounds over
+    the shades (3 by 3 taps 1, 2 and 4 drawn pixels apart), each tap
+    weighed by how near it lies to the hit's plane, how alike its
+    normal is, and how far its shades stray from the hit's within a
+    few deviations; the deviation is the binomial one of the hit's
+    samples over the frames, narrowed by each round.
   - `light`: each pixel's colour: a hit's material colour, or its
-    pattern's value through its ramp, lit by the sun (Lambert, where
-    the sun sees it) and by the sky and the ground around; a glass its
-    specular light (without that pass, the sky by Fresnel); a miss the
-    sky; far hits fade into the horizon; a Hable filmic curve and the
-    sRGB encoding into the shown bytes. With upscaling it writes each
+    pattern's value through its ramp (read at the hit in its leaf's own
+    space, point and normal, as the renderer reads it, or in the world
+    where the pattern says `world` or the hit has no placement), shaded by its material as the
+    renderer's are, one bounce (a matte, a plastic's body under a GGX
+    coat, a metal's GGX, a glow), lit by the sun and by up to 16 of the
+    scene's other lights, each as much as the shadow pass saw it, and
+    by the sky's light, as open as the shadow pass found the sky (with
+    upscaling the smoothed shades, else averaged over the 3 by 3 drawn
+    pixels alike in distance and normal); a pattern is read a footprint inside the surface, so a
+    pattern that changes on the surface itself shows one side; a sharp
+    metal mirrors its specular light, other gloss the sky blurred by
+    its roughness; a glass its specular light
+    (without that pass, the sky by Fresnel); a miss the sky and the
+    sun's disc. The sky is the scene's own, baked at load (`sky.*`)
+    into a map, its light on a surface as nine spherical harmonics and
+    the share of the sun's power that comes through. Then the scene's
+    grade (its exposure and curve) and the sRGB encoding into the shown
+    bytes, as the renderer's frames. With upscaling it writes each
     pixel's linear colour and its hit's distance into the lit frame
     instead (the pass's own flag, `litFlag`).
   - `upscale` (`--upscale`, on): the lit frame to the shown size, with
     last frame's upscaled frame. The camera is jittered a subpixel a
     frame through the four shown pixels' centres within a drawn pixel
     in turn (`upscale.*`), so each shown pixel is sampled every fourth
-    frame. A shown pixel finds its point in last frame's upscaled frame
-    through last frame's camera, keeps it where the distance matches,
-    clamps it to its drawn neighbours' colours and blends this frame's
-    samples in by how near they land and how far the point moved; where
-    nothing matches it is this frame upsampled (Catmull-Rom). It writes
-    this frame's upscaled frame, which the next frame reads (two history
-    images trade places, a pipeline for each way), and the shown bytes
-    through the filmic curve, dithered. The history starts again at the
+    frame. A shown pixel finds its point (by the distance of the drawn
+    sample nearest it) in last frame's upscaled frame through last
+    frame's camera, keeps it where a distance there is within 3% of one
+    of the nearest 2 by 2 drawn samples', clips it to its 3 by 3 drawn
+    neighbours' colours (their mean give or take 2.5 deviations while
+    still, 1.25 as it moves; once the camera stood still for 16 frames
+    on a scene that did not change, no load landed and no node was
+    missing, it is kept whatever the depths and not clipped) and blends this frame's samples in by how
+    near they land and how far the point moved (on a camera still for
+    n frames, by 1 / (1 + n / 4) at most: the mean of the samples that
+    landed, so a still view settles); where nothing matches
+    it is this frame upsampled (Catmull-Rom). It writes this frame's
+    upscaled frame, which the next frame reads (two history images
+    trade places, a pipeline for each way), and the shown bytes through
+    the scene's grade, dithered. The history starts again at the
     first frame, on a reload, when C ends the flight, and where the
     drawn size changed; for a few frames after the camera stops a still
     pixel takes its own sample over the moving frames' history.
 
-  `--shadow-half` (on with upscaling, off without) traces the shadow
-  and specular rays of one pixel of each 2 by 2 block, the four in
-  turn over the frames, and the block takes it; only the upscaler's
-  history blends the four turns. The light pass also shows the steps view (the
+  The light pass also shows the steps view (the
   cells a camera ray walked, key 1) and the normals view (key 2); the
   same key again shows the shaded view; `--view` headless. The
   scene's patterns become GLSL at load (`looks.*`), which glslc
@@ -366,11 +419,31 @@ kodanuki_view scene.sdf [--size w h] [--time t] [--view shaded|steps|normals]
   shows each patterned material at its ramp's middle.
   `--near` metres (1000): asks met that near are built first.
 - **The tree's work.** Between frames the GPU's asks go to the
-  builders (`--builders` threads), nearest first, each building two
-  levels of its children in view after it. A maintenance thread readies
+  builders (`--builders` threads), nearest first, each camera ray's ask
+  building two levels of its children in view after it; an ask for a
+  node already queued further back is queued again as an ask. The
+  shadow rays' asks have their own queue, behind the camera rays' asks
+  and the closures' nodes and ahead of the prefetches, but a shadow ask
+  passed over 3 times is built next, so geometry comes first and
+  shadows are not starved. A builder that waits for work
+  lends itself to a node near the root. A refined node is folded into
+  its place only once its finer node's closure in view is built (every
+  branch child in view of it, and of each node below it so), with no
+  timeout: the ready ones all at once at the start of a maintenance,
+  under the drawing lock, before the scene is loaded, while the others
+  stay aside and the old version shows. A builder that opened a node no
+  walk comes to yet queues its unbuilt children in view, nearest the eye
+  first, behind the camera rays' asks and ahead of the prefetches, and
+  so does the maintenance for the closures it found missing. A
+  maintenance thread readies
   the tree for the view (the reach, the tiles, refinement, forgetting)
-  while the GPU draws on; the builders wait for it. The tiles' leaves
-  reach the GPU as each tile is placed.
+  while the GPU draws on, on the tree's threads and the builders': the
+  builders pause for it, their queue kept, and go on once the tree is
+  readied, while it reads the leaves and the tops. The tiles' leaves
+  reach the GPU as each tile is placed. Every scene leaf's placement is
+  on the GPU; a tile leaf's only where its pattern is read in its own
+  space, from a room of 65536 kept where the scene's tiles may need it
+  when the tree is built (none otherwise), and in the world beyond it.
 - **Flight.** W/S along the view, A/D to its right and left, E/Space and
   Q/Ctrl along the camera's up and down, Shift four times as fast; the right mouse
   button held turns the view; the wheel scales the speed (1.25 a step).
@@ -395,9 +468,11 @@ kodanuki_view scene.sdf [--size w h] [--time t] [--view shaded|steps|normals]
 - **Headless.** `--headless --out` draws `--frames` frames (frame k at
   the clip's k / 30 s, through its camera: a scene that reads `time`
   takes each frame's load before the frame is drawn) and writes the
-  last one's bytes, `--report` their GPU and wall times as JSON;
-  `--wait` draws each frame again, the builds it asked for waited for,
-  until it asks for nothing.
+  last one's bytes, `--report` their GPU and wall times, asks, stand-in
+  pixels and held refined nodes as JSON; `--wait` draws each frame
+  again, the builds it asked for waited for, until it asks for nothing;
+  `--paced` starts frame k at k / 30 s of the wall clock and takes each
+  maintenance when it is done, as the window does.
 
 ```
 source/viewer.cpp    reads the flags (ViewerOptions), runs the window or headless
@@ -411,11 +486,13 @@ source/viewer/
   link.*             the scene and its tree on the CPU: load, reload, ready for a view
   builders.*         the threads that build the nodes the GPU asks for
   maintenance.*      the tree's work between frames, on a thread of its own
-  leaves.*           tile leaves' materials and slots' last leaves for the GPU
+  leaves.*           leaves' words and placements, slots' last leaves for the GPU
   tops.*             the highest point over each column, for skipping air
   upload.*           the tree's arrays mapped for the GPU, its buffers, the frame block
   looks.*            the materials, the ramps' stops, the patterns as GLSL, glslc
-  passes.*           the frame's passes as data: march, shadow, specular, light, upscale
+  sky.*              the scene's sky baked for the GPU: its map, light and sun's share
+  passes.*           the frame's passes as data: march, shadow, specular, shades,
+                     denoise1-3, light, upscale
   upscale.*          the upscale pass's jittered camera and last frame's camera
   scene_view.*       a scene drawn on the GPU: link, buffers, passes, step
   fly.*              the flight
@@ -427,9 +504,9 @@ source/viewer/
   swapchain.*        the window's swapchain and the blit into it
   window.*           the SDL window and its loop
   headless.*         the same frames without a window, into a PPM
-source/shader/       GLSL: march.comp, shadow.comp, specular.comp, light.comp,
-                     upscale.comp, tree.glsl, frame.glsl, shading.glsl,
-                     screen.glsl, upscale.glsl, frame_layout.h
+source/shader/       GLSL: march.comp, shadow.comp, specular.comp, shades.comp,
+                     denoise.comp, light.comp, upscale.comp, tree.glsl, frame.glsl, shading.glsl,
+                     screen.glsl, shades.glsl, upscale.glsl, frame_layout.h
                      (bindings and GPU structs shared with the C++),
                      test_pattern.comp, present.comp, dither.glsl
 ```

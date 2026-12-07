@@ -288,9 +288,10 @@ struct Growth {
 	 */
 	std::mutex lock;
 	/**
-	 * How many of the walking threads wait for a node another thread
-	 * builds and are not lent out: a node near the root plans its cells
-	 * on that many more threads.
+	 * How many of the threads that grow the tree wait, for a node another
+	 * thread builds or (a program's own builders) for work, and are not
+	 * lent out: a node near the root plans its cells, and a node runs
+	 * its tiles, on that many more threads.
 	 */
 	std::atomic<int> idle;
 	/**
@@ -650,6 +651,18 @@ Tree& growingTree(const Geometry& geometry);
  * @param node The node.
  */
 std::uint32_t standingNode(const Tree& tree, std::uint32_t node);
+
+/**
+ * Return whether a walk that follows no forward comes to a node: the
+ * root names it, or its parent is built (or being refined), names it in
+ * its slot and is shown so. The finer node built for a refined one, and
+ * every node below that, is not shown until it is folded into its
+ * place. The states are read as rays publish them.
+ *
+ * @param tree The tree.
+ * @param node The node.
+ */
+bool nodeShown(const Tree& tree, std::uint32_t node);
 
 /**
  * Return the cell of a growing tree's node: the region halved along the

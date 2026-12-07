@@ -18,6 +18,14 @@ const std::uint32_t shadowShader[] = {
 #include "shadow.spv.inc"
 };
 
+const std::uint32_t shadesShader[] = {
+#include "shades.spv.inc"
+};
+
+const std::uint32_t denoiseShader[] = {
+#include "denoise.spv.inc"
+};
+
 const std::uint32_t specularShader[] = {
 #include "specular.spv.inc"
 };
@@ -264,6 +272,14 @@ std::span<const std::uint32_t> marchWords() {
 
 std::span<const std::uint32_t> shadowWords() {
 	return shadowShader;
+}
+
+std::span<const std::uint32_t> shadesWords() {
+	return shadesShader;
+}
+
+std::span<const std::uint32_t> denoiseWords() {
+	return denoiseShader;
 }
 
 std::span<const std::uint32_t> specularWords() {

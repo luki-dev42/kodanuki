@@ -1,6 +1,7 @@
 #include "check.h"
 #include "core/frame.h"
 #include "plugins/build/face_slabs/face_slabs.h"
+#include "plugins/build/faced_hits/faced_hits.h"
 #include "plugins/geometry/tree/build.h"
 #include "plugins/geometry/tree/classify.h"
 #include "plugins/geometry/tree/cut.h"
@@ -740,6 +741,137 @@ void checkClassifyCrowded() {
 	const Plan floor  = classified(file.scene.objectPrograms, asked);
 	check(deeper.kind == CellKind::Branch, "a cell crowded with more faces than a leaf holds splits");
 	check(floor.kind == CellKind::Surface && floor.patched && floor.leafKind == LeafKind::Floor, "a crowded cell at the depth cap is a floor leaf of one patch");
+}
+
+int foreignPaints(const std::vector<Program>& programs, const Box& box) {
+	const CellPrograms cell = allObjects(programs);
+	const std::vector<ObjectSlot> slots;
+
+	const CellQuery query = {
+		.programs   = cell,
+		.slots      = slots,
+		.box        = box,
+		.tolerance  = 1e-4,
+		.deeper     = true,
+		.faces      = true,
+		.paintWords = true,
+	};
+
+	const Plan plan = classifyCell(query);
+	if (plan.kind != CellKind::Surface) {
+		return 0;
+	}
+	const RunHeader header  = runHeader(plan.run[0]);
+	const std::uint32_t* at = plan.run.data() + 1 + tableWordCount(header.count);
+	int foreign             = 0;
+	for (std::uint32_t face = 0; face < header.count && header.passWords > 0; ++face) {
+		const std::uint32_t owner = (at[0] >> (4 * face)) & 0xFu;
+		for (std::uint32_t k = 1; k < header.passWords; ++k) {
+			const bool named = ((at[k] >> face) & 1u) != 0;
+			foreign += owner != 0xFu && named && ((at[k] >> 24) & 0x7Fu) != owner ? 1 : 0;
+		}
+	}
+	return foreign;
+}
+
+void checkOwnedPaint() {
+	const SceneFile file = sceneOrExit(writeScene("dome", R"(
+		surface sphere(r) {
+			return length(p) - r;
+		}
+
+		surface box(size) {
+			let q = abs(p) - size / 2;
+			return length(max(q, 0)) + min(max(q.x, max(q.y, q.z)), 0);
+		}
+
+		at([0, 0, -0.5]) box([28, 28, 1]);
+
+		clip {
+			sphere(1.45);
+			at([0, 0, 1.45]) box([3.2, 3.2, 2.9]);
+		}
+	)"));
+
+	int foreign = foreignPaints(file.scene.objectPrograms, cubeAt({ -0.744, -1.244, -1.495 }, 1.789));
+	for (int k = 0; k < 24; ++k) {
+		const double size  = k < 12 ? 0.9 : 0.45;
+		const double angle = 0.52 * k;
+		foreign += foreignPaints(file.scene.objectPrograms, cubeAt({ 1.45 * std::cos(angle) - 0.5 * size, 1.45 * std::sin(angle) - 0.5 * size, -0.836 * size }, size));
+	}
+	std::printf("tree owned paint: %d paint words of a dome's base cells name another program than their face's owner\n", foreign);
+	check(foreign == 0, "a face one program gives alone, seen only in a sliver of its cell above a floor, wears that program's paint, not the floor's");
+}
+
+void checkPhantomFaces() {
+	const SceneFile file = sceneOrExit(writeScene("phantom", R"(
+		surface sphere(r) {
+			return length(p) - r;
+		}
+
+		surface box(size) {
+			let q = abs(p) - size / 2;
+			return length(max(q, 0)) + min(max(q.x, max(q.y, q.z)), 0);
+		}
+
+		sphere(1);
+		at([1.5, 1.5, 0]) box([2, 2, 4]);
+	)"));
+
+	const CellPrograms cell = allObjects(file.scene.objectPrograms);
+	const std::vector<ObjectSlot> slots;
+
+	const CellQuery query = {
+		.programs   = cell,
+		.slots      = slots,
+		.box        = cubeAt({ 0.3, 0.3, -0.1 }, 0.4),
+		.tolerance  = 1e-4,
+		.deeper     = true,
+		.faces      = true,
+		.paintWords = true,
+	};
+
+	const Plan plan = classifyCell(query);
+	check(plan.kind == CellKind::Surface && runHeader(plan.run[0]).passWords > 0, "a cell where a ball meets a box's corner is a surface leaf with faced words");
+	if (plan.kind != CellKind::Surface) {
+		return;
+	}
+	const std::uint32_t* run                 = plan.run.data();
+	const RunHeader header                   = runHeader(run[0]);
+	const std::vector<std::uint32_t> offsets = faceOffsets(run);
+	std::uint32_t across                     = 8;
+	std::uint32_t along                      = 8;
+	std::uint32_t ball                       = 0;
+	for (std::uint32_t face = 0; face < header.count; ++face) {
+		const float* f = reinterpret_cast<const float*>(run + offsets[face]);
+		const bool box = facedFace(run, face).owner == 1 && faceKind(header, face) == FaceKind::Plane;
+		across         = box && std::abs(f[0]) > std::abs(f[1]) ? face : across;
+		along          = box && std::abs(f[1]) > std::abs(f[0]) ? face : along;
+		ball |= facedFace(run, face).owner == 0 ? 1u << face : 0u;
+	}
+	check(across < 8 && along < 8 && ball != 0, "the cell's run holds the ball and the box's planes x = 0.5 and y = 0.5");
+	if (across == 8 || along == 8 || ball == 0) {
+		return;
+	}
+	int phantoms = 0;
+	int stopped  = 0;
+	int borders  = 0;
+	int missed   = 0;
+	for (std::uint32_t bits = 0; bits < (1u << header.count); ++bits) {
+		const bool inBall = (bits & ball) == ball;
+		if (!inBall || ((bits >> across) & 1u) != 0) {
+			continue;
+		}
+		const bool inBox = ((bits >> along) & 1u) != 0;
+		const bool stops = facedBorder(run, across, bits | (1u << across));
+		phantoms += inBox ? 0 : 1;
+		stopped += !inBox && stops ? 1 : 0;
+		borders += inBox ? 1 : 0;
+		missed += inBox && !stops ? 1 : 0;
+	}
+	std::printf("tree phantom faces: a ray inside a ball stops at %d of %d crossings of a box's plane beside it, misses %d of %d into the box\n", stopped, phantoms, missed, borders);
+	check(phantoms > 0 && stopped == 0, "a ray inside a ball does not stop at a box's plane that runs on through the ball beside the box");
+	check(borders > 0 && missed == 0, "a ray inside a ball stops where it passes into a box set into the ball");
 }
 
 void checkPatchSkip() {
@@ -2885,6 +3017,8 @@ void checkTree() {
 	checkClassifySphere();
 	checkClassifyBlend();
 	checkClassifyCrowded();
+	checkOwnedPaint();
+	checkPhantomFaces();
 	checkPatchSkip();
 	checkSurfaceless();
 	checkSeamPair();

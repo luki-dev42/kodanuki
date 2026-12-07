@@ -1,10 +1,11 @@
 /**
  * The layout of a scene frame on the GPU, shared by the GLSL of its
  * passes and the C++ that fills and binds it (`viewer/passes.cpp`,
- * `viewer/upload.cpp`, `viewer/upscale.cpp`, `viewer/looks.cpp`): the
- * binding numbers, the camera's push constants (with last frame's
- * camera for the upscale pass), the frame block and a material's
- * record, each written once.
+ * `viewer/upload.cpp`, `viewer/upscale.cpp`, `viewer/looks.cpp`,
+ * `viewer/sky.cpp`): the binding numbers, the camera's push constants
+ * (with last frame's camera for the upscale pass), the frame block with
+ * its lamps, a material's record and the sky's layout, each written
+ * once.
  *
  * In C++ a binding is a `constexpr std::uint32_t` and a struct a plain
  * struct of `std::array` rows in `kodanuki::viewer`; in GLSL a `const
@@ -73,12 +74,15 @@ LAYOUT_CONSTANT cutsBinding = 6;
 LAYOUT_CONSTANT slotsBinding = 7;
 
 /**
- * The material of each of the scene's own leaves.
+ * The word of each of the scene's own leaves: its material, or
+ * `placedLeaf` with its placement's index where its pattern is read in
+ * its own space.
  */
 LAYOUT_CONSTANT sceneLeavesBinding = 8;
 
 /**
- * The material of each tile leaf, by its index less 0x80000000.
+ * The word of each tile leaf, by its index less 0x80000000, as a scene
+ * leaf's.
  */
 LAYOUT_CONSTANT tileLeavesBinding = 9;
 
@@ -124,13 +128,16 @@ LAYOUT_CONSTANT slotLastBinding = 15;
 LAYOUT_CONSTANT hitsBinding = 16;
 
 /**
- * The sun's visibility at each hit, r16f: 1 lit, 0 shadowed.
+ * The visibility at each hit, rgba16f: the sun's (1 lit, 0 shadowed),
+ * how open the sky is, the lamp traced plus `maxLamps` times the rays
+ * traced, and how much of the lamp is seen; each a mean over the rays.
  */
 LAYOUT_CONSTANT visibilityBinding = 17;
 
 /**
  * The light a smooth glass brings at its hits, rgba16f: its mirror and
- * its refraction mixed by Fresnel.
+ * its refraction mixed by Fresnel; at a sharp metal's hits the light its
+ * mirror ray brings.
  */
 LAYOUT_CONSTANT specularBinding = 18;
 
@@ -171,9 +178,103 @@ LAYOUT_CONSTANT historyBinding = 23;
 LAYOUT_CONSTANT historyOutBinding = 24;
 
 /**
+ * The scene's sky without its sun's disc, one vec4 each (w unused):
+ * first `skyShapeCount` coefficients of the light it sheds on a
+ * surface, then the share of the sun's power that reaches the scene
+ * through the sky, per channel, then from `skyMapStart` the map of the
+ * sky seen, `skyWidth` by `skyHeight`, row by row.
+ */
+LAYOUT_CONSTANT skyBinding = 25;
+
+/**
+ * The placements (`PlacementRecord`): first room for the tile
+ * leaves whose pattern is read in their own space, then one a scene
+ * leaf.
+ */
+LAYOUT_CONSTANT placementsBinding = 26;
+
+/**
+ * The placement of each hit, r32ui: the index of the placement its
+ * pattern is read through, or `noPlacement` for the world.
+ */
+LAYOUT_CONSTANT placedBinding = 27;
+
+/**
+ * Last frame's shades, rgba16f, the drawn frame's width by `shadeLayers`
+ * times its height: layer 0 the sun's visibility, how open the sky is,
+ * the hit's distance (negative for a miss) and how many frames saw it, layer 1 + k / 4 lamp
+ * k's share in channel k % 4; each a running mean of the frames the
+ * hit was seen in. Only with upscaling (a pixel without).
+ */
+LAYOUT_CONSTANT shadesBinding = 28;
+
+/**
+ * This frame's shades, as `shadesBinding` holds them; the next frame
+ * reads them there.
+ */
+LAYOUT_CONSTANT shadesOutBinding = 29;
+
+/**
+ * How many layers the shades have.
+ */
+LAYOUT_CONSTANT shadeLayers = 5;
+
+/**
+ * This frame's shades smoothed by the denoise passes, as
+ * `shadesBinding` holds them but for layer 0's last channel, the
+ * deviation the smoothing allows: the even rounds write it, and the
+ * light pass reads it after the last.
+ */
+LAYOUT_CONSTANT smoothedBinding = 30;
+
+/**
+ * The shades the odd denoise rounds write and the next round reads.
+ */
+LAYOUT_CONSTANT smoothedOtherBinding = 31;
+
+/**
+ * How many rounds of the denoise pass run, each over twice the last's
+ * stride; odd, so the last writes `smoothedBinding`.
+ */
+LAYOUT_CONSTANT denoiseRounds = 3;
+
+/**
+ * Where a denoise pass's round stands in the camera's flags, 2 bits.
+ */
+LAYOUT_CONSTANT denoiseShift = 8;
+
+/**
  * How many bindings a pass of a scene frame has.
  */
-LAYOUT_CONSTANT passBindingCount = 25;
+LAYOUT_CONSTANT passBindingCount = 32;
+
+/**
+ * How many coefficients describe the light the sky sheds on a surface:
+ * the nine real spherical harmonics up to the second band, in the order
+ * (0,0), (1,-1), (1,0), (1,1), (2,-2), (2,-1), (2,0), (2,1), (2,2), of
+ * the sky's irradiance over pi, so that their sum at a unit normal is
+ * the radiance a white diffuse surface facing it sends.
+ */
+LAYOUT_CONSTANT skyShapeCount = 9;
+
+/**
+ * Where the sky map starts in the sky's vec4s: after the coefficients
+ * and the sun's share.
+ */
+LAYOUT_CONSTANT skyMapStart = 10;
+
+/**
+ * The sky map's columns: equal steps of the bearing, atan2(y, x), from
+ * -pi.
+ */
+LAYOUT_CONSTANT skyWidth = 128;
+
+/**
+ * The sky map's rows, from straight down to straight up: equal steps of
+ * s from -1 to 1, where a direction's height z is s times |s|, so the
+ * rows crowd about the horizon.
+ */
+LAYOUT_CONSTANT skyHeight = 64;
 
 /**
  * The shaded view: each hit lit by the sun and the sky.
@@ -192,31 +293,21 @@ LAYOUT_CONSTANT normalsView = 2;
 
 /**
  * The camera's flag: the shadow pass ran, so the visibility image holds
- * the sun's visibility (else every hit counts as lit).
+ * the sun's visibility and the sky's openness (else every hit counts as
+ * lit and open).
  */
 LAYOUT_CONSTANT shadowsFlag = 1;
 
 /**
  * The camera's flag: the specular pass ran, so a smooth glass shows the
- * specular image.
+ * specular image and a sharp metal mirrors it.
  */
 LAYOUT_CONSTANT specularFlag = 2;
 
 /**
- * The camera's flag: the shadow and specular passes trace one pixel of
- * each 2 by 2 block, the block's turn, and the block takes it.
- */
-LAYOUT_CONSTANT halfFlag = 4;
-
-/**
- * Where the block's turn (0 to 3, x the low bit, y the high) starts in
- * the camera's flags.
- */
-LAYOUT_CONSTANT turnShift = 8;
-
-/**
- * The camera's flag: the light pass writes the lit frame for the
- * upscale pass, not the shown image.
+ * The camera's flag: the frame is upscaled, so the light pass writes
+ * the lit frame for the upscale pass, not the shown image, and the
+ * shadow and shades passes read last frame's shades.
  */
 LAYOUT_CONSTANT litFlag = 16;
 
@@ -233,7 +324,41 @@ LAYOUT_CONSTANT historyResetFlag = 32;
 LAYOUT_CONSTANT settleFlag = 64;
 
 /**
- * The material of a hit on a stand-in, a node not built yet.
+ * How many frames the upscaler's jitter takes to land a drawn pixel's
+ * sample once on each of its 2 by 2 shown pixels.
+ */
+LAYOUT_CONSTANT jitterPhases = 4;
+
+/**
+ * How many lamps the frame block holds at most, besides the sun.
+ */
+LAYOUT_CONSTANT maxLamps = 16;
+
+/**
+ * A lamp record's kind for a point (`LightKind::Point`).
+ */
+LAYOUT_CONSTANT pointLamp = 0;
+
+/**
+ * A lamp record's kind for parallel light (`LightKind::Directional`),
+ * which a sun or a moon past the first sun also becomes.
+ */
+LAYOUT_CONSTANT directionalLamp = 1;
+
+/**
+ * A lamp record's kind for a glowing ball (`LightKind::Sphere`).
+ */
+LAYOUT_CONSTANT sphereLamp = 2;
+
+/**
+ * A lamp record's kind for a glowing parallelogram (`LightKind::Quad`).
+ */
+LAYOUT_CONSTANT quadLamp = 3;
+
+/**
+ * The material of a hit met past a stand-in, a node not built yet: it
+ * may lie inside what the node holds, so its shades are kept as no
+ * history.
  */
 LAYOUT_CONSTANT standInMaterial = 0xFFFFFFFFu;
 
@@ -243,9 +368,30 @@ LAYOUT_CONSTANT standInMaterial = 0xFFFFFFFFu;
 LAYOUT_CONSTANT passedMaterial = 0xFFFFFFFEu;
 
 /**
+ * The bit of a leaf's word that marks the rest as its placement's
+ * index, which holds its material.
+ */
+LAYOUT_CONSTANT placedLeaf = 0x80000000u;
+
+/**
+ * A hit's placement where its pattern is read in the world.
+ */
+LAYOUT_CONSTANT noPlacement = 0xFFFFFFFFu;
+
+/**
  * A material record's `pattern` for a flat colour.
  */
 LAYOUT_CONSTANT noPattern = 0xFFFFFFFFu;
+
+/**
+ * A material record's `kind` for a plastic (`MaterialKind::Plastic`).
+ */
+LAYOUT_CONSTANT plasticKind = 1;
+
+/**
+ * A material record's `kind` for a metal (`MaterialKind::Metal`).
+ */
+LAYOUT_CONSTANT metalKind = 2;
 
 /**
  * A material record's `kind` for a glass (`MaterialKind::Glass`).
@@ -294,9 +440,8 @@ struct CameraBlock {
 	 */
 	LAYOUT_UINT view;
 	/**
-	 * `shadowsFlag`, `specularFlag`, `halfFlag`, `litFlag`,
-	 * `historyResetFlag`, `settleFlag` and the block's turn at
-	 * `turnShift`.
+	 * `shadowsFlag`, `specularFlag`, `litFlag`, `historyResetFlag` and
+	 * `settleFlag`, and a denoise pass's round from `denoiseShift`.
 	 */
 	LAYOUT_UINT flags;
 	/**
@@ -334,6 +479,34 @@ struct CameraBlock {
 };
 
 /**
+ * A lamp as the passes read it, the scene's `Light` with its power as
+ * the renderer reads it: a point's or a sphere's power over the squared
+ * distance, a quad's over its area its radiance, a directional light's
+ * what a surface facing it receives.
+ */
+struct LampRecord {
+	/**
+	 * A point, a sphere's centre or a quad's corner, in the world; w a
+	 * sphere's radius.
+	 */
+	LAYOUT_FLOAT4 at;
+	/**
+	 * A quad's first edge, or the unit direction toward a directional
+	 * light; w unused.
+	 */
+	LAYOUT_FLOAT4 along;
+	/**
+	 * A quad's second edge, lit on the side their cross product faces;
+	 * w unused.
+	 */
+	LAYOUT_FLOAT4 across;
+	/**
+	 * The power, per channel; w the kind (`pointLamp`, ...) as a float.
+	 */
+	LAYOUT_FLOAT4 power;
+};
+
+/**
  * The frame block the passes read, written between frames.
  */
 struct FrameBlock {
@@ -363,16 +536,17 @@ struct FrameBlock {
 	 */
 	LAYOUT_UINT4 more;
 	/**
-	 * The asks' capacity, the cap on the cells a ray walks, the
-	 * stand-in mode (0) and how many materials the scene has.
+	 * The asks' capacity, the cap on the cells a ray walks, z unused,
+	 * and how many materials the scene has.
 	 */
 	LAYOUT_UINT4 flags;
 	/**
-	 * The unit direction toward the sun; w its half angle.
+	 * The unit direction toward the sun; w its disc's half angle.
 	 */
 	LAYOUT_FLOAT4 sun;
 	/**
-	 * The sun's power, w unused.
+	 * The sun's power, what a surface facing it receives; w the radiance
+	 * its disc sends per unit of power, 0 where it shows no disc.
 	 */
 	LAYOUT_FLOAT4 sunPower;
 	/**
@@ -384,6 +558,27 @@ struct FrameBlock {
 	 * The tops grid's columns a side (0 for no grid) and levels.
 	 */
 	LAYOUT_UINT4 topsSize;
+	/**
+	 * The scene's grade: its exposure, 1 for the filmic curve (0 for
+	 * clamped), z and w unused.
+	 */
+	LAYOUT_FLOAT4 grade;
+	/**
+	 * How many lamps `lamps` holds; y the frame the shadow pass draws
+	 * its samples by (`FrameInput::frame`); z how many frames the camera
+	 * stood still (`FrameInput::still`); w how many rays of each kind the
+	 * shadow pass traces from a drawn pixel (`FrameInput::shadowRays`).
+	 */
+	LAYOUT_UINT4 lighting;
+	/**
+	 * The scene's lights but the sun, unshadowed, the first `maxLamps`.
+	 */
+#ifdef __cplusplus
+	std::array<LampRecord, maxLamps> lamps;
+#endif
+#ifndef __cplusplus
+	LampRecord lamps[maxLamps];
+#endif
 };
 
 /**
@@ -391,7 +586,8 @@ struct FrameBlock {
  */
 struct MaterialRecord {
 	/**
-	 * The flat colour (a ramp's middle stop), linear; w unused.
+	 * The flat colour (a ramp's middle stop), linear; w the roughness,
+	 * 0 to 1.
 	 */
 	LAYOUT_FLOAT4 albedo;
 	/**
@@ -399,6 +595,11 @@ struct MaterialRecord {
 	 * refraction.
 	 */
 	LAYOUT_FLOAT4 absorb;
+	/**
+	 * The light it gives off, its glow times its strength, linear; w
+	 * unused.
+	 */
+	LAYOUT_FLOAT4 glow;
 	/**
 	 * The kind (`MaterialKind`).
 	 */
@@ -415,6 +616,31 @@ struct MaterialRecord {
 	 * How many stops its ramp has.
 	 */
 	LAYOUT_UINT stopCount;
+};
+
+/**
+ * Where a leaf stands, as the light pass reads a pattern in its own
+ * space (`Placement`): the point in its space is the rows' dot products
+ * with the world point less the origin.
+ */
+struct PlacementRecord {
+	/**
+	 * The linear part's first row, world to the leaf's space; w the
+	 * origin's x in the world.
+	 */
+	LAYOUT_FLOAT4 x;
+	/**
+	 * The second row; w the origin's y.
+	 */
+	LAYOUT_FLOAT4 y;
+	/**
+	 * The third row; w the origin's z.
+	 */
+	LAYOUT_FLOAT4 z;
+	/**
+	 * The leaf's material; y, z and w unused.
+	 */
+	LAYOUT_UINT4 material;
 };
 
 #ifdef __cplusplus

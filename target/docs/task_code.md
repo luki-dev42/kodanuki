@@ -32,6 +32,9 @@ Read `reference_rules.md` in full and `reference_architecture.md`;
 
   The second checks the build with the plugins it builds off left
   out; both must pass.
+- After a change to the viewer, also run `make view-test`: the viewer's
+  checks on the GPU (`target/tests/view/`, `kodanuki_view_tests`,
+  stages named as above).
 - `target/tools/lines.sh` counts the code lines, the core with the
   foundation and the plugins apart.
 - `target/tools/within-noise.py` checks that a frame stays within noise

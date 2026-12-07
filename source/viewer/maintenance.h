@@ -7,6 +7,7 @@
 #include "viewer/upload.h"
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -40,6 +41,14 @@ struct SceneShown {
 	 * The sun the passes see.
 	 */
 	SunLight sun;
+	/**
+	 * The lamps the passes see besides the sun.
+	 */
+	std::vector<LampRecord> lamps;
+	/**
+	 * The scene's grade, which the shown bytes take.
+	 */
+	Grade grade;
 	/**
 	 * How many materials the scene has.
 	 */
@@ -116,13 +125,20 @@ struct MaintenanceResult {
 	 * where none ran.
 	 */
 	double loadMilliseconds;
+	/**
+	 * How many refined nodes the tree held after it, not folded yet.
+	 */
+	std::size_t heldForwards;
 };
 
 /**
  * The tree's work between frames, on a thread of its own while the GPU
- * goes on drawing the tree as it stands: the builders wait for it (the
- * asks that come meanwhile are kept), and it waits for them, so they
- * never change the tree at once.
+ * goes on drawing the tree as it stands: it holds the builders, their
+ * queue kept (and the asks that come meanwhile), waits for the nodes
+ * being built, and lets the builders go on once the tree is readied for
+ * the view, while it reads the leaves and the tops; so they never change
+ * the tree at once. Its tree work runs on the tree's threads and the
+ * builders' (`Growth::workers`).
  *
  * A maintenance is due on the first frame, two frames after the camera
  * moved, after 30 frames, and when the scene is to be loaded again (a
@@ -161,11 +177,18 @@ struct Maintenance {
 	 */
 	bool synchronous;
 	/**
-	 * The asks kept while a maintenance runs, each once.
+	 * The asks kept while a maintenance runs, each once, but those met
+	 * near (`pendingNear`).
 	 */
 	std::vector<std::uint32_t> pending;
 	/**
-	 * The nodes in `pending`.
+	 * The asks kept while a maintenance runs that were met near
+	 * (AskedNodes::near), each once: they go ahead again once it is
+	 * taken.
+	 */
+	std::vector<std::uint32_t> pendingNear;
+	/**
+	 * The nodes in `pending` and `pendingNear`.
 	 */
 	std::unordered_set<std::uint32_t> pendingSet;
 	/**
@@ -190,6 +213,11 @@ struct Maintenance {
 	 * The milliseconds of each load of the scene and its follow.
 	 */
 	std::vector<double> loadMilliseconds;
+	/**
+	 * How many refined nodes the tree held after the last maintenance
+	 * taken, not folded yet.
+	 */
+	std::size_t heldForwards;
 };
 
 /**
@@ -233,8 +261,7 @@ Maintenance freshMaintenance(const TreePlace& place, bool synchronous, double ti
  * Do the tree's step of a frame, between frames: read and clear the
  * last frame's asks; while a maintenance runs, keep them for after it;
  * else take a maintenance that is done, then start one where one is
- * due (the queued asks dropped: the GPU asks again for what it still
- * sees) or queue the asks for the builders; then write the frame block
+ * due (the builders held, their queue kept) or queue the asks for the builders; then write the frame block
  * for the camera the frame shows (`shownCamera()`). Return the asks
  * read.
  *

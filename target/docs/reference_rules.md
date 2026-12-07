@@ -188,9 +188,10 @@ a dropped rule is deleted.
     the GPU (Vulkan compute passes, an SDL3 window). It loads a scene
     with the renderer's own front end and grows the renderer's lazy
     tree where the GPU's rays ask for it; it draws the first hit of
-    each pixel's camera ray shaded (its colour or pattern lit by the
-    sun where the sun sees it and by the sky, glass by its mirror and
-    refraction), or as its normal or the cells the ray walked, in a
+    each pixel's camera ray shaded (its colour or pattern shaded by
+    its material, lit by the sun where the sun sees it, the scene's
+    other lights and its sky, glass by its mirror and refraction, a
+    sharp metal by its mirror), or as its normal or the cells the ray walked, in a
     window or headless into a PPM, and a test pattern without a
     scene. It draws at half the shown size each way by a jittered
     camera, and a temporal upscaler on the GPU fills the shown frame
@@ -218,7 +219,7 @@ a dropped rule is deleted.
     of two edges is `math::parallelogramArea`, not a light's helper).
     Raw float arrays stay only in the walk's packet maths (rule 5).
 51. The `Makefile` names two variables, `SCENE` and `CONFIG`, and its
-    targets `render`, `viewer`, `test`, `export` and `clean`
+    targets `render`, `viewer`, `test`, `view-test`, `export` and `clean`
     each call `target/workflow.py <target> $(SCENE) $(CONFIG)`, which
     builds only the programs the target runs. A config
     is a TOML file in `target/configs/` with two blocks. `[settings]`

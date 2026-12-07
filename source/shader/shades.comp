@@ -1,0 +1,40 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "frame.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = hitsBinding, rgba32f) uniform readonly image2D hits;
+layout(binding = visibilityBinding, rgba16f) uniform readonly image2D visibility;
+layout(binding = shadesOutBinding, rgba16f) uniform writeonly image2D shadesOut;
+
+#include "shades.glsl"
+
+void storeLampShades(uvec2 pixel, Shades shades) {
+	for (uint k = 0u; k < treeFrame.lighting.x; k += 4u) {
+		imageStore(shadesOut, shadeAt(ivec2(pixel), lampLayer(k)), vec4(shades.lamps[k], shades.lamps[k + 1u], shades.lamps[k + 2u], shades.lamps[k + 3u]));
+	}
+}
+
+void main() {
+	const uvec2 pixel = gl_GlobalInvocationID.xy;
+	if (pixel.x >= camera.width || pixel.y >= camera.height) {
+		return;
+	}
+	const vec4 record = imageLoad(hits, ivec2(pixel));
+	const vec4 missed = vec4(1.0, 1.0, -1.0, 0.0);
+	if (record.x < 0.0) {
+		imageStore(shadesOut, shadeAt(ivec2(pixel), 0u), missed);
+		return;
+	}
+	if (floatBitsToUint(record.z) == standInMaterial) {
+		imageStore(shadesOut, shadeAt(ivec2(pixel), 0u), missed);
+		storeLampShades(pixel, standInShades());
+		return;
+	}
+	const PastShades past = pastShades(pixel, camera.eye.xyz + pixelRay(pixel) * record.x);
+	const Shades around   = shadesAround(pixel, record, past.frames < shadeYoung ? 2 : 1);
+	const Shades held     = heldShades(around, past);
+	imageStore(shadesOut, shadeAt(ivec2(pixel), 0u), vec4(held.sun, held.open, record.x, knownShades(around) ? framesAfter(past) : past.frames));
+	storeLampShades(pixel, held);
+}

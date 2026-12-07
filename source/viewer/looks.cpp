@@ -1,4 +1,5 @@
 #include "viewer/looks.h"
+#include "viewer/sky.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,7 +14,9 @@
 
 namespace kodanuki::viewer {
 
-static_assert(sizeof(MaterialRecord) == 48, "the GPU reads a material as three vec4");
+static_assert(sizeof(MaterialRecord) == 64, "the GPU reads a material as four vec4");
+static_assert(std::uint32_t(MaterialKind::Plastic) == plasticKind, "the passes know a plastic by its kind");
+static_assert(std::uint32_t(MaterialKind::Metal) == metalKind, "the passes know a metal by its kind");
 static_assert(std::uint32_t(MaterialKind::Glass) == glassKind, "the passes know a glass by its kind");
 
 const char lightSource[] = {
@@ -137,6 +140,12 @@ std::array<float, 4> middleColour(const Albedo& albedo) {
 	return { albedo.stops[3 * k], albedo.stops[3 * k + 1], albedo.stops[3 * k + 2], 0 };
 }
 
+std::array<float, 4> withRoughness(const Albedo& albedo, float roughness) {
+	std::array<float, 4> colour = middleColour(albedo);
+	colour[3]                   = roughness;
+	return colour;
+}
+
 std::uint32_t patternOf(const Albedo& albedo, const std::vector<PatternPair>& pairs) {
 	const PatternPair pair = { albedo.program, albedo.arguments };
 	return albedo.program >= 0 ? std::uint32_t(std::find(pairs.begin(), pairs.end(), pair) - pairs.begin()) : noPattern;
@@ -144,8 +153,9 @@ std::uint32_t patternOf(const Albedo& albedo, const std::vector<PatternPair>& pa
 
 MaterialRecord materialRecord(const Material& material, std::uint32_t pattern, std::size_t firstStop) {
 	return MaterialRecord {
-		.albedo    = middleColour(material.albedo),
+		.albedo    = withRoughness(material.albedo, material.roughness),
 		.absorb    = { float(material.absorb.red), float(material.absorb.green), float(material.absorb.blue), material.refraction },
+		.glow      = { float(material.glow.red * material.strength), float(material.glow.green * material.strength), float(material.glow.blue * material.strength), 0 },
 		.kind      = std::uint32_t(material.kind),
 		.pattern   = pattern,
 		.firstStop = std::uint32_t(firstStop),
@@ -153,11 +163,12 @@ MaterialRecord materialRecord(const Material& material, std::uint32_t pattern, s
 	};
 }
 
-SceneLooks sceneLooks(const SceneFile& file) {
+SceneLooks sceneLooks(const SceneFile& file, int threads) {
 	const std::vector<PatternPair> pairs = patternPairs(file);
 	SceneLooks looks                     = {
 		.materials = {},
 		.stops     = {},
+		.sky       = bakedSky(file, threads),
 		.patterns  = patternsGlsl(file),
 	};
 	for (const Material& material : file.looks.materials) {
@@ -190,6 +201,7 @@ LookBuffers createdLookBuffers(const Device& device, const SceneLooks& looks) {
 	return LookBuffers {
 		.materials = filledBuffer(device, looks.materials),
 		.stops     = filledBuffer(device, looks.stops),
+		.sky       = filledBuffer(device, looks.sky),
 	};
 }
 
@@ -197,12 +209,14 @@ LookBuffers writtenLooks(const Device& device, const LookBuffers& buffers, const
 	return LookBuffers {
 		.materials = refilledBuffer(device, buffers.materials, looks.materials),
 		.stops     = refilledBuffer(device, buffers.stops, looks.stops),
+		.sky       = refilledBuffer(device, buffers.sky, looks.sky),
 	};
 }
 
 void destroyLookBuffers(const Device& device, const LookBuffers& buffers) {
 	destroyBuffer(device, buffers.materials);
 	destroyBuffer(device, buffers.stops);
+	destroyBuffer(device, buffers.sky);
 }
 
 bool wroteAll(int file, const std::string& text) {

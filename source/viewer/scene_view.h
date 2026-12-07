@@ -40,7 +40,7 @@ struct SceneView {
 	 */
 	TreeBuffers buffers;
 	/**
-	 * The scene's materials and stops.
+	 * The scene's materials, stops and sky.
 	 */
 	LookBuffers looks;
 	/**

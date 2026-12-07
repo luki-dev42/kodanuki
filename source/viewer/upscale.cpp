@@ -4,9 +4,9 @@
 
 namespace kodanuki::viewer {
 
-constexpr std::uint32_t jitterPhases = 4;
-
 constexpr std::uint32_t settleFrames = 4;
+
+constexpr std::uint32_t stillFrames = 1024;
 
 constexpr std::array<std::array<float, 2>, jitterPhases> shownCentres = { {
 	{ -0.25f, -0.25f },
@@ -21,6 +21,7 @@ UpscaleHistory freshHistory() {
 		.held     = false,
 		.moved    = false,
 		.settling = 0,
+		.still    = 0,
 		.phase    = 0,
 	};
 }
@@ -91,6 +92,7 @@ UpscaledFrame upscaledFrame(const CameraBlock& camera, const UpscaleHistory& his
 			.held     = true,
 			.moved    = moved,
 			.settling = settling > 0 ? settling - 1 : 0,
+			.still    = reset || moved || settling > 0 ? 0 : std::min(history.still + 1, stillFrames),
 			.phase    = history.phase + 1,
 		},
 	};

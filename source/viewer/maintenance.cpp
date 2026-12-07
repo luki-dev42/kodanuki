@@ -29,6 +29,7 @@ MaintenanceResult idleResult() {
 		.tops             = noTops(),
 		.milliseconds     = 0,
 		.loadMilliseconds = 0,
+		.heldForwards     = 0,
 	};
 }
 
@@ -42,12 +43,14 @@ Maintenance freshMaintenance(const TreePlace& place, bool synchronous, double ti
 		.framesSince      = 0,
 		.synchronous      = synchronous,
 		.pending          = {},
+		.pendingNear      = {},
 		.pendingSet       = {},
 		.place            = place,
 		.reloadWanted     = false,
 		.loadedTime       = time,
 		.milliseconds     = {},
 		.loadMilliseconds = {},
+		.heldForwards     = 0,
 	};
 }
 
@@ -55,17 +58,18 @@ void writtenLeaves(SceneView& view) {
 	Link& link       = *view.link;
 	const Tree& tree = link.built->tree;
 	const std::lock_guard held(tree.growth->lock);
-	writeTileMaterials(view.buffers, link.leaves, readTileMaterials(link.leaves, tree));
+	writeTileWords(view.buffers, link.leaves, readTileWords(link.leaves, tree));
 	writeSlotLast(view.buffers, link.leaves, readSlotLast(link.leaves, tree));
 }
 
 MaintenanceResult maintained(SceneView& view, const MaintenanceOrder& order) {
 	Link& link = *view.link;
-	waitForBuilds(link);
+	waitForBuilding(link);
 	const Clock::time_point began = Clock::now();
-	const SceneLoad load          = order.load ? loadedAgain(link, order.time) : noLoad();
-	const Camera readied          = order.followsScene && load.loaded ? link.file.shot.camera : order.view;
-	MaintenanceResult result      = {
+	foldedForwards(link);
+	const SceneLoad load     = order.load ? loadedAgain(link, order.time) : noLoad();
+	const Camera readied     = order.followsScene && load.loaded ? link.file.shot.camera : order.view;
+	MaintenanceResult result = {
 		.load             = load,
 		.reloaded         = order.reload,
 		.prepared         = readied,
@@ -73,9 +77,11 @@ MaintenanceResult maintained(SceneView& view, const MaintenanceOrder& order) {
 		.tops             = noTops(),
 		.milliseconds     = 0,
 		.loadMilliseconds = order.load ? std::chrono::duration<double, std::milli>(Clock::now() - began).count() : 0,
+		.heldForwards     = 0,
 	};
 	if (load.kept) {
-		preparedLink(link, readied, order.moved || load.loaded);
+		result.heldForwards = preparedLink(link, readied, order.moved || load.loaded);
+		resumeBuilders(link);
 		writtenLeaves(view);
 		const Tree& tree = link.built->tree;
 		const std::lock_guard held(tree.growth->lock);
@@ -95,6 +101,12 @@ void startedMaintenance(SceneView& view, const MaintenanceOrder& order) {
 	});
 }
 
+std::vector<std::uint32_t> pendingAsks(const Maintenance& maintenance) {
+	std::vector<std::uint32_t> nodes = maintenance.pendingNear;
+	nodes.insert(nodes.end(), maintenance.pending.begin(), maintenance.pending.end());
+	return nodes;
+}
+
 void tookMaintenance(SceneView& view) {
 	Maintenance& maintenance = view.maintenance;
 	maintenance.thread.join();
@@ -105,17 +117,20 @@ void tookMaintenance(SceneView& view) {
 	}
 	const bool kept = maintenance.result.load.kept;
 	takenScene(view, maintenance.result);
-	maintenance.place        = treePlace(view.link->built->tree);
-	maintenance.prepared     = maintenance.result.prepared;
-	maintenance.first        = maintenance.first || !kept;
-	maintenance.result       = idleResult();
-	const AskedNodes pending = {
-		.count    = std::uint32_t(maintenance.pending.size()),
+	maintenance.place                      = treePlace(view.link->built->tree);
+	maintenance.prepared                   = maintenance.result.prepared;
+	maintenance.heldForwards               = maintenance.result.heldForwards;
+	maintenance.first                      = maintenance.first || !kept;
+	maintenance.result                     = idleResult();
+	const std::vector<std::uint32_t> nodes = pendingAsks(maintenance);
+	const AskedNodes pending               = {
+		.count    = std::uint32_t(nodes.size()),
 		.standIns = 0,
-		.nodes    = kept ? maintenance.pending : std::vector<std::uint32_t> {},
-		.near     = 0,
+		.nodes    = kept ? nodes : std::vector<std::uint32_t> {},
+		.near     = kept ? maintenance.pendingNear.size() : 0,
 	};
 	maintenance.pending.clear();
+	maintenance.pendingNear.clear();
 	maintenance.pendingSet.clear();
 	queueAsks(*view.link, pending);
 }
@@ -127,9 +142,9 @@ void finishMaintenance(SceneView& view) {
 }
 
 void keptPending(Maintenance& maintenance, const AskedNodes& asks) {
-	for (const std::uint32_t node : asks.nodes) {
-		if (maintenance.pendingSet.insert(node).second) {
-			maintenance.pending.push_back(node);
+	for (std::size_t k = 0; k < asks.nodes.size(); ++k) {
+		if (maintenance.pendingSet.insert(asks.nodes[k]).second) {
+			(k < asks.near ? maintenance.pendingNear : maintenance.pending).push_back(asks.nodes[k]);
 		}
 	}
 }
@@ -158,7 +173,7 @@ void beganMaintenance(SceneView& view, const TreeStep& step, bool moved) {
 		.reload       = view.maintenance.reloadWanted,
 		.time         = step.time,
 	};
-	droppedQueue(*view.link);
+	pauseBuilders(*view.link);
 	maintenance.prepared     = order.view;
 	maintenance.first        = false;
 	maintenance.framesSince  = 0;
@@ -172,11 +187,16 @@ void beganMaintenance(SceneView& view, const TreeStep& step, bool moved) {
 
 void writtenFrame(const SceneView& view, const Camera& camera) {
 	const FrameInput input = {
-		.place     = view.maintenance.place,
-		.camera    = camera,
-		.sun       = view.scene.sun,
-		.tops      = view.tops,
-		.materials = view.scene.materials,
+		.place      = view.maintenance.place,
+		.camera     = camera,
+		.sun        = view.scene.sun,
+		.lamps      = view.scene.lamps,
+		.grade      = view.scene.grade,
+		.tops       = view.tops,
+		.materials  = view.scene.materials,
+		.frame      = view.options.upscale ? view.drawn : 0,
+		.still      = view.history.still,
+		.shadowRays = view.options.shadowRays,
 	};
 	writeFrameBlock(view.buffers, view.link->built->tree, input);
 }
@@ -196,6 +216,7 @@ AskedNodes steppedTree(SceneView& view, const TreeStep& step) {
 	Maintenance& maintenance = view.maintenance;
 	const AskedNodes asks    = readAsks(view.buffers, view.options.near);
 	clearAsks(view.buffers);
+	view.history.still       = asks.nodes.empty() ? view.history.still : 0;
 	if (maintenance.thread.joinable() && !maintenance.done) {
 		return keptWhileMaintained(view, step, asks);
 	}

@@ -56,7 +56,15 @@ const float upscaleClamp = 1.25;
 /**
  * The colour box of a still pixel: this many deviations.
  */
-const float upscaleClampStill = 6.0;
+const float upscaleClampStill = 2.5;
+
+/**
+ * After how many frames of a still camera on a scene that does not
+ * change the history is kept whatever the depths and no longer
+ * clipped: the jittered samples of an edge or a mirrored detail then
+ * settle rather than drop or clip it each frame.
+ */
+const uint upscaleUnclipped = 16u;
 
 /**
  * How far, in shown pixels, the history may move and still count as
@@ -65,22 +73,10 @@ const float upscaleClampStill = 6.0;
 const float upscaleStill = 1.0;
 
 /**
- * The margin a still pixel's colour box takes beyond its deviations.
- */
-const float upscaleStillMargin = 1.0;
-
-/**
  * The share of a point's distance by which the history's may differ and
  * still hold.
  */
 const float upscaleDepth = 0.03;
-
-/**
- * The share of a point's distance up to which the 3 by 3's spread of
- * distances adds to `upscaleDepth`: a grazing surface's distance runs
- * past 3% a pixel.
- */
-const float upscaleDepthSpread = 0.25;
 
 /**
  * A miss's distance in the history (rgba16f's largest is 65504).
@@ -89,10 +85,15 @@ const float skyDistance = 60000.0;
 
 /**
  * The drawn pixels a side a workgroup of 16 by 16 shown pixels reads:
- * its 8 by 8 and two about them for a 3 by 3's reach and the jitter's
- * half pixel.
+ * its 8 by 8 and `tileMargin` about them.
  */
 const int tileSide = 12;
+
+/**
+ * The drawn pixels a workgroup's tile reads past its own on each side,
+ * for a 3 by 3's reach and the jitter's half pixel.
+ */
+const int tileMargin = 2;
 
 /**
  * Return a colour in Karis's reversible tonemap, its channels capped at
@@ -140,7 +141,7 @@ vec3 fromYcocg(vec3 c) {
  */
 float catmullRom(float t) {
 	const float a = abs(t);
-	return a < 1.0 ? (1.5 * a - 2.5) * a * a + 1.0 : a < 2.0 ? ((-0.5 * a + 2.5) * a - 4.0) * a + 2.0 : 0.0;
+	return a < 1.0 ? (1.5 * a - 2.5) * a * a + 1.0 : (a < 2.0 ? ((-0.5 * a + 2.5) * a - 4.0) * a + 2.0 : 0.0);
 }
 
 /**

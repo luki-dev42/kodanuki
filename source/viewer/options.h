@@ -83,6 +83,12 @@ struct ViewerOptions {
 	 */
 	bool wait;
 	/**
+	 * Whether a headless run starts frame k at k / 30 s of the wall clock
+	 * and takes each maintenance when it is done, as the window does
+	 * (`--paced`), rather than drawing the frames back to back.
+	 */
+	bool paced;
+	/**
 	 * The time a still of the scene is shown at (`--time`); none where
 	 * the scene's clip plays.
 	 */
@@ -97,18 +103,17 @@ struct ViewerOptions {
 	 */
 	bool shadows;
 	/**
-	 * Whether the shadow and specular passes trace one pixel of each 2
-	 * by 2 block, the four in turn over the frames, the block taking it
-	 * (`--shadow-half on|off`); by default only when upscaling, whose
-	 * history blends the four turns.
-	 */
-	bool shadowHalf;
-	/**
 	 * Whether the specular pass traces the mirror and the refraction of
 	 * each smooth glass the camera's rays hit (`--specular on|off`);
 	 * without it a glass shows the sky by Fresnel.
 	 */
 	bool specular;
+	/**
+	 * How many rays of each kind (sun, sky, lamp) the shadow pass traces
+	 * from each drawn pixel a frame (`--shadow-rays`): more settle the
+	 * shadows sooner at their cost.
+	 */
+	std::uint32_t shadowRays;
 	/**
 	 * Whether the frame is drawn at half the shown size each way and
 	 * upscaled to it by the upscale pass (`--upscale on|off`).
@@ -149,7 +154,8 @@ struct ViewerOptions {
  * and its builders on the rest of the machine's (at least one) unless
  * `--threads` and `--builders` say otherwise; the tree reserves 768
  * megabytes unless `--reserve` says otherwise. The frame is shaded,
- * with shadows at half rate and the specular pass, upscaled, and asks
+ * with shadows (one ray of each kind a drawn pixel) and the specular
+ * pass, upscaled, and asks
  * met within 1000 metres go first, unless the flags say otherwise.
  *
  * @param arguments The command line.

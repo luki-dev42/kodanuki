@@ -10,7 +10,7 @@
 
 namespace kodanuki::viewer {
 
-const char* const viewerUsage = "usage: kodanuki_view [scene.sdf] [--size w h] [--time t] [--view shaded|steps|normals] [--shadows on|off] [--shadow-half on|off] [--specular on|off] [--upscale on|off] [--near metres] [--threads n] [--builders n] [--reserve megabytes] [--memory megabytes] [--seconds s] [--validate] [--headless --out image.ppm [--frames n] [--wait] [--report report.json]]\n";
+const char* const viewerUsage = "usage: kodanuki_view [scene.sdf] [--size w h] [--time t] [--view shaded|steps|normals] [--shadows on|off] [--specular on|off] [--shadow-rays n] [--upscale on|off] [--near metres] [--threads n] [--builders n] [--reserve megabytes] [--memory megabytes] [--seconds s] [--validate] [--headless --out image.ppm [--frames n] [--wait] [--paced] [--report report.json]]\n";
 
 constexpr int treeThreads = 3;
 
@@ -35,11 +35,12 @@ ViewerOptions defaultViewerOptions() {
 		.seconds    = 0,
 		.validate   = false,
 		.wait       = false,
+		.paced      = false,
 		.time       = std::nullopt,
 		.view       = FrameView::Shaded,
 		.shadows    = true,
-		.shadowHalf = true,
 		.specular   = true,
+		.shadowRays = 1,
 		.upscale    = true,
 		.near       = 1000,
 		.threads    = treeThreads,
@@ -104,6 +105,10 @@ bool readSwitch(ViewerOptions& options, const std::string& flag) {
 		options.wait = true;
 		return true;
 	}
+	if (flag == "--paced") {
+		options.paced = true;
+		return true;
+	}
 	return false;
 }
 
@@ -139,16 +144,16 @@ bool readPassSwitch(ViewerOptions& options, const CommandLine& arguments, int& i
 		options.shadows = switchAfter(arguments, i);
 		return true;
 	}
-	if (flag == "--shadow-half") {
-		options.shadowHalf = switchAfter(arguments, i);
-		return true;
-	}
 	if (flag == "--specular") {
 		options.specular = switchAfter(arguments, i);
 		return true;
 	}
 	if (flag == "--upscale") {
 		options.upscale = switchAfter(arguments, i);
+		return true;
+	}
+	if (flag == "--shadow-rays") {
+		options.shadowRays = countAfter(arguments, i);
 		return true;
 	}
 	return false;
@@ -198,22 +203,10 @@ void readViewerArgument(ViewerOptions& options, const CommandLine& arguments, in
 	options.scene = word;
 }
 
-bool namesFlag(const CommandLine& arguments, const std::string& flag) {
-	for (int i = 1; i < arguments.count; ++i) {
-		if (arguments.values[i] == flag) {
-			return true;
-		}
-	}
-	return false;
-}
-
 ViewerOptions viewerOptions(const CommandLine& arguments) {
 	ViewerOptions options = defaultViewerOptions();
 	for (int i = 1; i < arguments.count; ++i) {
 		readViewerArgument(options, arguments, i);
-	}
-	if (!namesFlag(arguments, "--shadow-half")) {
-		options.shadowHalf = options.upscale;
 	}
 	if (options.headless && options.out.empty()) {
 		std::fprintf(stderr, "kodanuki_view: --headless needs --out\n");

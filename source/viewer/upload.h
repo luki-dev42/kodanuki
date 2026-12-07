@@ -87,8 +87,8 @@ struct TreeArrays {
 /**
  * Everything of the tree the GPU reads and writes besides its passes'
  * images: the arrays where they lie, and host buffers for the leaves'
- * materials, the slots' last leaves, the tops, the asks and the frame
- * block, all kept mapped.
+ * words and placements, the slots' last leaves, the tops, the asks and
+ * the frame block, all kept mapped.
  */
 struct TreeBuffers {
 	/**
@@ -96,13 +96,17 @@ struct TreeBuffers {
 	 */
 	TreeArrays arrays;
 	/**
-	 * The material of each of the scene's own leaves.
+	 * The word of each of the scene's own leaves.
 	 */
 	Buffer sceneLeaves;
 	/**
-	 * The material of each tile leaf.
+	 * The word of each tile leaf.
 	 */
 	Buffer tileLeaves;
+	/**
+	 * The tile leaves' placements, then the scene leaves'.
+	 */
+	Buffer placements;
 	/**
 	 * Each object slot's last leaf.
 	 */
@@ -159,7 +163,7 @@ struct TreePlace {
 
 /**
  * The sun the passes see: the scene's first sun or directional light,
- * else a fixed one.
+ * else none (no power, no disc).
  */
 struct SunLight {
 	/**
@@ -167,13 +171,19 @@ struct SunLight {
 	 */
 	std::array<float, 3> direction;
 	/**
-	 * Its power, per channel.
+	 * Its power, per channel: what a surface facing it receives.
 	 */
 	std::array<float, 3> power;
 	/**
 	 * Its disc's half angle.
 	 */
 	float angle;
+	/**
+	 * The radiance its disc sends per unit of power, 1 / (pi sin^2 of
+	 * the half angle); 0 for a directional light, a sun of no angle or
+	 * none.
+	 */
+	float disc;
 };
 
 /**
@@ -193,6 +203,14 @@ struct FrameInput {
 	 */
 	SunLight sun;
 	/**
+	 * The lamps but the sun (`lampsOf()`).
+	 */
+	const std::vector<LampRecord>& lamps;
+	/**
+	 * The scene's grade.
+	 */
+	Grade grade;
+	/**
 	 * The tops as uploaded last.
 	 */
 	const Tops& tops;
@@ -200,6 +218,20 @@ struct FrameInput {
 	 * How many materials the scene has.
 	 */
 	std::uint32_t materials;
+	/**
+	 * Which frame draws it, for the shadow pass's samples: 0 where the
+	 * frame keeps no history (no upscaling), so they stay put.
+	 */
+	std::uint32_t frame;
+	/**
+	 * How many frames the camera stood still (`UpscaleHistory::still`).
+	 */
+	std::uint32_t still;
+	/**
+	 * How many rays of each kind the shadow pass traces from a drawn
+	 * pixel (`ViewerOptions::shadowRays`).
+	 */
+	std::uint32_t shadowRays;
 };
 
 /**
@@ -219,15 +251,16 @@ struct FrameShown {
 
 /**
  * Return the tree's buffers: its arrays mapped where they lie, the
- * scene leaves' materials written, the rest empty.
+ * scene leaves' words and placements written, the rest empty.
  *
  * A device that cannot map host memory prints a message and exits 1.
  *
  * @param device The device.
  * @param tree The tree.
  * @param scene The scene.
+ * @param leaves The leaves.
  */
-TreeBuffers createdTreeBuffers(const Device& device, const Tree& tree, const Scene& scene);
+TreeBuffers createdTreeBuffers(const Device& device, const Tree& tree, const Scene& scene, const Leaves& leaves);
 
 /**
  * Destroy the tree's buffers, once no frame reads them.
@@ -249,25 +282,28 @@ void destroyTreeBuffers(const Device& device, const TreeBuffers& buffers);
 TreeBuffers remappedTree(const Device& device, const TreeBuffers& buffers, const Tree& tree);
 
 /**
- * Return the buffers with the scene leaves' materials written again,
- * in a larger buffer where they no longer fit; once no frame reads
- * them.
+ * Return the buffers with the scene leaves' words and placements
+ * written again, in larger buffers where they no longer fit (the tile
+ * leaves' placements copied along); once no frame reads them, under
+ * the tree's lock.
  *
  * @param device The device.
  * @param buffers The buffers.
  * @param scene The scene.
+ * @param leaves The leaves.
  */
-TreeBuffers withSceneLeaves(const Device& device, const TreeBuffers& buffers, const Scene& scene);
+TreeBuffers withSceneLeaves(const Device& device, const TreeBuffers& buffers, const Scene& scene, const Leaves& leaves);
 
 /**
- * Write a range of the tile leaves' materials into their buffer, which
- * a frame may read meanwhile (a word read is the old one or the new).
+ * Write a range of the tile leaves' words, and the placements they
+ * name, into their buffers, which a frame may read meanwhile (a word
+ * read is the old one or the new).
  *
  * @param buffers The buffers.
  * @param leaves The leaves.
  * @param range The tile leaves that changed.
  */
-void writeTileMaterials(const TreeBuffers& buffers, const Leaves& leaves, const IndexRange& range);
+void writeTileWords(const TreeBuffers& buffers, const Leaves& leaves, const IndexRange& range);
 
 /**
  * Write some slots' last leaves into their buffer, which a frame may
@@ -325,11 +361,20 @@ CameraBlock cameraBlock(const Camera& camera, VkExtent2D size, const FrameShown&
 
 /**
  * Return the sun of a scene's lighting: its first sun or directional
- * light, else a fixed one up and to the side.
+ * light, else none.
  *
  * @param lighting The lighting.
  */
 SunLight sunOf(const Lighting& lighting);
+
+/**
+ * Return the lamps of a scene's lighting the passes light by besides
+ * its sun (`sunOf()`), the first `maxLamps`: a later sun or moon as
+ * parallel light.
+ *
+ * @param lighting The lighting.
+ */
+std::vector<LampRecord> lampsOf(const Lighting& lighting);
 
 /**
  * Return where a tree stands.

@@ -18,6 +18,8 @@ SceneShown shownOf(const SceneFile& file, const std::string& error) {
 		.clip      = file.shot.clip,
 		.timed     = file.timed,
 		.sun       = sunOf(file.lighting),
+		.lamps     = lampsOf(file.lighting),
+		.grade     = file.shot.grade,
 		.materials = std::uint32_t(file.looks.materials.size()),
 		.error     = error,
 	};
@@ -26,7 +28,7 @@ SceneShown shownOf(const SceneFile& file, const std::string& error) {
 void placedTile(SceneView& view, std::uint32_t tile) {
 	Link& link                 = *view.link;
 	const PlacedLeaves written = readPlacedTile(link.leaves, link.built->tree, tile);
-	writeTileMaterials(view.buffers, link.leaves, written.leaves);
+	writeTileWords(view.buffers, link.leaves, written.leaves);
 	for (const std::uint32_t slot : written.slots) {
 		const IndexRange one = {
 			.first = slot,
@@ -79,10 +81,10 @@ PassBuffers passBuffersOf(const SceneView& view) {
 std::unique_ptr<SceneView> openedSceneView(const Device& device, const ViewerOptions& options) {
 	std::unique_ptr<Link> link             = openedLink(options);
 	const Tree& tree                       = link->built->tree;
-	const TreeBuffers buffers              = createdTreeBuffers(device, tree, link->file.scene);
+	const TreeBuffers buffers              = createdTreeBuffers(device, tree, link->file.scene, link->leaves);
 	const VkExtent2D size                  = frameSize(*link);
 	const SceneShown shown                 = shownOf(link->file, "");
-	const SceneLooks looks                 = sceneLooks(link->file);
+	const SceneLooks looks                 = sceneLooks(link->file, options.threads);
 	const std::vector<std::uint32_t> words = openingLightWords(looks);
 	const PassSetup setup                  = {
 		.options    = options,
@@ -151,22 +153,24 @@ void recordScene(VkCommandBuffer commands, SceneView& view, const Camera& camera
 	view.drawn += 1;
 	const FrameShown frameShown = {
 		.view  = shown,
-		.flags = frameFlags(view.options, view.drawn),
+		.flags = frameFlags(view.options),
 	};
 	const PassFrame frame = {
 		.passes  = view.passes,
 		.buffers = view.buffers,
 		.camera  = upscaledCamera(view, cameraBlock(camera, view.passes.drawnSize, frameShown)),
 		.drawn   = view.drawn,
+		.lamps   = std::uint32_t(view.scene.lamps.size()),
 	};
 	recordPasses(commands, frame, view.timing);
 }
 
 void rebuiltScene(SceneView& view) {
-	Link& link = *view.link;
-	droppedQueue(link);
-	waitForBuilds(link);
+	Link& link        = *view.link;
+	const int threads = int(link.builders.threads.size());
+	stopBuilders(link);
 	rebuiltLink(link);
+	startBuilders(link, threads);
 	view.buffers = remappedTree(view.device, view.buffers, link.built->tree);
 	setTileHook(view);
 	std::printf("link: the tree could not follow the scene and was built anew\n");
@@ -178,7 +182,7 @@ void writtenTops(SceneView& view, Tops tops) {
 }
 
 std::string takenLooks(SceneView& view) {
-	const SceneLooks looks = sceneLooks(view.link->file);
+	const SceneLooks looks = sceneLooks(view.link->file, view.options.threads);
 	view.looks             = writtenLooks(view.device, view.looks, looks);
 	if (looks.patterns == view.patterns) {
 		return "";
@@ -195,6 +199,16 @@ std::string takenLooks(SceneView& view) {
 	return "";
 }
 
+void writtenSceneLeaves(SceneView& view) {
+	Link& link = *view.link;
+	const std::lock_guard held(link.built->tree.growth->lock);
+	link.leaves.ownSpace        = ownSpaceMaterials(link.file.looks);
+	const TreeBuffers written   = withSceneLeaves(view.device, view.buffers, link.file.scene, link.leaves);
+	view.buffers.sceneLeaves    = written.sceneLeaves;
+	view.buffers.placements     = written.placements;
+	view.buffers.sceneLeafCount = written.sceneLeafCount;
+}
+
 void takenLoad(SceneView& view, const MaintenanceResult& result) {
 	Link& link            = *view.link;
 	const SceneLoad& load = result.load;
@@ -203,6 +217,7 @@ void takenLoad(SceneView& view, const MaintenanceResult& result) {
 		view.scene.error = load.error;
 		return;
 	}
+	view.history.still = 0;
 	if (result.reloaded) {
 		std::printf("reload: %s loaded again\n", view.name.c_str());
 		view.history = freshHistory();
@@ -210,10 +225,8 @@ void takenLoad(SceneView& view, const MaintenanceResult& result) {
 	if (!load.kept) {
 		rebuiltScene(view);
 	}
-	const TreeBuffers written   = withSceneLeaves(view.device, view.buffers, link.file.scene);
-	view.buffers.sceneLeaves    = written.sceneLeaves;
-	view.buffers.sceneLeafCount = written.sceneLeafCount;
-	const std::string error     = takenLooks(view);
+	writtenSceneLeaves(view);
+	const std::string error = takenLooks(view);
 	bindPassBuffers(view.device, view.passes, passBuffersOf(view));
 	view.scene = shownOf(link.file, error);
 }

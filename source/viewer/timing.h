@@ -49,6 +49,21 @@ struct Report {
 	 */
 	std::vector<double> frameMilliseconds;
 	/**
+	 * Each frame's asks, those past the asks buffer's capacity among
+	 * them, as its last draw left them.
+	 */
+	std::vector<std::uint32_t> asks;
+	/**
+	 * Each frame's pixels that showed a node not built yet.
+	 */
+	std::vector<std::uint32_t> standIns;
+	/**
+	 * How many refined nodes the tree held at each frame, their finer
+	 * nodes not yet folded into their place, as the last maintenance
+	 * taken left them.
+	 */
+	std::vector<std::uint32_t> heldForwards;
+	/**
 	 * The pixels of a frame.
 	 */
 	std::uint64_t pixels;
@@ -107,7 +122,8 @@ std::vector<double> passTimes(const Device& device, const Timing& timing);
 
 /**
  * Write a report as JSON: `passes` (each pass's milliseconds, frame by
- * frame), `pixels` and `frame_wall_ms`.
+ * frame), `pixels`, `frame_wall_ms`, and frame by frame `asks`,
+ * `stand_in_pixels` and `held_forwards`.
  *
  * A file that cannot be written prints `path:1:1: cannot write` and
  * exits 1.

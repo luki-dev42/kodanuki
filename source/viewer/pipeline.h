@@ -209,6 +209,18 @@ std::span<const std::uint32_t> marchWords();
 std::span<const std::uint32_t> shadowWords();
 
 /**
+ * Return the SPIR-V of `source/shader/shades.comp`, compiled by glslc
+ * at build time.
+ */
+std::span<const std::uint32_t> shadesWords();
+
+/**
+ * Return the SPIR-V of `source/shader/denoise.comp`, compiled by glslc
+ * at build time.
+ */
+std::span<const std::uint32_t> denoiseWords();
+
+/**
  * Return the SPIR-V of `source/shader/specular.comp`, compiled by glslc
  * at build time.
  */

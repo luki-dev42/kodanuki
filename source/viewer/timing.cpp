@@ -58,6 +58,14 @@ void writeNumbers(std::ofstream& file, const std::vector<double>& numbers) {
 	file << "]";
 }
 
+void writeCounts(std::ofstream& file, const std::vector<std::uint32_t>& counts) {
+	file << "[";
+	for (std::size_t i = 0; i < counts.size(); ++i) {
+		file << (i > 0 ? ", " : "") << counts[i];
+	}
+	file << "]";
+}
+
 std::vector<double> passColumn(const Report& report, std::size_t pass) {
 	std::vector<double> column;
 	for (const std::vector<double>& frame : report.passMilliseconds) {
@@ -83,6 +91,12 @@ void writeReport(const Report& report, const std::string& path) {
 	file << "  \"pixels\": " << report.pixels << ",\n";
 	file << "  \"frame_wall_ms\": ";
 	writeNumbers(file, report.frameMilliseconds);
+	file << ",\n  \"asks\": ";
+	writeCounts(file, report.asks);
+	file << ",\n  \"stand_in_pixels\": ";
+	writeCounts(file, report.standIns);
+	file << ",\n  \"held_forwards\": ";
+	writeCounts(file, report.heldForwards);
 	file << "\n}\n";
 	if (!file) {
 		std::fprintf(stderr, "%s:1:1: cannot write\n", path.c_str());

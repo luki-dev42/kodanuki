@@ -15,7 +15,7 @@ layout(binding = shownBinding, rgba8) uniform writeonly image2D shown;
 shared vec3 tileColour[tileSide][tileSide];
 shared float tileDepth[tileSide][tileSide];
 shared vec3 sharedForward;
-shared vec3 sharedLast[4];
+shared ScreenFrame sharedLastScreen;
 
 struct UpscalePixel {
 	vec2 centre;
@@ -31,10 +31,7 @@ struct Samples {
 	vec3 fill;
 	vec3 mean;
 	vec3 deviation;
-	vec3 least;
-	vec3 most;
-	float closest;
-	float farthest;
+	vec4 depths;
 };
 
 struct ColourBox {
@@ -51,31 +48,27 @@ vec2 shownSize() {
 }
 
 ivec2 tileOrigin() {
-	return ivec2(gl_WorkGroupID.xy) * 8 - 2;
+	return ivec2(gl_WorkGroupID.xy) * (tileSide - 2 * tileMargin) - tileMargin;
 }
 
 void loadCameras() {
-	const CameraAxes now         = CameraAxes(camera.forward, camera.right, camera.up, vec2(uvec2(camera.width, camera.height)));
-	const CameraAxes last        = CameraAxes(camera.lastForward, camera.lastRight, camera.lastUp, vec2(uvec2(camera.lastWidth, camera.lastHeight)));
-	const ScreenFrame lastScreen = screenFrame(unjitteredForward(last), camera.lastRight.xyz, camera.lastUp.xyz);
-	sharedForward                = unjitteredForward(now);
-	sharedLast[0]                = lastScreen.rightUp;
-	sharedLast[1]                = lastScreen.upForward;
-	sharedLast[2]                = lastScreen.forwardRight;
-	sharedLast[3]                = lastScreen.depths;
+	const CameraAxes now  = CameraAxes(camera.forward, camera.right, camera.up, vec2(uvec2(camera.width, camera.height)));
+	const CameraAxes last = CameraAxes(camera.lastForward, camera.lastRight, camera.lastUp, vec2(uvec2(camera.lastWidth, camera.lastHeight)));
+	sharedForward         = unjitteredForward(now);
+	sharedLastScreen      = screenFrame(unjitteredForward(last), camera.lastRight.xyz, camera.lastUp.xyz);
 }
 
 void loadTileSample(uint lane) {
-	const ivec2 inTile = ivec2(lane % uint(tileSide), lane / uint(tileSide));
-	const ivec2 at     = clamp(tileOrigin() + inTile, ivec2(0), drawnSize() - 1);
-	const vec4 drawn   = imageLoad(lit, at);
+	const ivec2 inTile             = ivec2(lane % uint(tileSide), lane / uint(tileSide));
+	const ivec2 at                 = clamp(tileOrigin() + inTile, ivec2(0), drawnSize() - 1);
+	const vec4 drawn               = imageLoad(lit, at);
 	tileColour[inTile.y][inTile.x] = ycocg(tonemapped(drawn.rgb));
 	tileDepth[inTile.y][inTile.x]  = drawn.a >= 0.0 ? drawn.a : skyDistance;
 }
 
 void loadTile() {
 	const uint lane = gl_LocalInvocationIndex;
-	if (lane == 255u) {
+	if (lane == gl_WorkGroupSize.x * gl_WorkGroupSize.y - 1u) {
 		loadCameras();
 	}
 	if (lane < uint(tileSide * tileSide)) {
@@ -101,13 +94,14 @@ vec3 historyAt(vec2 at) {
 	return max(sum / total, vec3(0.0));
 }
 
-bool sameDepth(vec2 at, float depth, float slack) {
+bool sameDepth(vec2 at, vec4 depths) {
 	const vec2 size = shownSize();
 	const vec4 last = textureGather(history, floor(at - 0.5) / size + 1.0 / size, 3);
-	if (depth >= skyDistance) {
-		return any(greaterThanEqual(last, vec4(0.5 * skyDistance)));
+	bool same       = false;
+	for (int k = 0; k < 4; ++k) {
+		same = same || any(lessThanEqual(abs(last - depths[k]), vec4(upscaleDepth * depths[k])));
 	}
-	return any(lessThanEqual(abs(last - depth), vec4(upscaleDepth * depth + slack)));
+	return same;
 }
 
 ivec2 sampleAt(UpscalePixel p, ivec2 step, out vec2 offset) {
@@ -116,8 +110,19 @@ ivec2 sampleAt(UpscalePixel p, ivec2 step, out vec2 offset) {
 	return at - tileOrigin();
 }
 
+ivec2 towardsPixel(ivec2 at, vec2 offset) {
+	return clamp(at - ivec2(sign(offset)), ivec2(0), ivec2(tileSide - 1));
+}
+
+vec4 nearestDepths(UpscalePixel p) {
+	vec2 d;
+	const ivec2 at    = sampleAt(p, ivec2(0), d);
+	const ivec2 other = towardsPixel(at, d);
+	return vec4(tileDepth[at.y][at.x], tileDepth[at.y][other.x], tileDepth[other.y][at.x], tileDepth[other.y][other.x]);
+}
+
 Samples gathered(UpscalePixel p) {
-	Samples s        = Samples(vec3(0.0), 0.0, vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), skyDistance, 0.0);
+	Samples s        = Samples(vec3(0.0), 0.0, vec3(0.0), vec3(0.0), vec3(0.0), vec4(0.0));
 	vec3 sum         = vec3(0.0);
 	vec3 squares     = vec3(0.0);
 	vec3 least       = vec3(1e30);
@@ -140,17 +145,13 @@ Samples gathered(UpscalePixel p) {
 			fillWeight += fill;
 			sum += y;
 			squares += y * y;
-			least             = min(least, y);
-			greatest          = max(greatest, y);
-			const float depth = tileDepth[inTile.y][inTile.x];
-			s.closest         = min(s.closest, depth);
-			s.farthest        = depth < skyDistance ? max(s.farthest, depth) : s.farthest;
+			least    = min(least, y);
+			greatest = max(greatest, y);
 		}
 	}
 	s.mean      = sum / 9.0;
 	s.deviation = sqrt(max(squares / 9.0 - s.mean * s.mean, vec3(0.0)));
-	s.least     = least;
-	s.most      = greatest;
+	s.depths    = nearestDepths(p);
 	s.fill      = clamp(s.fill / fillWeight, least, greatest);
 	return s;
 }
@@ -161,9 +162,7 @@ ColourBox movingBox(ColourBox still, float motion, UpscalePixel p) {
 	}
 	vec2 d;
 	const ivec2 at       = sampleAt(p, ivec2(0), d);
-	const ivec2 towards  = -ivec2(sign(d));
-	const ivec2 mostAt   = ivec2(tileSide - 1);
-	const ivec2 other    = clamp(at + towards, ivec2(0), mostAt);
+	const ivec2 other    = towardsPixel(at, d);
 	const vec3 a         = tileColour[at.y][at.x];
 	const vec3 b         = tileColour[at.y][other.x];
 	const vec3 c         = tileColour[other.y][at.x];
@@ -175,9 +174,16 @@ ColourBox movingBox(ColourBox still, float motion, UpscalePixel p) {
 
 ColourBox colourBox(Samples s, float motion, UpscalePixel p) {
 	const float spread    = mix(upscaleClampStill, upscaleClamp, motion);
-	const float margin    = upscaleStillMargin * (1.0 - motion);
-	const ColourBox still = ColourBox(s.mean - spread * s.deviation - margin, s.mean + spread * s.deviation + margin);
+	const ColourBox still = ColourBox(s.mean - spread * s.deviation, s.mean + spread * s.deviation);
 	return movingBox(still, motion, p);
+}
+
+vec3 clipped(vec3 c, ColourBox box) {
+	const vec3 centre = 0.5 * (box.low + box.high);
+	const vec3 extent = max(0.5 * (box.high - box.low), vec3(1e-6));
+	const vec3 units  = abs(c - centre) / extent;
+	const float most  = max(units.x, max(units.y, units.z));
+	return most > 1.0 ? centre + (c - centre) / most : c;
 }
 
 vec3 heldColour(Samples s, UpscalePixel p, vec2 seen) {
@@ -185,12 +191,32 @@ vec3 heldColour(Samples s, UpscalePixel p, vec2 seen) {
 	const vec3 historyHere = ycocg(tonemapped(historyAt(seen)));
 	const bool settling    = (camera.flags & settleFlag) != 0u;
 	const ColourBox box    = colourBox(s, min(moved / upscaleStill, 1.0), p);
-	const vec3 last        = clamp(historyHere, box.low, box.high);
+	const vec3 last        = treeFrame.lighting.z >= upscaleUnclipped ? historyHere : clipped(historyHere, box);
 	const float speed      = min(moved / upscaleFast, 1.0);
-	const float base       = settling ? upscaleAlphaSettle : upscaleAlpha;
+	const float still      = min(upscaleAlpha, 1.0 / (1.0 + float(treeFrame.lighting.z) / 4.0));
+	const float base       = settling ? upscaleAlphaSettle : still;
 	const float alpha      = clamp(mix(base, upscaleAlphaFast, speed) * s.sharpWeight, upscaleAlphaLeast, 1.0);
 	const vec3 colour      = mix(last, s.sharp / max(s.sharpWeight, 1e-6), alpha);
 	return mix(colour, s.fill, upscaleAlphaMoving * speed);
+}
+
+UpscalePixel upscalePixel(ivec2 pixel) {
+	const vec2 scale  = shownSize() / vec2(uvec2(camera.width, camera.height));
+	const vec2 jitter = vec2(camera.right.w, camera.up.w);
+	const vec2 centre = vec2(pixel) + 0.5;
+	const vec2 x      = centre / scale;
+	return UpscalePixel(centre, x, jitter, scale, ivec2(floor(x - jitter)));
+}
+
+vec3 shownDirection(vec2 centre) {
+	const vec2 outer  = shownSize();
+	const vec2 screen = vec2(2.0 * centre.x / outer.x - 1.0, 1.0 - 2.0 * centre.y / outer.y);
+	return normalize(sharedForward + screen.x * camera.right.xyz + screen.y * camera.up.xyz);
+}
+
+bool historyHolds(vec2 seen, Samples s, vec3 along) {
+	const bool inside = all(greaterThanEqual(seen, vec2(0.0))) && all(lessThan(seen, shownSize()));
+	return (camera.flags & historyResetFlag) == 0u && inside && (treeFrame.lighting.z >= upscaleUnclipped || sameDepth(seen, s.depths.x >= skyDistance ? s.depths : s.depths * (length(along) / s.depths.x)));
 }
 
 void main() {
@@ -199,24 +225,16 @@ void main() {
 	if (any(greaterThanEqual(uvec2(pixel), uvec2(camera.shownWidth, camera.shownHeight)))) {
 		return;
 	}
-	const vec2 inner     = vec2(uvec2(camera.width, camera.height));
-	const vec2 outer     = shownSize();
-	const vec2 scale     = outer / inner;
-	const vec2 jitter    = vec2(camera.right.w, camera.up.w);
-	const vec2 centre    = vec2(pixel) + 0.5;
-	const vec2 x         = centre / scale;
-	const UpscalePixel p = UpscalePixel(centre, x, jitter, scale, ivec2(floor(x - jitter)));
+	const UpscalePixel p = upscalePixel(pixel);
 	const Samples s      = gathered(p);
-	const vec2 screen    = vec2(2.0 * centre.x / outer.x - 1.0, 1.0 - 2.0 * centre.y / outer.y);
-	const vec3 direction = normalize(sharedForward + screen.x * camera.right.xyz + screen.y * camera.up.xyz);
-	const bool missed    = s.closest >= skyDistance;
-	const vec3 point     = camera.eye.xyz + s.closest * direction;
+	const vec3 direction = shownDirection(p.centre);
+	const float depth    = s.depths.x;
+	const bool missed    = depth >= skyDistance;
+	const vec3 point     = camera.eye.xyz + depth * direction;
 	const vec3 along     = missed ? direction : point - camera.lastEye.xyz;
-	const vec2 seen      = screenIn(ScreenFrame(sharedLast[0], sharedLast[1], sharedLast[2], sharedLast[3]), along, outer);
-	const bool held      = (camera.flags & historyResetFlag) == 0u && all(greaterThanEqual(seen, vec2(0.0))) && all(lessThan(seen, outer)) && sameDepth(seen, missed ? skyDistance : length(along), min(s.farthest - s.closest, upscaleDepthSpread * s.closest));
-	const vec3 colour    = held ? heldColour(s, p, seen) : s.fill;
+	const vec2 seen      = screenIn(sharedLastScreen, along, shownSize());
+	const vec3 colour    = historyHolds(seen, s, along) ? heldColour(s, p, seen) : s.fill;
 	const vec3 linear    = untonemapped(max(fromYcocg(colour), vec3(0.0)));
-	imageStore(historyOut, pixel, vec4(nearestHalf(linear), missed ? skyDistance : s.closest));
-	imageStore(shown, pixel, shownLevels(linear, uvec2(pixel), filmicFlag));
+	imageStore(historyOut, pixel, vec4(nearestHalf(linear), depth));
+	imageStore(shown, pixel, gradedLevels(linear, uvec2(pixel), treeFrame.grade));
 }
-

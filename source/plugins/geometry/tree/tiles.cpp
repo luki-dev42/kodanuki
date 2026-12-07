@@ -619,17 +619,33 @@ bool tileMeetsCell(Growth& growth, const TilePlace& place, const Box& box) {
 	return !boundedBlock(growth.scene.tiles[place.block]) || boxesMeet(keptTileBox(growth, place), box);
 }
 
+std::vector<TilePlace> placesToRun(Growth& growth, const Box& box) {
+	std::vector<TilePlace> places;
+	for (const TilePlace& place : tilesMeeting(growth.scene, box)) {
+		if (reachMeets(growth.reach, tileBox(growth.scene.tiles[place.block], place)) && tileMeetsCell(growth, place, box)) {
+			places.push_back(place);
+		}
+	}
+	return places;
+}
+
+std::vector<const HeldTile*> heldTiles(Growth& growth, const std::vector<TilePlace>& places) {
+	std::vector<const HeldTile*> held(places.size(), nullptr);
+	const int lent = growth.idle.exchange(0);
+	inParallel(1 + std::max(lent, 0), places.size(), [&](std::size_t k) {
+		held[k] = &heldTile(growth, places[k]);
+	});
+	growth.idle.fetch_add(lent);
+	return held;
+}
+
 std::vector<std::uint32_t> ranTiles(Tree& tree, const Box& box) {
 	Growth& growth = *tree.growth;
 	std::vector<std::uint32_t> slots;
-	for (const TilePlace& place : tilesMeeting(growth.scene, box)) {
-		if (!reachMeets(growth.reach, tileBox(growth.scene.tiles[place.block], place)) || !tileMeetsCell(growth, place, box)) {
-			continue;
-		}
-		const HeldTile& tile = heldTile(growth, place);
-		for (std::size_t object = 0; object < tile.slots.size(); ++object) {
-			if (boxesMeet(tile.boxes[object], box)) {
-				slots.push_back(tile.slots[object]);
+	for (const HeldTile* tile : heldTiles(growth, placesToRun(growth, box))) {
+		for (std::size_t object = 0; object < tile->slots.size(); ++object) {
+			if (boxesMeet(tile->boxes[object], box)) {
+				slots.push_back(tile->slots[object]);
 			}
 		}
 	}

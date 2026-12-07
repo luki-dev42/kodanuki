@@ -242,6 +242,22 @@ std::uint32_t standingNode(const Tree& tree, std::uint32_t node) {
 	return noNode;
 }
 
+bool parentShows(std::uint8_t state) {
+	return NodeState(state) != NodeState::Unbuilt;
+}
+
+bool nodeShown(const Tree& tree, std::uint32_t node) {
+	const NodeRecord& record = tree.growth->records[node];
+	if (record.parent == noNode) {
+		return tree.root.kind == CellKind::Branch && tree.root.payload == node;
+	}
+	const PackedNode& parent = tree.nodes[record.parent];
+	if (!parentShows(std::atomic_ref<const std::uint8_t>(parent.state).load(std::memory_order_acquire))) {
+		return false;
+	}
+	return slotKind(parent, record.slot) == CellKind::Branch && slotPayload(parent, record.slot) == node && nodeShown(tree, record.parent);
+}
+
 std::vector<std::uint32_t> spanObjects(const Growth& growth, const Span& list) {
 	return std::vector<std::uint32_t>(growth.objects.begin() + list.first, growth.objects.begin() + list.first + list.count);
 }
@@ -1005,6 +1021,26 @@ void loosenedStale(Tree& tree, std::uint32_t node) {
 	}
 }
 
+void staleNode(Tree& tree, std::uint32_t node) {
+	if (NodeState(tree.nodes[node].state) == NodeState::Forwarded) {
+		unforwarded(tree, node);
+	}
+	loosenedStale(tree, node);
+}
+
+void staleRegion(Tree& tree, std::uint32_t node) {
+	staleNode(tree, node);
+	tree.growth->records[node].tiles = TileListing::Waiting;
+}
+
+std::uint32_t tileRegion(const Growth& growth, std::uint32_t node) {
+	std::uint32_t region = node;
+	for (std::uint32_t at = node; at != noNode; at = growth.records[at].parent) {
+		region = growth.records[at].tiles == TileListing::Ran ? at : region;
+	}
+	return region;
+}
+
 void resetStale(Tree& tree, const Visit& visit) {
 	const Growth& growth  = *tree.growth;
 	const NodeState state = NodeState(tree.nodes[visit.node].state);
@@ -1137,6 +1173,14 @@ void markedTiles(Tree& tree, const Visit& visit) {
 	if (!builtState(tree.nodes[visit.node].state)) {
 		return;
 	}
+	if (record.forward != noNode) {
+		const Visit finer = {
+			.node = record.forward,
+			.box  = visit.box,
+		};
+
+		markedTiles(tree, finer);
+	}
 	const Span children = record.owned.nodes;
 	for (std::uint32_t child = children.first; child < children.first + children.count; ++child) {
 		const Visit below = {
@@ -1218,6 +1262,10 @@ void reachedBelow(Tree& tree, const Visit& visit) {
 	if (!builtState(tree.nodes[visit.node].state)) {
 		return;
 	}
+	if (growth.records[visit.node].tiles == TileListing::Beyond && growth.keepStale) {
+		staleRegion(tree, visit.node);
+		return;
+	}
 	if (growth.records[visit.node].tiles == TileListing::Beyond) {
 		resetNode(tree, visit.node);
 		growth.records[visit.node].tiles = TileListing::Waiting;
@@ -1290,7 +1338,12 @@ void recutBelow(Tree& tree, const Visit& visit, const Reach& old) {
 		return;
 	}
 	relistedFromParent(growth, visit);
-	if (growth.records[visit.node].tiles == TileListing::Ran && newTilesReached(tree, visit.box, old)) {
+	const bool reran = growth.records[visit.node].tiles == TileListing::Ran && newTilesReached(tree, visit.box, old);
+	if (reran && growth.keepStale && builtState(tree.nodes[visit.node].state)) {
+		staleRegion(tree, visit.node);
+		return;
+	}
+	if (reran) {
 		resetNode(tree, visit.node);
 		unlistedTiles(tree, visit.node);
 		return;
@@ -1298,7 +1351,12 @@ void recutBelow(Tree& tree, const Visit& visit, const Reach& old) {
 	if (!builtState(tree.nodes[visit.node].state)) {
 		return;
 	}
-	if (recutSlots(tree, visit, old)) {
+	const bool recut = recutSlots(tree, visit, old);
+	if (recut && growth.keepStale) {
+		staleNode(tree, visit.node);
+		return;
+	}
+	if (recut) {
 		resetNode(tree, visit.node);
 		return;
 	}
@@ -1707,7 +1765,7 @@ void followMoved(Tree& tree, const Visit& visit, const std::vector<Moved>& arriv
 		unforwarded(tree, visit.node);
 	}
 	if (touched) {
-		loosenedStale(tree, visit.node);
+		loosenedStale(tree, tileRegion(growth, visit.node));
 	}
 	followForward(tree, visit, moved, stale || touched);
 	followBelow(tree, visit, in, stale || touched);

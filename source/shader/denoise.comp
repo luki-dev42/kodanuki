@@ -1,0 +1,109 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "frame.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = hitsBinding, rgba32f) uniform readonly image2D hits;
+layout(binding = shadesOutBinding, rgba16f) uniform readonly image2D shadesIn;
+layout(binding = smoothedBinding, rgba16f) uniform image2D smoothed;
+layout(binding = smoothedOtherBinding, rgba16f) uniform image2D smoothedOther;
+layout(binding = visibilityBinding, rgba16f) uniform readonly image2D visibility;
+
+#include "shades.glsl"
+
+uint denoiseRound() {
+	return (camera.flags >> denoiseShift) & 3u;
+}
+
+vec4 loadedLayer(ivec2 pixel, uint layer) {
+	const ivec2 at   = shadeAt(pixel, layer);
+	const uint round = denoiseRound();
+	return round == 0u ? imageLoad(shadesIn, at) : (round % 2u == 1u ? imageLoad(smoothed, at) : imageLoad(smoothedOther, at));
+}
+
+void storedLayer(ivec2 pixel, uint layer, vec4 value) {
+	const ivec2 at = shadeAt(pixel, layer);
+	if (denoiseRound() % 2u == 0u) {
+		imageStore(smoothed, at, value);
+		return;
+	}
+	imageStore(smoothedOther, at, value);
+}
+
+float startingDeviation(vec4 own[shadeLayers]) {
+	const vec4 first = own[0];
+	float deviation  = max(deviationOf(first.x, first.w, 1.0), deviationOf(first.y, first.w, 1.0));
+	for (uint k = 0u; k < treeFrame.lighting.x; ++k) {
+		deviation = max(deviation, deviationOf(own[lampLayer(k)][k % 4u], first.w, float(treeFrame.lighting.x)));
+	}
+	return deviation;
+}
+
+void main() {
+	const uvec2 pixel = gl_GlobalInvocationID.xy;
+	if (pixel.x >= camera.width || pixel.y >= camera.height) {
+		return;
+	}
+	const ivec2 at    = ivec2(pixel);
+	const uint layers = usedLayers();
+	const vec4 record = imageLoad(hits, at);
+	const vec4 first  = loadedLayer(at, 0u);
+	vec4 own[shadeLayers];
+	own[0] = first;
+	for (uint layer = 1u; layer < layers; ++layer) {
+		own[layer] = loadedLayer(at, layer);
+	}
+	const float deviation = denoiseRound() == 0u ? startingDeviation(own) : first.w;
+	if (record.x < 0.0 || first.z < 0.0) {
+		storedLayer(at, 0u, vec4(first.xyz, deviation));
+		for (uint layer = 1u; layer < layers; ++layer) {
+			storedLayer(at, layer, own[layer]);
+		}
+		return;
+	}
+	const vec3 n          = recordNormal(record);
+	const vec3 point      = pixelRay(pixel) * record.x;
+	const int stride      = 1 << denoiseRound();
+	const float spread    = shadeDeviations * deviation + 1e-4;
+	const float kernel[2] = float[2](0.5, 0.25);
+	vec4 sum[shadeLayers];
+	for (uint layer = 0u; layer < shadeLayers; ++layer) {
+		sum[layer] = vec4(0.0);
+	}
+	float weights  = 0.0;
+	float variance = 0.0;
+	for (int j = 0; j < 9; ++j) {
+		const ivec2 step = ivec2(j % 3 - 1, j / 3 - 1);
+		const ivec2 near = at + step * stride;
+		if (any(lessThan(near, ivec2(0))) || any(greaterThanEqual(near, ivec2(camera.width, camera.height)))) {
+			continue;
+		}
+		const vec4 other = imageLoad(hits, near);
+		const vec4 held  = loadedLayer(near, 0u);
+		if (other.x < 0.0 || held.z < 0.0) {
+			continue;
+		}
+		vec4 lamps[shadeLayers - 1u];
+		float differ = max(abs(held.x - first.x), abs(held.y - first.y));
+		for (uint layer = 1u; layer < layers; ++layer) {
+			lamps[layer - 1u] = loadedLayer(near, layer);
+			const vec4 apart  = abs(lamps[layer - 1u] - own[layer]);
+			differ            = max(differ, max(max(apart.x, apart.y), max(apart.z, apart.w)));
+		}
+		const float plane  = abs(dot(n, pixelRay(uvec2(near)) * other.x - point)) / (planeShare * record.x);
+		const float facing = pow(max(dot(recordNormal(other), n), 0.0), normalPower);
+		const float weight = kernel[abs(step.x)] * kernel[abs(step.y)] * facing * exp(-plane - differ / spread);
+		const float strays = denoiseRound() == 0u ? deviation : held.w;
+		weights += weight;
+		variance += weight * weight * strays * strays;
+		sum[0] += weight * held;
+		for (uint layer = 1u; layer < layers; ++layer) {
+			sum[layer] += weight * lamps[layer - 1u];
+		}
+	}
+	storedLayer(at, 0u, vec4(sum[0].xy / weights, record.x, sqrt(variance) / weights));
+	for (uint layer = 1u; layer < layers; ++layer) {
+		storedLayer(at, layer, sum[layer] / weights);
+	}
+}

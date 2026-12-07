@@ -22,6 +22,8 @@ static_assert(sizeof(ProgramList) == 8, "the GPU reads a program list as a uvec2
 static_assert(sizeof(ProgramReference) == 8, "the GPU reads a program reference as a uvec2");
 static_assert(sizeof(ProgramCut) == 16, "the GPU reads a program cut as a uvec4");
 static_assert(sizeof(ObjectSlot) == 32, "the GPU reads an object slot as eight words");
+static_assert(sizeof(LampRecord) == 64, "the GPU reads a lamp as four vec4");
+static_assert(sizeof(PlacementRecord) == 64, "the GPU reads a placement as four vec4");
 
 constexpr std::uint32_t askCapacity  = 1u << 16;
 constexpr std::uint32_t askHeader    = 8;
@@ -165,29 +167,46 @@ Buffer zeroedHostBuffer(const Device& device, VkDeviceSize bytes, VkBufferUsageF
 	return buffer;
 }
 
-Buffer sceneLeavesBuffer(const Device& device, const std::vector<std::uint32_t>& materials) {
-	const Buffer buffer = zeroedHostBuffer(device, std::max<std::size_t>(materials.size(), 1) * 4, storage);
-	std::memcpy(buffer.mapped, materials.data(), materials.size() * 4);
+Buffer sceneLeavesBuffer(const Device& device, const std::vector<std::uint32_t>& words) {
+	const Buffer buffer = zeroedHostBuffer(device, std::max<std::size_t>(words.size(), 1) * 4, storage);
+	std::memcpy(buffer.mapped, words.data(), words.size() * 4);
 	return buffer;
 }
 
-TreeBuffers createdTreeBuffers(const Device& device, const Tree& tree, const Scene& scene) {
+std::size_t placementCount(const Scene& scene, const Leaves& leaves) {
+	return std::max<std::size_t>(leaves.tilePlacements.size() + scene.leaves.size(), 1);
+}
+
+void writeScenePlacements(const Buffer& buffer, const Scene& scene, const Leaves& leaves) {
+	const std::vector<PlacementRecord> placements = scenePlacements(scene);
+	std::memcpy(static_cast<PlacementRecord*>(buffer.mapped) + leaves.tilePlacements.size(), placements.data(), placements.size() * sizeof(PlacementRecord));
+}
+
+Buffer placementsBuffer(const Device& device, const Scene& scene, const Leaves& leaves) {
+	const Buffer buffer = zeroedHostBuffer(device, placementCount(scene, leaves) * sizeof(PlacementRecord), storage);
+	std::memcpy(buffer.mapped, leaves.tilePlacements.data(), leaves.tilePlacements.size() * sizeof(PlacementRecord));
+	writeScenePlacements(buffer, scene, leaves);
+	return buffer;
+}
+
+TreeBuffers createdTreeBuffers(const Device& device, const Tree& tree, const Scene& scene, const Leaves& leaves) {
 	if (!device.hostImport) {
 		std::fprintf(stderr, "kodanuki_view: the GPU cannot map host memory (VK_EXT_external_memory_host), which the tree needs\n");
 		std::exit(1);
 	}
-	const std::vector<std::uint32_t> materials = sceneLeafMaterials(scene);
-	const std::size_t slotCapacity             = tree.growth->slots.capacity() + 1;
-	const TreeBuffers buffers                  = {
+	const std::vector<std::uint32_t> words = sceneLeafWords(scene, leaves);
+	const std::size_t slotCapacity         = tree.growth->slots.capacity() + 1;
+	const TreeBuffers buffers              = {
 		.arrays         = importedArrays(device, tree),
-		.sceneLeaves    = sceneLeavesBuffer(device, materials),
+		.sceneLeaves    = sceneLeavesBuffer(device, words),
 		.tileLeaves     = zeroedHostBuffer(device, tileCapacity * 4, storage),
+		.placements     = placementsBuffer(device, scene, leaves),
 		.slotLast       = zeroedHostBuffer(device, slotCapacity * 4, storage),
 		.tops           = zeroedHostBuffer(device, topsWords * 4, storage),
 		.asks           = zeroedHostBuffer(device, (askHeader + 2 * askCapacity) * 4, storage),
 		.asked          = createdDeviceBuffer(device, (tree.nodes.capacity() / 32 + 1) * 4, storage | VK_BUFFER_USAGE_TRANSFER_DST_BIT),
 		.frame          = zeroedHostBuffer(device, sizeof(FrameBlock), storage),
-		.sceneLeafCount = std::max<std::size_t>(materials.size(), 1),
+		.sceneLeafCount = std::max<std::size_t>(words.size(), 1),
 		.tileCapacity   = tileCapacity,
 		.slotCapacity   = slotCapacity,
 	};
@@ -197,7 +216,7 @@ TreeBuffers createdTreeBuffers(const Device& device, const Tree& tree, const Sce
 
 void destroyTreeBuffers(const Device& device, const TreeBuffers& buffers) {
 	destroyArrays(device, buffers.arrays);
-	for (const Buffer& buffer : { buffers.sceneLeaves, buffers.tileLeaves, buffers.slotLast, buffers.tops, buffers.asks, buffers.asked, buffers.frame }) {
+	for (const Buffer& buffer : { buffers.sceneLeaves, buffers.tileLeaves, buffers.placements, buffers.slotLast, buffers.tops, buffers.asks, buffers.asked, buffers.frame }) {
 		destroyBuffer(device, buffer);
 	}
 }
@@ -216,15 +235,20 @@ TreeBuffers remappedTree(const Device& device, const TreeBuffers& buffers, const
 	return remapped;
 }
 
-TreeBuffers withSceneLeaves(const Device& device, const TreeBuffers& buffers, const Scene& scene) {
-	const std::vector<std::uint32_t> materials = sceneLeafMaterials(scene);
-	TreeBuffers written                        = buffers;
-	if (buffers.sceneLeaves.size < materials.size() * 4) {
+TreeBuffers withSceneLeaves(const Device& device, const TreeBuffers& buffers, const Scene& scene, const Leaves& leaves) {
+	const std::vector<std::uint32_t> words = sceneLeafWords(scene, leaves);
+	TreeBuffers written                    = buffers;
+	if (buffers.sceneLeaves.size < words.size() * 4) {
 		destroyBuffer(device, buffers.sceneLeaves);
-		written.sceneLeaves = sceneLeavesBuffer(device, materials);
+		written.sceneLeaves = sceneLeavesBuffer(device, words);
 	}
-	std::memcpy(written.sceneLeaves.mapped, materials.data(), materials.size() * 4);
-	written.sceneLeafCount = std::max<std::size_t>(materials.size(), 1);
+	std::memcpy(written.sceneLeaves.mapped, words.data(), words.size() * 4);
+	written.sceneLeafCount = std::max<std::size_t>(words.size(), 1);
+	if (buffers.placements.size < placementCount(scene, leaves) * sizeof(PlacementRecord)) {
+		destroyBuffer(device, buffers.placements);
+		written.placements = placementsBuffer(device, scene, leaves);
+	}
+	writeScenePlacements(written.placements, scene, leaves);
 	return written;
 }
 
@@ -235,12 +259,19 @@ void writeWords(const Buffer& buffer, const std::vector<std::uint32_t>& words, c
 	}
 }
 
-void writeTileMaterials(const TreeBuffers& buffers, const Leaves& leaves, const IndexRange& range) {
+void writeTileWords(const TreeBuffers& buffers, const Leaves& leaves, const IndexRange& range) {
 	const IndexRange held = {
 		.first = range.first,
 		.end   = std::min(range.end, buffers.tileCapacity),
 	};
-	writeWords(buffers.tileLeaves, leaves.tileMaterials, held);
+	writeWords(buffers.tileLeaves, leaves.tileWords, held);
+	const std::size_t room = std::min<std::size_t>(leaves.tilePlacements.size(), buffers.placements.size / sizeof(PlacementRecord));
+	for (std::size_t k = held.first; k < std::min(held.end, leaves.tileWords.size()); ++k) {
+		const std::uint32_t placement = leaves.tileWords[k] & ~placedLeaf;
+		if ((leaves.tileWords[k] & placedLeaf) != 0 && placement < room) {
+			static_cast<PlacementRecord*>(buffers.placements.mapped)[placement] = leaves.tilePlacements[placement];
+		}
+	}
 }
 
 void writeSlotLast(const TreeBuffers& buffers, const Leaves& leaves, const IndexRange& range) {
@@ -263,25 +294,81 @@ TreePlace treePlace(const Tree& tree) {
 	};
 }
 
-SunLight fixedSun() {
+SunLight noSun() {
 	return SunLight {
-		.direction = { -0.45f, -0.35f, 0.55f },
-		.power     = { 3.0f, 3.0f, 3.0f },
+		.direction = { 0, 0, 1 },
+		.power     = { 0, 0, 0 },
 		.angle     = 0,
+		.disc      = 0,
 	};
+}
+
+float discRadiance(const Light& light) {
+	const double half = 0.5 * double(light.angle);
+	return light.kind == LightKind::Sun && half > 0 ? float(1 / (math::pi * std::sin(half) * std::sin(half))) : 0;
+}
+
+bool isSun(const Light& light) {
+	return light.kind == LightKind::Sun || light.kind == LightKind::Directional;
 }
 
 SunLight sunOf(const Lighting& lighting) {
 	for (const Light& light : lighting.lights) {
-		if (light.kind == LightKind::Sun || light.kind == LightKind::Directional) {
+		if (isSun(light)) {
 			return SunLight {
 				.direction = { float(light.direction.x), float(light.direction.y), float(light.direction.z) },
 				.power     = { float(light.power.red), float(light.power.green), float(light.power.blue) },
-				.angle     = light.angle,
+				.angle     = light.kind == LightKind::Sun ? 0.5f * light.angle : 0,
+				.disc      = discRadiance(light),
 			};
 		}
 	}
-	return fixedSun();
+	return noSun();
+}
+
+std::uint32_t lampKind(LightKind kind) {
+	switch (kind) {
+		case LightKind::Point: return pointLamp;
+		case LightKind::Sphere: return sphereLamp;
+		case LightKind::Quad: return quadLamp;
+		case LightKind::Directional:
+		case LightKind::Sun:
+		case LightKind::Moon: break;
+	}
+	return directionalLamp;
+}
+
+LampRecord lampRecord(const Light& light) {
+	const std::uint32_t kind  = lampKind(light.kind);
+	const math::Vector toward = math::normalized(light.direction);
+	const math::Vector along  = kind == directionalLamp ? toward : light.along;
+	return LampRecord {
+		.at     = { float(light.at.x), float(light.at.y), float(light.at.z), light.radius },
+		.along  = { float(along.x), float(along.y), float(along.z), 0 },
+		.across = { float(light.across.x), float(light.across.y), float(light.across.z), 0 },
+		.power  = { float(light.power.red), float(light.power.green), float(light.power.blue), float(kind) },
+	};
+}
+
+std::vector<LampRecord> lampsOf(const Lighting& lighting) {
+	std::vector<LampRecord> lamps;
+	bool sunTaken = false;
+	for (const Light& light : lighting.lights) {
+		if (!sunTaken && isSun(light)) {
+			sunTaken = true;
+			continue;
+		}
+		if (lamps.size() < maxLamps) {
+			lamps.push_back(lampRecord(light));
+		}
+	}
+	return lamps;
+}
+
+std::array<LampRecord, maxLamps> lampArray(const std::vector<LampRecord>& lamps) {
+	std::array<LampRecord, maxLamps> held = {};
+	std::copy(lamps.begin(), lamps.end(), held.begin());
+	return held;
 }
 
 std::array<float, 4> unitSun(const SunLight& sun) {
@@ -309,9 +396,12 @@ void writeFrameBlock(const TreeBuffers& buffers, const Tree& tree, const FrameIn
 		.more        = { std::uint32_t(tree.cuts.capacity()), std::uint32_t(tree.growth->slots.capacity()), std::uint32_t(buffers.sceneLeafCount), std::uint32_t(buffers.tileCapacity) },
 		.flags       = { askCapacity, stepCap, 0, input.materials },
 		.sun         = unitSun(input.sun),
-		.sunPower    = { input.sun.power[0], input.sun.power[1], input.sun.power[2], 0 },
+		.sunPower    = { input.sun.power[0], input.sun.power[1], input.sun.power[2], input.sun.disc },
 		.topsFrame   = topsFrame(input),
 		.topsSize    = { std::uint32_t(input.tops.levels > 0 ? input.tops.size : 0), std::uint32_t(input.tops.levels), 0, 0 },
+		.grade       = { input.grade.exposure, input.grade.curve == Curve::Filmic ? 1.0f : 0.0f, 0, 0 },
+		.lighting    = { std::uint32_t(input.lamps.size()), input.frame, input.still, input.shadowRays },
+		.lamps       = lampArray(input.lamps),
 	};
 	std::memcpy(buffers.frame.mapped, &block, sizeof(block));
 }

@@ -221,25 +221,31 @@ std::array<double, 3> gridStart(const Box& box, int k) {
 	return start;
 }
 
-void talliedPieces(const RunQuery& query, const double* p, std::vector<std::pair<std::uint32_t, int>>& tally) {
+void talliedPieces(const RunQuery& query, const double* p, double band, std::uint32_t owner, std::vector<std::pair<std::uint32_t, int>>& tally) {
 	thread_local std::vector<double> registers;
-	const double band       = 1e-7 * (query.box.axes[0].upper - query.box.axes[0].lower);
 	const Inputs<double> in = {
 		.arguments = nullptr,
 		.p         = { p[0], p[1], p[2] },
 		.n         = { 0, 0, 0 },
 	};
-	for (const std::shared_ptr<const Program>& program : query.programs) {
-		const double value       = evaluate(*program, in, registers);
-		const std::uint32_t leaf = std::abs(value) <= band ? tracedLeaf(*program, registers, -1.0) : noLeaf;
+	for (std::uint32_t k = 0; k < query.programs.size(); ++k) {
+		if (owner < query.programs.size() && k != owner) {
+			continue;
+		}
+		const double value       = evaluate(*query.programs[k], in, registers);
+		const std::uint32_t leaf = std::abs(value) <= band ? tracedLeaf(*query.programs[k], registers, -1.0) : noLeaf;
 		if (leaf != noLeaf && leaf != mixedLeaf) {
 			tallied(tally, leaf);
 		}
 	}
 }
 
-void talliedNear(const RunQuery& query, const double* p, std::vector<std::pair<std::uint32_t, int>>& tally) {
-	const double size           = query.box.axes[0].upper - query.box.axes[0].lower;
+void talliedNear(const RunQuery& query, const double* p, std::uint32_t owner, std::vector<std::pair<std::uint32_t, int>>& tally) {
+	const double size = query.box.axes[0].upper - query.box.axes[0].lower;
+	if (owner < query.programs.size()) {
+		talliedPieces(query, p, 0.05 * size, owner, tally);
+		return;
+	}
 	const SourceReading reading = sourceAt(query, p, true);
 	if (reading.leaf != noLeaf && reading.leaf != mixedLeaf && std::abs(reading.value) <= 0.05 * size) {
 		tallied(tally, reading.leaf);
@@ -286,21 +292,22 @@ std::vector<std::array<double, 3>> facePoints(const RunQuery& query, const Face&
 	return points;
 }
 
-std::vector<std::pair<std::uint32_t, int>> leafTally(const RunQuery& query, const std::vector<std::array<double, 3>>& points, bool near) {
+std::vector<std::pair<std::uint32_t, int>> leafTally(const RunQuery& query, const std::vector<std::array<double, 3>>& points, std::uint32_t owner, bool near) {
+	const double band = 1e-7 * (query.box.axes[0].upper - query.box.axes[0].lower);
 	std::vector<std::pair<std::uint32_t, int>> tally;
 	for (const std::array<double, 3>& p : points) {
 		if (near) {
-			talliedNear(query, p.data(), tally);
+			talliedNear(query, p.data(), owner, tally);
 			continue;
 		}
-		talliedPieces(query, p.data(), tally);
+		talliedPieces(query, p.data(), band, owner, tally);
 	}
 	return tally;
 }
 
-std::uint32_t unseenLeaf(const RunQuery& query, const std::vector<std::array<double, 3>>& points) {
-	std::vector<std::pair<std::uint32_t, int>> tally = leafTally(query, points, false);
-	tally                                            = tally.empty() ? leafTally(query, points, true) : tally;
+std::uint32_t unseenLeaf(const RunQuery& query, const Face& face, const std::vector<std::array<double, 3>>& points) {
+	std::vector<std::pair<std::uint32_t, int>> tally = leafTally(query, points, face.owner, false);
+	tally                                            = tally.empty() ? leafTally(query, points, face.owner, true) : tally;
 	auto most                                        = std::max_element(tally.begin(), tally.end(), [](const auto& a, const auto& b) {
 		return a.second < b.second;
 	});
@@ -610,7 +617,7 @@ std::vector<std::uint32_t> facedWords(const RunQuery& query) {
 			splits.push_back(*split);
 			continue;
 		}
-		const std::uint32_t leaf = painted != noLeaf ? painted : (samples.empty() ? unseenLeaf(query, points) : mostOf(sampleTally(samples)).leaf);
+		const std::uint32_t leaf = painted != noLeaf ? painted : (samples.empty() ? unseenLeaf(query, faces[j], points) : mostOf(sampleTally(samples)).leaf);
 		described(paintOf(query, shownLeaf(query, faces[j], leaf)), j, shown, paints);
 	}
 	const std::uint32_t owners       = ownersWord(faces);
@@ -710,6 +717,30 @@ FacedFace facedFace(const std::uint32_t* run, std::uint32_t face) {
 		}
 	}
 	return known;
+}
+
+bool runTableBit(const std::uint32_t* run, std::uint32_t count, std::uint32_t bits) {
+	return count == 1 ? bits == 1 : ((run[1 + bits / 32] >> (bits % 32)) & 1u) != 0;
+}
+
+bool facedBorder(const std::uint32_t* run, std::uint32_t face, std::uint32_t bits) {
+	const RunHeader header    = runHeader(run[0]);
+	const std::uint32_t words = tableWordCount(header.count);
+	const std::uint32_t owner = facedFace(run, face).owner;
+	if (owner == unknownOwner) {
+		return true;
+	}
+	std::uint32_t own = 0;
+	for (std::uint32_t k = 0; k < header.count; ++k) {
+		own |= facedFace(run, k).owner == owner ? 1u << k : 0u;
+	}
+	std::uint32_t outside = 0;
+	for (std::uint32_t w = words; w > 0; --w) {
+		const std::uint32_t zeros = ~run[w] & (header.count < 5 ? (1u << (1u << header.count)) - 1u : 0xFFFFFFFFu);
+		outside                   = zeros != 0 ? (w - 1) * 32 + std::uint32_t(std::countr_zero(zeros)) : outside;
+	}
+	const std::uint32_t at = (bits & own) | (outside & ~own);
+	return runTableBit(run, header.count, at) != runTableBit(run, header.count, at ^ (1u << face));
 }
 
 const float* faceWords(const std::uint32_t* run, std::uint32_t face) {

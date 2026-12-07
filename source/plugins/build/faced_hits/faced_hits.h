@@ -62,7 +62,8 @@ struct FacedFace {
  * cell's one leaf, else the leaf most of 27 points projected onto the
  * face read where they lie on the cell's surface; else the
  * leaf of the programs whose own surface the points are on; else the
- * leaf the field reads within 5% of the cell's width. It is written
+ * leaf the field reads within 5% of the cell's width. Of a face one
+ * program gives alone, only that program is read in the last two. It is written
  * where it is not the last leaf of the face's owner object (of the
  * list's first program where no one program gives the face), which a
  * reader that evaluates no program (the GPU viewer) wears otherwise.
@@ -114,6 +115,22 @@ std::vector<std::uint32_t> foldedFacedWords(const std::uint32_t* words, std::uin
  * @param face The face.
  */
 FacedFace facedFace(const std::uint32_t* run, std::uint32_t face);
+
+/**
+ * Return whether a ray that crosses a face of a run at a sign pattern
+ * passes into or out of the solid of the program the face comes from,
+ * as the GPU viewer reads it for a ray inside a glass (`ownerBorder()`,
+ * tree.glsl): the table read with the faces of the other programs at
+ * a pattern it has outside, where every program is outside. A plane of
+ * a box that runs on through a ball beside it is no border inside the
+ * ball, though the ball's table stays inside across it and the plane
+ * wears the box's paint. True where the face's owner is not known.
+ *
+ * @param run The run, from its header word.
+ * @param face The face.
+ * @param bits The faces' signs on either side of the crossing.
+ */
+bool facedBorder(const std::uint32_t* run, std::uint32_t face, std::uint32_t bits);
 
 /**
  * Return a plane's, quadric's or ring's gradient at a point in the leaf's

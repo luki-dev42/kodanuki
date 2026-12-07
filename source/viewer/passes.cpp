@@ -24,7 +24,7 @@ constexpr std::uint32_t upscaleSide = 16;
 
 std::vector<VkDescriptorType> passBindings() {
 	std::vector<VkDescriptorType> types(passBindingCount, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-	for (const std::uint32_t image : { hitsBinding, visibilityBinding, specularBinding, shownBinding, litBinding, historyOutBinding }) {
+	for (const std::uint32_t image : { hitsBinding, visibilityBinding, specularBinding, shownBinding, litBinding, historyOutBinding, placedBinding, shadesBinding, shadesOutBinding, smoothedBinding, smoothedOtherBinding }) {
 		types[image] = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
 	}
 	types[historyBinding] = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -59,8 +59,21 @@ Pass madePass(const Device& device, const PassMaking& making) {
 	};
 }
 
+PassMaking denoiseMaking(const PassSetup& setup, std::uint32_t round) {
+	return PassMaking {
+		.name  = "denoise" + std::to_string(round + 1),
+		.words = denoiseWords(),
+		.scale = PassScale::Full,
+		.side  = workgroupSide,
+		.flags = litFlag | (round << denoiseShift),
+		.turns = 2,
+		.runs  = setup.options.shadows && setup.options.upscale,
+	};
+}
+
+static_assert(denoiseRounds == 3, "the passes hold 3 denoise rounds");
+
 std::vector<PassMaking> passMakings(const PassSetup& setup) {
-	const PassScale traced = setup.options.shadowHalf ? PassScale::Half : PassScale::Full;
 	return {
 		PassMaking {
 			.name  = "march",
@@ -74,28 +87,40 @@ std::vector<PassMaking> passMakings(const PassSetup& setup) {
 		PassMaking {
 			.name  = "shadow",
 			.words = shadowWords(),
-			.scale = traced,
+			.scale = PassScale::Lamped,
 			.side  = workgroupSide,
-			.flags = 0,
-			.turns = 1,
+			.flags = setup.options.upscale ? litFlag : 0,
+			.turns = 2,
 			.runs  = setup.options.shadows,
 		},
 		PassMaking {
 			.name  = "specular",
 			.words = specularWords(),
-			.scale = traced,
+			.scale = PassScale::Full,
 			.side  = workgroupSide,
 			.flags = 0,
 			.turns = 1,
 			.runs  = setup.options.specular,
 		},
 		PassMaking {
+			.name  = "shades",
+			.words = shadesWords(),
+			.scale = PassScale::Full,
+			.side  = workgroupSide,
+			.flags = litFlag,
+			.turns = 2,
+			.runs  = setup.options.shadows && setup.options.upscale,
+		},
+		denoiseMaking(setup, 0),
+		denoiseMaking(setup, 1),
+		denoiseMaking(setup, 2),
+		PassMaking {
 			.name  = "light",
 			.words = setup.lightWords,
 			.scale = PassScale::Full,
 			.side  = workgroupSide,
 			.flags = setup.options.upscale ? litFlag : 0,
-			.turns = 1,
+			.turns = 2,
 			.runs  = true,
 		},
 		PassMaking {
@@ -125,12 +150,16 @@ FrameImages createdFrameImages(const Device& device, const PassSetup& setup) {
 	const VkExtent2D pixel = { 1, 1 };
 	const VkExtent2D lit   = upscale ? drawn : pixel;
 	const VkExtent2D held  = upscale ? setup.size : pixel;
+	const VkExtent2D shade = { lit.width, lit.height * (upscale ? shadeLayers : 1) };
 	return FrameImages {
 		.hits       = frameImage(device, drawn, VK_FORMAT_R32G32B32A32_SFLOAT),
-		.visibility = frameImage(device, drawn, VK_FORMAT_R16_SFLOAT),
+		.placed     = frameImage(device, drawn, VK_FORMAT_R32_UINT),
+		.visibility = frameImage(device, drawn, VK_FORMAT_R16G16B16A16_SFLOAT),
 		.specular   = frameImage(device, drawn, VK_FORMAT_R16G16B16A16_SFLOAT),
 		.lit        = frameImage(device, lit, VK_FORMAT_R16G16B16A16_SFLOAT),
 		.history    = { frameImage(device, held, VK_FORMAT_R16G16B16A16_SFLOAT), frameImage(device, held, VK_FORMAT_R16G16B16A16_SFLOAT) },
+		.shades     = { frameImage(device, shade, VK_FORMAT_R16G16B16A16_SFLOAT), frameImage(device, shade, VK_FORMAT_R16G16B16A16_SFLOAT) },
+		.smoothed   = { frameImage(device, shade, VK_FORMAT_R16G16B16A16_SFLOAT), frameImage(device, shade, VK_FORMAT_R16G16B16A16_SFLOAT) },
 		.sampler    = createdBilinearSampler(device),
 		.shown      = frameImage(device, setup.size, VK_FORMAT_R8G8B8A8_UNORM),
 	};
@@ -146,11 +175,16 @@ ImageBinding imageBinding(std::uint32_t binding, const StorageImage& image) {
 std::vector<ImageBinding> turnStorageImages(const FrameImages& images, std::size_t turn) {
 	return {
 		imageBinding(hitsBinding, images.hits),
+		imageBinding(placedBinding, images.placed),
 		imageBinding(visibilityBinding, images.visibility),
 		imageBinding(specularBinding, images.specular),
 		imageBinding(shownBinding, images.shown),
 		imageBinding(litBinding, images.lit),
 		imageBinding(historyOutBinding, images.history[turn]),
+		imageBinding(shadesOutBinding, images.shades[turn]),
+		imageBinding(shadesBinding, images.shades[1 - turn]),
+		imageBinding(smoothedBinding, images.smoothed[0]),
+		imageBinding(smoothedOtherBinding, images.smoothed[1]),
 	};
 }
 
@@ -197,7 +231,7 @@ ScenePasses createdScenePasses(const Device& device, const PassSetup& setup) {
 }
 
 void destroyFrameImages(const Device& device, const FrameImages& images) {
-	for (const StorageImage& image : { images.shown, images.history[1], images.history[0], images.lit, images.specular, images.visibility, images.hits }) {
+	for (const StorageImage& image : { images.shown, images.smoothed[1], images.smoothed[0], images.shades[1], images.shades[0], images.history[1], images.history[0], images.lit, images.specular, images.visibility, images.placed, images.hits }) {
 		destroyStorageImage(device, image);
 	}
 	vkDestroySampler(device.logical, images.sampler, nullptr);
@@ -254,6 +288,7 @@ std::vector<BufferBinding> bufferBindings(const PassBuffers& buffers) {
 		arrayBinding(slotsBinding, arrays.slots),
 		wholeBinding(sceneLeavesBinding, buffers.tree.sceneLeaves),
 		wholeBinding(tileLeavesBinding, buffers.tree.tileLeaves),
+		wholeBinding(placementsBinding, buffers.tree.placements),
 		wholeBinding(asksBinding, buffers.tree.asks),
 		wholeBinding(askedBinding, buffers.tree.asked),
 		arrayBinding(nodeBytesBinding, arrays.nodes),
@@ -262,6 +297,7 @@ std::vector<BufferBinding> bufferBindings(const PassBuffers& buffers) {
 		wholeBinding(slotLastBinding, buffers.tree.slotLast),
 		wholeBinding(materialsBinding, buffers.looks.materials),
 		wholeBinding(stopsBinding, buffers.looks.stops),
+		wholeBinding(skyBinding, buffers.looks.sky),
 	};
 }
 
@@ -279,8 +315,10 @@ void bindPassBuffers(const Device& device, const ScenePasses& passes, const Pass
 ScenePasses withLightWords(const Device& device, const ScenePasses& passes, std::span<const std::uint32_t> words) {
 	ScenePasses changed = passes;
 	Pass& light         = *std::ranges::find(changed.passes, std::string("light"), &Pass::name);
-	destroyComputePipeline(device, light.pipelines[0]);
-	light.pipelines[0] = passPipeline(device, words);
+	for (ComputePipeline& pipeline : light.pipelines) {
+		destroyComputePipeline(device, pipeline);
+		pipeline = passPipeline(device, words);
+	}
 	bindImages(device, light, changed.images);
 	return changed;
 }
@@ -293,19 +331,19 @@ std::vector<std::string> runningPassNames(const ScenePasses& passes) {
 	return names;
 }
 
-std::uint32_t frameFlags(const ViewerOptions& options, std::uint32_t drawn) {
+std::uint32_t frameFlags(const ViewerOptions& options) {
 	const std::uint32_t shadows  = options.shadows ? shadowsFlag : 0;
 	const std::uint32_t specular = options.specular ? specularFlag : 0;
-	const std::uint32_t half     = options.shadowHalf ? halfFlag : 0;
-	return shadows | specular | half | ((drawn & 3u) << turnShift);
+	return shadows | specular;
 }
 
-VkExtent2D dispatchedSize(const CameraBlock& camera, PassScale scale) {
-	switch (scale) {
-		case PassScale::Half:
-			return { (camera.width + 1) / 2, (camera.height + 1) / 2 };
+VkExtent2D dispatchedSize(const CameraBlock& camera, const PassFrame& frame, const Pass& pass) {
+	const std::uint32_t row = pass.side * std::max(frame.lamps, 1u);
+	switch (pass.scale) {
 		case PassScale::Shown:
 			return { camera.shownWidth, camera.shownHeight };
+		case PassScale::Lamped:
+			return { (camera.width + row - 1) / row * row, camera.height };
 		case PassScale::Full:
 			break;
 	}
@@ -334,7 +372,7 @@ void recordPass(VkCommandBuffer commands, const PassFrame& frame, const Pass& pa
 	camera.flags |= pass.flags;
 	recordPipeline(commands, pipeline);
 	vkCmdPushConstants(commands, pipeline.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(CameraBlock), &camera);
-	recordDispatch(commands, dispatchedSize(camera, pass.scale), pass.side);
+	recordDispatch(commands, dispatchedSize(camera, frame, pass), pass.side);
 }
 
 void recordPasses(VkCommandBuffer commands, const PassFrame& frame, const Timing& timing) {

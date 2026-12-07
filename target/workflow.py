@@ -14,7 +14,7 @@ OUTPUT = ROOT / 'output'
 PACKED = not (TARGET / 'CMakeLists.txt').exists()
 BINARIES = ROOT / 'bin' if PACKED else OUTPUT
 VERSION = '0.0.3'
-USAGE = 'usage: workflow.py test|render|viewer|export|clean scene.sdf config.toml'
+USAGE = 'usage: workflow.py test|view-test|render|viewer|export|clean scene.sdf config.toml'
 NUMBERS = ('tolerance', 'margin', 'samples', 'batch', 'split', 'surfaces', 'collisions', 'seed', 'threads', 'memory')
 SETTINGS = ('width', 'height', 'faces', 'smooth_glass', 'glow_balls') + NUMBERS
 KEYS = {
@@ -178,6 +178,11 @@ def test(scene, config):
     run([program(config, 'kodanuki_tests')])
 
 
+def view_test(scene, config):
+    unpacked('view-test')
+    run([program(config, 'kodanuki_view_tests')])
+
+
 def render(scene, config):
     renderer = program(config, 'kodanuki')
     OUTPUT.mkdir(exist_ok=True)
@@ -245,6 +250,7 @@ def export(scene, config):
 
 COMMANDS = {
     'test': test,
+    'view-test': view_test,
     'render': render,
     'viewer': viewer,
     'export': export,

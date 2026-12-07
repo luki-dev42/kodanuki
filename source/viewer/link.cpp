@@ -5,13 +5,12 @@
 #include "sdf/compare.h"
 #include "syntax/evaluator.h"
 
+#include <atomic>
 #include <cstdio>
 #include <limits>
 #include <utility>
 
 namespace kodanuki::viewer {
-
-constexpr int mostForwardWaits = 240;
 
 std::vector<std::string> optionWords(const ViewerOptions& options) {
 	std::vector<std::string> words = { "kodanuki_view", options.scene, "--threads", std::to_string(options.threads) };
@@ -44,21 +43,21 @@ void builtLink(Link& link, const Choices& choices) {
 std::unique_ptr<Link> openedLink(const ViewerOptions& options) {
 	const double time = options.time.value_or(0);
 	std::unique_ptr<Link> link(new Link {
-		.path         = options.scene,
-		.words        = optionWords(options),
-		.values       = {},
-		.options      = {},
-		.file         = sceneAtOrExit(options.scene, time),
-		.time         = time,
-		.built        = std::nullopt,
-		.geometry     = std::nullopt,
-		.aspect       = 1,
-		.viewed       = {},
-		.viewLock     = {},
-		.builders     = idleBuilders(),
-		.drawing      = {},
-		.forwardWaits = {},
-		.leaves       = emptyLeaves(),
+		.path     = options.scene,
+		.words    = optionWords(options),
+		.values   = {},
+		.options  = {},
+		.file     = sceneAtOrExit(options.scene, time),
+		.time     = time,
+		.built    = std::nullopt,
+		.geometry = std::nullopt,
+		.aspect   = 1,
+		.viewed   = {},
+		.viewLock = {},
+		.builders = idleBuilders(),
+		.drawing  = {},
+		.aside    = {},
+		.leaves   = {},
 	});
 	link->values                = wordValues(link->words);
 	const CommandLine arguments = {
@@ -67,9 +66,11 @@ std::unique_ptr<Link> openedLink(const ViewerOptions& options) {
 	};
 	link->options = linkOptions(link->file, arguments, options);
 	link->file    = reloadedFile(std::move(link->file), link->options);
+	link->leaves  = emptyLeaves(link->file.scene, link->file.looks);
 	link->aspect  = double(link->options.width) / double(link->options.height);
 	link->viewed  = link->file.shot.camera;
 	builtLink(*link, link->options.choices);
+	link->built->tree.growth->workers = options.threads + options.builders;
 	startBuilders(*link, options.builders);
 	return link;
 }
@@ -109,73 +110,59 @@ std::uint32_t branchAt(const Tree& tree, std::uint32_t node, int slot) {
 	return slotPayload(tree.nodes[node], slot);
 }
 
-bool forwardCovers(Link& link, std::uint32_t loose, std::uint32_t finer, std::vector<std::uint64_t>& wanted) {
-	const Tree& tree = link.built->tree;
-	if (finer >= tree.nodes.size() || !standsBuilt(tree, finer)) {
-		return true;
-	}
-	bool covered = true;
+bool closureBuilt(Tree& tree, const ViewPyramid& view, std::uint32_t node, std::vector<std::uint32_t>& missing) {
+	std::atomic_ref<std::uint8_t>(tree.nodes[node].stamp).store(tree.frame, std::memory_order_relaxed);
+	bool built = true;
 	for (int slot = 0; slot < 64; ++slot) {
-		const std::uint32_t child = branchAt(tree, finer, slot);
-		if (child >= tree.nodes.size() || !boxInView(link, nodeBox(tree, child))) {
+		const std::uint32_t child = branchAt(tree, node, slot);
+		if (child >= tree.nodes.size() || !boxInPyramid(view, nodeBox(tree, child))) {
 			continue;
 		}
 		if (!standsBuilt(tree, child)) {
-			wanted.push_back(std::uint64_t(child) | 0x80000000ull | (std::uint64_t(1) << 32));
-			covered = false;
+			missing.push_back(child);
+			built = false;
 			continue;
 		}
-		const std::uint32_t below = branchAt(tree, loose, slot);
-		if (below < tree.nodes.size() && standsBuilt(tree, below) && !forwardCovers(link, below, child, wanted)) {
-			covered = false;
-		}
+		built = closureBuilt(tree, view, child, missing) && built;
 	}
-	return covered;
+	return built;
 }
 
-std::vector<std::uint32_t> heldForwards(Link& link, std::vector<std::uint64_t>& wanted) {
-	Growth& growth = *link.built->tree.growth;
-	std::vector<std::uint32_t> ready;
-	std::vector<std::uint32_t> waiting;
-	for (const std::uint32_t loose : std::exchange(growth.forwarded, {})) {
-		const std::uint32_t finer = loose < growth.records.size() ? growth.records[loose].forward : noNode;
-		int& waited               = link.forwardWaits[loose];
-		std::vector<std::uint64_t> missing;
-		const bool covered = finer == noNode || forwardCovers(link, loose, finer, missing);
-		if (covered || ++waited > mostForwardWaits) {
-			ready.push_back(loose);
-			link.forwardWaits.erase(loose);
-			continue;
-		}
-		waiting.push_back(loose);
-		wanted.insert(wanted.end(), missing.begin(), missing.end());
+bool heldAside(Tree& tree, const ViewPyramid& view, std::uint32_t loose, std::vector<std::uint32_t>& missing) {
+	const std::uint32_t finer = loose < tree.growth->records.size() ? tree.growth->records[loose].forward : noNode;
+	if (finer == noNode || !standsBuilt(tree, finer)) {
+		return false;
 	}
-	growth.forwarded = ready;
-	return waiting;
+	std::atomic_ref<std::uint8_t>(tree.nodes[loose].stamp).store(tree.frame, std::memory_order_relaxed);
+	return !closureBuilt(tree, view, finer, missing);
 }
 
 void foldedForwards(Link& link) {
-	Tree& tree = link.built->tree;
+	Tree& tree             = link.built->tree;
+	const ViewPyramid view = viewPyramid(link);
+	std::vector<std::uint32_t> ready;
+	std::vector<std::uint32_t> missing;
+	link.aside.clear();
 	for (const std::uint32_t loose : std::exchange(tree.growth->forwarded, {})) {
-		const std::lock_guard held(link.drawing);
-		collapseForward(tree, loose);
+		(heldAside(tree, view, loose, missing) ? link.aside : ready).push_back(loose);
 	}
+	{
+		const std::lock_guard held(link.drawing);
+		for (const std::uint32_t loose : ready) {
+			collapseForward(tree, loose);
+		}
+	}
+	queueChased(link, missing);
 }
 
-void preparedLink(Link& link, const Camera& view, bool moved) {
+std::size_t preparedLink(Link& link, const Camera& view, bool moved) {
 	Tree& tree      = link.built->tree;
 	const Shot shot = viewShot(link, view);
 	setViewed(link, view);
-	std::vector<std::uint64_t> wanted;
-	const std::vector<std::uint32_t> waiting = heldForwards(link, wanted);
-	foldedForwards(link);
 	moveReach(tree, shotReach(shot));
 	prepareTree(tree, shot, moved);
-	tree.growth->forwarded.insert(tree.growth->forwarded.end(), waiting.begin(), waiting.end());
-	std::erase_if(wanted, [&](std::uint64_t item) {
-		return !stillAsked(link, std::uint32_t(item) & 0x7FFFFFFFu, true);
-	});
-	queuePrefetches(link, wanted);
+	tree.growth->forwarded.insert(tree.growth->forwarded.end(), link.aside.begin(), link.aside.end());
+	return link.aside.size();
 }
 
 void grownToScene(Link& link) {
@@ -228,19 +215,13 @@ SceneLoad loadedAgain(Link& link, double time) {
 }
 
 void rebuiltLink(Link& link) {
-	Choices again = link.options.choices;
-	again.least   = link.built->tree.growth->detail.least;
+	Choices again     = link.options.choices;
+	again.least       = link.built->tree.growth->detail.least;
+	const int workers = link.built->tree.growth->workers;
 	builtLink(link, again);
-	link.forwardWaits.clear();
-	link.leaves = emptyLeaves();
-}
-
-std::vector<std::uint32_t> sceneLeafMaterials(const Scene& scene) {
-	std::vector<std::uint32_t> materials;
-	for (const Leaf& leaf : scene.leaves) {
-		materials.push_back(leaf.material);
-	}
-	return materials;
+	link.built->tree.growth->workers = workers;
+	link.aside.clear();
+	link.leaves = emptyLeaves(link.file.scene, link.file.looks);
 }
 
 }

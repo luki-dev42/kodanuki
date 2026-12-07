@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <mutex>
 #include <optional>
+#include <thread>
 #include <vector>
 
 namespace kodanuki::viewer {
@@ -102,6 +103,9 @@ Report emptyReport(const std::vector<std::string>& passes, VkExtent2D size) {
 		.passes            = passes,
 		.passMilliseconds  = {},
 		.frameMilliseconds = {},
+		.asks              = {},
+		.standIns          = {},
+		.heldForwards      = {},
 		.pixels            = std::uint64_t(size.width) * size.height,
 	};
 }
@@ -169,7 +173,7 @@ void drawnSceneRounds(const SceneRun& run, int frame) {
 	const TreeStep step = {
 		.flown  = std::nullopt,
 		.time   = headlessTime(run, frame),
-		.forced = run.options.wait || run.view.scene.timed,
+		.forced = run.options.wait || (run.view.scene.timed && !run.options.paced),
 	};
 	const bool last = frame + 1 == run.options.frames;
 	for (int round = 0; round < (run.options.wait ? mostWaitRounds : 1); ++round) {
@@ -181,17 +185,42 @@ void drawnSceneRounds(const SceneRun& run, int frame) {
 	}
 }
 
+void pacedStart(const SceneRun& run, Clock::time_point began, int frame) {
+	if (run.options.paced) {
+		std::this_thread::sleep_until(began + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(frame / headlessRate)));
+	}
+}
+
+void countedFrame(const SceneRun& run, Report& report) {
+	const AskedNodes left = readAsks(run.view.buffers, run.view.options.near);
+	report.asks.push_back(left.count);
+	report.standIns.push_back(left.standIns);
+	report.heldForwards.push_back(std::uint32_t(run.view.maintenance.heldForwards));
+}
+
 Report measuredSceneFrames(const SceneRun& run) {
-	Report report = emptyReport(runningPassNames(run.view.passes), run.view.size);
+	Report report                 = emptyReport(runningPassNames(run.view.passes), run.view.size);
+	const Clock::time_point began = Clock::now();
 	for (int frame = 0; frame < run.options.frames; ++frame) {
+		pacedStart(run, began, frame);
 		const Clock::time_point started = Clock::now();
 		drawnSceneRounds(run, frame);
 		report.passMilliseconds.push_back(passTimes(run.view.device, run.view.timing));
 		report.frameMilliseconds.push_back(millisecondsSince(started));
+		countedFrame(run, report);
 	}
 	finishMaintenance(run.view);
+	droppedQueue(*run.view.link);
 	waitForBuilds(*run.view.link);
 	return report;
+}
+
+double meanCount(const std::vector<std::uint32_t>& counts) {
+	double sum = 0;
+	for (const std::uint32_t count : counts) {
+		sum += double(count);
+	}
+	return counts.empty() ? 0 : sum / double(counts.size());
 }
 
 void printSceneSummary(const SceneView& view, const Report& report) {
@@ -199,7 +228,7 @@ void printSceneSummary(const SceneView& view, const Report& report) {
 	for (const std::vector<double>& frame : report.passMilliseconds) {
 		gpu.push_back(sumOf(frame));
 	}
-	std::printf("headless: %zu frames, gpu p50 %.2f ms, wall p50 %.2f ms, first frame %.2f s\n", report.frameMilliseconds.size(), medianOf(gpu), medianOf(report.frameMilliseconds), report.frameMilliseconds[0] / 1000);
+	std::printf("headless: %zu frames, gpu p50 %.2f ms, wall p50 %.2f ms, first frame %.2f s, stand-ins %.0f pixels a frame\n", report.frameMilliseconds.size(), medianOf(gpu), medianOf(report.frameMilliseconds), report.frameMilliseconds[0] / 1000, meanCount(report.standIns));
 	printTreeSummary(view);
 }
 
