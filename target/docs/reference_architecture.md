@@ -419,11 +419,10 @@ kodanuki_view scene.sdf [--size w h] [--time t] [--view shaded|steps|normals]
   shows each patterned material at its ramp's middle.
   `--near` metres (1000): asks met that near are built first.
 - **The tree's work.** Between frames the GPU's asks go to the
-  builders (`--builders` threads), nearest first, each camera ray's ask
-  building two levels of its children in view after it; an ask for a
-  node already queued further back is queued again as an ask. The
+  builders (`--builders` threads), nearest first; an ask for a node
+  already queued further back is queued again as an ask. The
   shadow rays' asks have their own queue, behind the camera rays' asks
-  and the closures' nodes and ahead of the prefetches, but a shadow ask
+  and the closures' nodes, but a shadow ask
   passed over 3 times is built next, so geometry comes first and
   shadows are not starved. A builder that waits for work
   lends itself to a node near the root. A refined node is folded into
@@ -433,7 +432,7 @@ kodanuki_view scene.sdf [--size w h] [--time t] [--view shaded|steps|normals]
   under the drawing lock, before the scene is loaded, while the others
   stay aside and the old version shows. A builder that opened a node no
   walk comes to yet queues its unbuilt children in view, nearest the eye
-  first, behind the camera rays' asks and ahead of the prefetches, and
+  first, behind the camera rays' asks, and
   so does the maintenance for the closures it found missing. A
   maintenance thread readies
   the tree for the view (the reach, the tiles, refinement, forgetting)

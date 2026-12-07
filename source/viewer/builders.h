@@ -35,23 +35,17 @@ enum class Waiting : std::uint8_t {
 	 * In `Builders::shadowed`.
 	 */
 	Shadowed,
-	/**
-	 * In `Builders::prefetch`.
-	 */
-	Prefetched,
 };
 
 /**
  * The threads that build the nodes the GPU asks for, and their queues.
  *
- * An item is a node (bit 31 set where a sharp ray asked for it) and, in
- * bits 32 and up, how many levels of its children in view are built
- * after it. The asks of camera rays come first, then the nodes of held
- * refined nodes' closures in view (`chased`), then the asks of shadow
- * rays (`shadowed`), then the prefetches: a built node's children in
- * view. A shadow ask passed over three times is taken next, so shadow
- * asks are not starved while camera rays ask on. Everything here is
- * under `lock`.
+ * An item is a node (bit 31 set where a sharp ray asked for it). The
+ * asks of camera rays come first, then the nodes of held refined nodes'
+ * closures in view (`chased`), then the asks of shadow rays
+ * (`shadowed`). A shadow ask passed over three times is taken next, so
+ * shadow asks are not starved while camera rays ask on. Everything here
+ * is under `lock`.
  */
 struct Builders {
 	/**
@@ -73,8 +67,8 @@ struct Builders {
 	/**
 	 * The unbuilt nodes in view below a finer node that is not shown yet,
 	 * by their cell's distance from the eye, nearest first: taken when no
-	 * ask waits, ahead of the prefetches, so a held refined node's
-	 * closure in view is built and it may be folded.
+	 * ask waits, so a held refined node's closure in view is built and
+	 * it may be folded.
 	 */
 	std::multimap<double, std::uint64_t> chased;
 	/**
@@ -86,13 +80,9 @@ struct Builders {
 	 */
 	int passedShadows;
 	/**
-	 * The prefetches, taken when nothing else waits.
-	 */
-	std::deque<std::uint64_t> prefetch;
-	/**
 	 * The nodes queued or being built (bit 31 set for a sharp one), each
-	 * once, and where they wait; an ask for a prefetched node takes it
-	 * to its ask's queue.
+	 * once, and where they wait; an ask for a node that waits further
+	 * back takes it to its ask's queue.
 	 */
 	std::unordered_map<std::uint32_t, Waiting> queued;
 	/**
@@ -181,7 +171,7 @@ void stopBuilders(Link& link);
 
 /**
  * Take the item a builder builds next, counting the builder busy: an
- * ask, a chased node, a shadow ask, a prefetch, in that order, but a
+ * ask, a chased node, a shadow ask, in that order, but a
  * shadow ask first where one was passed over three times.
  *
  * @param builders The builders, under their lock, something queued.
@@ -195,9 +185,7 @@ std::uint64_t takenItem(Builders& builders);
  * every ask queued before; of the near ones, one already queued moves
  * up to its place among them, so new asks do not bury it. A shadow
  * ray's ask goes after the shadow asks queued before. An ask for a node
- * that waits further back (a chased node or a prefetch) is queued as a
- * new one. Each sharp ask builds two levels of its children in view
- * after it.
+ * that waits further back (a chased node) is queued as a new one.
  *
  * @param link The link.
  * @param asked The asks, nearest first.
@@ -207,20 +195,12 @@ void queueAsks(Link& link, const AskedNodes& asked);
 /**
  * Queue nodes of held refined nodes' closures in view to be built as a
  * sharp ray would, each node once, nearest the frame's eye first, behind
- * the asks and ahead of the prefetches.
+ * the asks.
  *
  * @param link The link.
  * @param nodes The nodes.
  */
 void queueChased(Link& link, const std::vector<std::uint32_t>& nodes);
-
-/**
- * Queue nodes as prefetches: the items as they are, each node once.
- *
- * @param link The link.
- * @param items The items.
- */
-void queuePrefetches(Link& link, const std::vector<std::uint64_t>& items);
 
 /**
  * Wait until nothing is queued and no node is being built.

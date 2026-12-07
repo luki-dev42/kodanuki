@@ -13,7 +13,6 @@ namespace kodanuki::viewer {
 
 constexpr std::uint32_t sharpBit   = 0x80000000u;
 constexpr std::uint32_t nodeBits   = 0x7FFFFFFFu;
-constexpr std::uint64_t aheadDepth = 2;
 constexpr double viewMargin        = 1.1;
 constexpr int shadowTurn           = 3;
 
@@ -26,7 +25,6 @@ Builders idleBuilders() {
 		.chased        = {},
 		.shadowed      = {},
 		.passedShadows = 0,
-		.prefetch      = {},
 		.queued        = {},
 		.busy          = 0,
 		.paused        = false,
@@ -120,14 +118,6 @@ std::vector<std::uint32_t> unbuiltInView(Link& link, std::uint32_t opened) {
 	return found;
 }
 
-std::vector<std::uint64_t> childrenInView(Link& link, std::uint32_t opened, std::uint64_t ahead) {
-	std::vector<std::uint64_t> found;
-	for (const std::uint32_t child : unbuiltInView(link, opened)) {
-		found.push_back(std::uint64_t(child) | sharpBit | (ahead << 32));
-	}
-	return found;
-}
-
 double boxDistance(const Box& box, const math::Vector& point) {
 	const double x = std::max({ box.axes[0].lower - point.x, 0.0, point.x - box.axes[0].upper });
 	const double y = std::max({ box.axes[1].lower - point.y, 0.0, point.y - box.axes[1].upper });
@@ -157,24 +147,8 @@ void queueChased(Link& link, const std::vector<std::uint32_t>& nodes) {
 	builders.wake.notify_all();
 }
 
-void queuePrefetches(Link& link, const std::vector<std::uint64_t>& items) {
-	if (items.empty()) {
-		return;
-	}
-	Builders& builders = link.builders;
-	{
-		const std::lock_guard held(builders.lock);
-		for (const std::uint64_t item : items) {
-			if (builders.queued.try_emplace(std::uint32_t(item), Waiting::Prefetched).second) {
-				builders.prefetch.push_back(item);
-			}
-		}
-	}
-	builders.wake.notify_all();
-}
-
 bool nothingQueued(const Builders& builders) {
-	return builders.queue.empty() && builders.chased.empty() && builders.shadowed.empty() && builders.prefetch.empty();
+	return builders.queue.empty() && builders.chased.empty() && builders.shadowed.empty();
 }
 
 bool buildersIdle(const Builders& builders) {
@@ -202,28 +176,20 @@ std::uint64_t takenItem(Builders& builders) {
 	if (!builders.queue.empty()) {
 		return frontTaken(builders.queue);
 	}
-	if (!builders.chased.empty()) {
-		const std::uint64_t item = builders.chased.begin()->second;
-		builders.chased.erase(builders.chased.begin());
-		return item;
-	}
-	return frontTaken(builders.prefetch);
+	const std::uint64_t item = builders.chased.begin()->second;
+	builders.chased.erase(builders.chased.begin());
+	return item;
 }
 
 void builtItem(Link& link, std::uint64_t item) {
 	const std::uint32_t node = std::uint32_t(item) & nodeBits;
 	const bool sharp         = (std::uint32_t(item) & sharpBit) != 0;
-	const std::uint64_t left = item >> 32;
 	if (!stillAsked(link, node, sharp)) {
 		return;
 	}
 	const std::uint32_t opened = openedNode(*link.geometry, node, sharp);
 	if (!nodeShown(linkedTree(link), opened)) {
 		queueChased(link, unbuiltInView(link, opened));
-		return;
-	}
-	if (sharp && left > 0) {
-		queuePrefetches(link, childrenInView(link, opened, left - 1));
 	}
 }
 
@@ -271,7 +237,6 @@ void stopBuilders(Link& link) {
 		builders.queue.clear();
 		builders.chased.clear();
 		builders.shadowed.clear();
-		builders.prefetch.clear();
 		builders.queued.clear();
 	}
 	builders.wake.notify_all();
@@ -279,10 +244,6 @@ void stopBuilders(Link& link) {
 		thread.join();
 	}
 	builders.threads.clear();
-}
-
-std::uint64_t askItem(std::uint32_t asked) {
-	return std::uint64_t(asked) | (aheadDepth << 32);
 }
 
 void queueAsks(Link& link, const AskedNodes& asked) {
@@ -299,13 +260,13 @@ void queueAsks(Link& link, const AskedNodes& asked) {
 			const bool fresher         = placed || waits < entry->second;
 			entry->second              = fresher ? waits : entry->second;
 			if (!fresher && k < asked.near && sharp && again.insert(node).second) {
-				fresh.push_back(askItem(node));
+				fresh.push_back(node);
 			}
 			if (fresher && !sharp) {
 				builders.shadowed.push_back(node);
 			}
 			if (fresher && sharp) {
-				fresh.push_back(askItem(node));
+				fresh.push_back(node);
 			}
 		}
 		std::erase_if(builders.queue, [&](std::uint64_t item) {
@@ -333,16 +294,12 @@ void droppedQueue(Link& link) {
 	for (const std::uint64_t item : builders.shadowed) {
 		builders.queued.erase(std::uint32_t(item));
 	}
-	for (const std::uint64_t item : builders.prefetch) {
-		builders.queued.erase(std::uint32_t(item));
-	}
 	for (const auto& [distance, item] : builders.chased) {
 		builders.queued.erase(std::uint32_t(item));
 	}
 	builders.queue.clear();
 	builders.chased.clear();
 	builders.shadowed.clear();
-	builders.prefetch.clear();
 }
 
 void pauseBuilders(Link& link) {
