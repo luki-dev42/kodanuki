@@ -127,7 +127,7 @@ enum class PassScale {
  *   blended into last frame's shades at its point through last frame's
  *   camera (of the 2 by 2 drawn pixels nearest it, the nearest whose
  *   distance is within 3% of its), the mean of the frames that saw it,
- *   this frame taking 1 / (frames + 1) (frames up to 2048), and while
+ *   this frame taking 1 / (frames + 1) (frames up to 64), and while
  *   the point moved a drawn pixel or more at least 5% (15% as it moved
  *   8), its frames then counted no further than that leaves room for.
  *   What is unknown (no ray traced it) leaves last frame's shades as

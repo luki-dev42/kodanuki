@@ -200,7 +200,7 @@ const float shadeFast = 8.0;
 /**
  * The most frames seen a hit's shades count.
  */
-const float shadeFrames = 2048.0;
+const float shadeFrames = 64.0;
 
 /**
  * Return this frame's least share of a hit's shades: none for a hit

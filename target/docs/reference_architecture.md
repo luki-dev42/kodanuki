@@ -355,7 +355,7 @@ kodanuki_view scene.sdf [--size w h] [--time t] [--view shaded|steps|normals]
     the frames that saw the point, found through last frame's camera
     (the nearest alike in distance of the 2 by 2 around it), the
     newest taking at least 5% while the point moves a drawn pixel or
-    more a frame, and the plain mean of up to 2048 frames while it
+    more a frame, and the plain mean of its latest frames while it
     stands still.
   - `denoise1` to `denoise3` (with shades): three a-trous rounds over
     the shades (3 by 3 taps 1, 2 and 4 drawn pixels apart), each tap
