@@ -11,9 +11,13 @@ namespace kodanuki {
 struct Plugin;
 
 /**
- * How many samples of a pixel a slot launches at a time.
+ * How many samples of a pixel a slot launches at a time: whole groups
+ * of the largest split (mostSplit), whose walks branch into the slot's
+ * own pool slots.
  */
 constexpr int slotSamples = 8;
+
+static_assert(slotSamples % mostSplit == 0, "a slot launches whole groups of the largest split, or an adaptive frame never ends");
 
 /**
  * The job of a slot that holds none.

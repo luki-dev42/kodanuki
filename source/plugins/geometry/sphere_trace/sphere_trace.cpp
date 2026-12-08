@@ -234,15 +234,23 @@ static Hit sphereFromInside(const SphereMarch& march, const SphereSpan& span) {
 	return missedHit();
 }
 
+static bool sphereTurns(const SphereMarch& march, double least, double t) {
+	if (least < 0) {
+		return true;
+	}
+	const std::vector<double> past = sphereValues(march, t + sphereInset);
+	return past[sphereLeast(past)] < 0;
+}
+
 static Hit sphereFromOutside(const SphereMarch& march, const SphereSpan& span) {
 	double t = span.lower;
 	for (int step = 0; step < sphereSteps && t <= span.upper; ++step) {
 		const std::vector<double> values = sphereValues(march, t);
 		const double least               = values[sphereLeast(values)];
-		if (least < sphereTolerance) {
+		if (least < sphereTolerance && sphereTurns(march, least, t)) {
 			return sphereLanded(march, values, t);
 		}
-		t += least;
+		t += least < sphereTolerance ? sphereInset : least;
 	}
 	return missedHit();
 }

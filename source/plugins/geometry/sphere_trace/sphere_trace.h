@@ -88,7 +88,11 @@ Geometry sphereGeometry(const Scene& scene, const Region& region, const SphereWo
  * every object to it, and marched by the distance to the nearest
  * object's surface until that is within sphereTolerance.
  *
- * A ray from outside ends there: the hit is a Surface at that point.
+ * A ray from outside ends there where the field turns negative a
+ * little past it (a sign change, as reference_geometry.md defines a
+ * surface): the hit is a Surface at that point. Where it touches zero
+ * without crossing, as on a cut whose face lies in the solid's, the
+ * ray goes on from a little past it.
  * A ray from inside stands on the surface of one of the solids it is
  * in or beside, and the field is read a little past it. Where every
  * object is outside there, the ray leaves the solids and the hit is a

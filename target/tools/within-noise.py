@@ -8,7 +8,8 @@
 A scene is a name in scenes/ (gallery) or a path. The renderer is the
 build of the worktree this file lies in (--binary names another); the
 tool never builds. The settings are those of render_final.toml: its
-size (full) or 480 x 300 (--quick), its tolerance, 5 threads.
+size (full) or 480 x 300 (--quick), its tolerance, margin and
+switches (faces, smooth_glass, glow_balls), 5 threads.
 
 baseline  draws four runs (seeds 1 to 4) and a reference (seed 6,
           --samples 4096 --use stopping=fixed_count at the same tolerance) and
@@ -65,7 +66,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / 'target' / 'configs' / 'render_final.toml'
 SHARED = Path.home() / 'Downloads' / 'kodanuki-baseline'
 BUILT = ('build/faced_hits', 'feature/clouds', 'feature/path_rules', 'feature/coats')
-NUMBERS = ('tolerance', 'samples', 'batch', 'split', 'surfaces', 'collisions')
+NUMBERS = ('tolerance', 'margin', 'samples', 'batch', 'split', 'surfaces', 'collisions')
 QUICK = (480, 300)
 THREADS = 5
 SEEDS = (1, 2, 3, 4)
@@ -198,7 +199,9 @@ def size_flags(args):
     found = ['--size', str(width), str(height)]
     for key in NUMBERS:
         found += ['--' + key, str(settings[key])] if key in settings else []
-    return found
+    found += [] if settings.get('faces', True) else ['--use', 'faces=off']
+    found += [] if settings.get('smooth_glass', 'exact') == 'exact' else ['--use', 'smooth_glass=' + settings['smooth_glass']]
+    return found + (['--use', 'glow_balls=on'] if settings.get('glow_balls', False) else [])
 
 
 def drawn(args, out, seed, flags):

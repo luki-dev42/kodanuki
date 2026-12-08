@@ -848,6 +848,44 @@ static void checkThinSolid() {
 	check(wrong == 0, "a hit on a thin solid lying on another takes the thin solid's own leaf");
 }
 
+static void checkFlushCut() {
+	const SceneFile file = sceneOrExit(writeScene("flush", R"(
+		surface box(size) {
+			let q = abs(p) - size / 2;
+			return length(max(q, 0)) + min(max(q.x, max(q.y, q.z)), 0);
+		}
+
+		paint(matte([0.8, 0.2, 0.2])) cut(0.0) {
+			box([4, 4, 1]);
+			at([0, 0, 0.25]) box([1, 1, 0.5]);
+		}
+	)"));
+
+	const TestTree built    = testTree(file, 8);
+	const Geometry tree     = treeGeometry(file.scene, built.tree);
+	const SphereWorld world = openWorld(file.scene);
+	const Geometry traced   = sphereGeometry(file.scene, built.tree.region, world);
+
+	int lidded = 0;
+	for (int k = 0; k < 64; ++k) {
+		const Ray ray = {
+			.origin    = { -0.35 + 0.1 * (k % 8), -0.35 + 0.1 * (k / 8), 3 },
+			.direction = { 0.02, 0.01, -std::sqrt(1 - 0.02 * 0.02 - 0.01 * 0.01) },
+			.far       = 1000,
+			.inside    = false,
+			.sharp     = 1,
+			.within    = 0,
+		};
+
+		for (const Geometry* geometry : { &tree, &traced }) {
+			const Hit hit = intersect(*geometry, ray);
+			lidded += hit.kind == HitKind::Surface && std::abs(hit.point.z) < 0.001 ? 0 : 1;
+		}
+	}
+	std::printf("walk flush: %d of 128 rays into a well cut flush with the top stop above its floor\n", lidded);
+	check(lidded == 0, "a cut whose top face lies in the solid's leaves no lid: the tree and sphere tracing both reach the well's floor");
+}
+
 static double ringAlongLeg(const std::vector<float>& ring, const Leg& leg, double s) {
 	double v[3];
 	for (int k = 0; k < 3; ++k) {
@@ -1111,6 +1149,7 @@ void checkWalk() {
 	checkGable();
 	checkLawn();
 	checkThinSolid();
+	checkFlushCut();
 	checkContact();
 	checkScene("scenes/magic-cube.sdf");
 	checkScene("scenes/chess-board.sdf");
