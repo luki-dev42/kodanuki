@@ -26,7 +26,8 @@ constexpr std::uint32_t unguided = 0xFFFFFFFFu;
  */
 struct GuideTunings {
 	/**
-	 * How many lumps a guide keeps, from 1 to mostLumps.
+	 * How many lumps a guide keeps, from 1 to mostLumps. A pixel's guide
+	 * keeps at most four.
 	 */
 	std::uint32_t lumps;
 	/**
@@ -133,21 +134,24 @@ struct Guide {
 };
 
 /**
- * A lump as the frame keeps it, in single precision.
+ * A lump as the frame keeps it, in 32 bytes.
  *
- * The second direction across, the precision and the height are worked
- * out again from these when it is read, so a draw and its density agree
- * to the bit.
+ * The axis and the first direction across are octahedral pairs of 16
+ * bits each, the point is in single precision, and the middle, the
+ * factor and the weight are single precision rounded to their upper 16
+ * bits (bfloat16). The second direction across, the precision and the
+ * height are worked out again from these when it is read, so a draw and
+ * its density agree to the bit.
  */
 struct PackedLump {
 	/**
-	 * The axis.
+	 * The axis, as an octahedral pair.
 	 */
-	std::array<float, 3> axis;
+	std::array<std::uint16_t, 2> axis;
 	/**
-	 * The first direction across.
+	 * The first direction across, as an octahedral pair.
 	 */
-	std::array<float, 3> across;
+	std::array<std::uint16_t, 2> across;
 	/**
 	 * The point that shows the highlight.
 	 */
@@ -155,15 +159,15 @@ struct PackedLump {
 	/**
 	 * The middle.
 	 */
-	std::array<float, 2> mean;
+	std::array<std::uint16_t, 2> mean;
 	/**
 	 * The lower factor of the spread.
 	 */
-	std::array<float, 3> factor;
+	std::array<std::uint16_t, 3> factor;
 	/**
 	 * The weight, before the guide's weights are made to sum to one.
 	 */
-	float weight;
+	std::uint16_t weight;
 };
 
 /**
@@ -310,7 +314,7 @@ struct HighlightSurvey {
  */
 struct HighlightGuides {
 	/**
-	 * The survey, which deep guides read.
+	 * The survey, cut to what deep guides read (deepSurvey()).
 	 */
 	HighlightSurvey survey;
 	/**
@@ -563,6 +567,15 @@ LumpDraw lumpDirection(const SeenLumps& lumps, const LumpQuery& query);
  * @param place The material, the point and the normal facing the path.
  */
 DeepGuide deepGuide(const DeepGuides& deep, const DeepPlace& place);
+
+/**
+ * Return the survey cut to what deepGuide() reads, once the pixels'
+ * guides are built: each broad survey point keeps the highlights a deep
+ * guide takes from it, the first three; the other points keep none.
+ *
+ * @param survey The survey.
+ */
+HighlightSurvey deepSurvey(HighlightSurvey survey);
 
 /**
  * Return a guide that is not live.

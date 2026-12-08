@@ -8,6 +8,7 @@
 #include "plugins/transport/paths/paths.h"
 #include "sdf/scene.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -626,6 +627,48 @@ static SeenLumps testLumps() {
 	return seenLumps(unpackedGuide(head, packed.data()), off);
 }
 
+static double relativeError(double got, double want) {
+	return std::abs(got - want) / std::abs(want);
+}
+
+static void checkPackedLumps() {
+	Guide guide                        = noGuide();
+	guide.live                         = true;
+	guide.material                     = 0;
+	guide.count                        = 3;
+	guide.share                        = 0.5;
+	const math::Vector first           = { 0.3, 0.1, 0.9 };
+	const math::Vector second          = { -0.5, 0.2, 0.7 };
+	const math::Vector below           = { 0.4, -0.6, -0.7 };
+	const std::array<double, 3> narrow = { 0.08, 0.02, 0.06 };
+	const std::array<double, 3> wide   = { 0.15, 0, 0.1 };
+	guide.lumps[0]                     = testLump(first, narrow, 2);
+	guide.lumps[1]                     = testLump(second, wide, 1);
+	guide.lumps[2]                     = testLump(below, narrow, 0.3);
+	std::vector<PackedLump> packed;
+	const PackedGuide head = packedGuide(guide, 0, packed);
+	const Guide back       = unpackedGuide(head, packed.data());
+	const double total     = 3.3;
+	double turned          = 0;
+	double scaled          = 0;
+	double weighed         = 0;
+	bool placed            = true;
+	for (std::uint32_t k = 0; k < guide.count; ++k) {
+		const Lump& a = guide.lumps[k];
+		const Lump& b = back.lumps[k];
+		turned        = std::max({ turned, math::length(b.axis - a.axis), math::length(b.across - a.across) });
+		scaled        = std::max({ scaled, relativeError(b.mean[0], a.mean[0]), relativeError(b.mean[1], a.mean[1]), relativeError(b.factor[0], a.factor[0]), relativeError(b.factor[2], a.factor[2]) });
+		weighed       = std::max(weighed, relativeError(b.weight, a.weight / total));
+		placed        = placed && b.point.x == a.point.x && b.point.y == a.point.y && b.point.z == a.point.z;
+	}
+	std::printf("sampler packed lumps: %zu bytes, directions within %.2g, middle and factor within %.2g, weights within %.2g\n", sizeof(PackedLump), turned, scaled, weighed);
+	check(sizeof(PackedLump) == 32, "a packed lump takes 32 bytes");
+	check(back.count == guide.count && placed, "a packed lump keeps its point exactly");
+	check(turned < 1e-4, "a packed lump keeps its directions within 1e-4");
+	check(scaled <= 1.0 / 256, "a packed lump keeps its middle and factor within 2^-8");
+	check(weighed <= 1.0 / 128, "a packed lump keeps its share of the weight within 2^-7");
+}
+
 static math::Vector lumpOutgoing() {
 	const math::Vector outgoing = { 0.2, -0.3, 0.9 };
 	return math::normalized(outgoing);
@@ -1044,6 +1087,7 @@ void checkSampler() {
 	checkGathered();
 	checkGuided();
 	checkLumpDensity();
+	checkPackedLumps();
 	const std::vector<Plugin> none              = {};
 	const std::vector<StrategyMember> meetAlone = { StrategyMember::Meet };
 

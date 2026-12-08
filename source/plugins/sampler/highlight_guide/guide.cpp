@@ -1,17 +1,20 @@
 #include "plugins/sampler/highlight_guide/guide.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <memory>
 
 namespace kodanuki {
 
-constexpr double lumpCutoff         = 60;
-constexpr std::uint32_t deepPoints  = 4;
-constexpr std::uint32_t deepSpots   = 3;
-constexpr std::uint32_t deepFound   = 64;
-constexpr double deepCell           = 0.3;
-constexpr std::uint32_t noGuideKind = 0xFFFFFFFFu;
+constexpr double lumpCutoff          = 60;
+constexpr std::uint32_t deepPoints   = 4;
+constexpr std::uint32_t deepSpots    = 3;
+constexpr std::uint32_t deepFound    = 64;
+constexpr double deepCell            = 0.3;
+constexpr std::uint32_t noGuideKind  = 0xFFFFFFFFu;
+constexpr double octahedralSteps     = 65535;
+constexpr std::uint32_t halfRounding = 0x7FFFu;
 
 static double keptMass() {
 	return 1 - std::exp(-0.5 * lumpCutoff);
@@ -49,11 +52,42 @@ static std::array<float, 3> floatsOf(const math::Vector& v) {
 	return { float(v.x), float(v.y), float(v.z) };
 }
 
+static std::uint16_t packedFloat(float value) {
+	const std::uint32_t bits = std::bit_cast<std::uint32_t>(value);
+	return std::uint16_t((bits + halfRounding + ((bits >> 16) & 1u)) >> 16);
+}
+
+static float unpackedFloat(std::uint16_t half) {
+	return std::bit_cast<float>(std::uint32_t(half) << 16);
+}
+
+static std::array<double, 2> foldedPair(const std::array<double, 2>& pair) {
+	return { (1 - std::abs(pair[1])) * (pair[0] >= 0 ? 1 : -1), (1 - std::abs(pair[0])) * (pair[1] >= 0 ? 1 : -1) };
+}
+
+static std::uint16_t octahedralCode(double t) {
+	return std::uint16_t(std::lround(std::clamp((t + 1) * 0.5, 0.0, 1.0) * octahedralSteps));
+}
+
+static std::array<std::uint16_t, 2> packedDirection(const math::Vector& v) {
+	const double sum                 = std::abs(v.x) + std::abs(v.y) + std::abs(v.z);
+	const std::array<double, 2> flat = { v.x / sum, v.y / sum };
+	const std::array<double, 2> pair = v.z < 0 ? foldedPair(flat) : flat;
+	return { octahedralCode(pair[0]), octahedralCode(pair[1]) };
+}
+
+static math::Vector octahedralDirection(const std::array<std::uint16_t, 2>& code) {
+	const std::array<double, 2> pair = { code[0] / octahedralSteps * 2 - 1, code[1] / octahedralSteps * 2 - 1 };
+	const double z                   = 1 - std::abs(pair[0]) - std::abs(pair[1]);
+	const std::array<double, 2> flat = z < 0 ? foldedPair(pair) : pair;
+	return { flat[0], flat[1], z };
+}
+
 static Lump unpackedLump(const PackedLump& packed) {
-	const math::Vector axis            = math::normalized(floatVector(packed.axis));
-	const math::Vector raw             = floatVector(packed.across);
+	const math::Vector axis            = math::normalized(octahedralDirection(packed.axis));
+	const math::Vector raw             = octahedralDirection(packed.across);
 	const math::Vector across          = math::normalized(raw - axis * math::dot(raw, axis));
-	const std::array<double, 3> factor = { double(packed.factor[0]), double(packed.factor[1]), double(packed.factor[2]) };
+	const std::array<double, 3> factor = { unpackedFloat(packed.factor[0]), unpackedFloat(packed.factor[1]), unpackedFloat(packed.factor[2]) };
 	const double c00                   = factor[0] * factor[0];
 	const double c01                   = factor[0] * factor[1];
 	const double c11                   = factor[1] * factor[1] + factor[2] * factor[2];
@@ -64,11 +98,11 @@ static Lump unpackedLump(const PackedLump& packed) {
 		.axis      = axis,
 		.across    = across,
 		.up        = math::cross(axis, across),
-		.mean      = packed.mean,
+		.mean      = { unpackedFloat(packed.mean[0]), unpackedFloat(packed.mean[1]) },
 		.precision = { float(c11 / det), float(-c01 / det), float(c00 / det) },
-		.factor    = packed.factor,
+		.factor    = { float(factor[0]), float(factor[1]), float(factor[2]) },
 		.height    = float(height),
-		.weight    = packed.weight,
+		.weight    = unpackedFloat(packed.weight),
 		.point     = floatVector(packed.point),
 	};
 }
@@ -104,12 +138,12 @@ Guide unpackedGuide(const PackedGuide& head, const PackedLump* lumps) {
 
 static PackedLump packedLump(const Lump& lump) {
 	return PackedLump {
-		.axis   = floatsOf(lump.axis),
-		.across = floatsOf(lump.across),
+		.axis   = packedDirection(lump.axis),
+		.across = packedDirection(lump.across),
 		.point  = floatsOf(lump.point),
-		.mean   = { float(lump.mean[0]), float(lump.mean[1]) },
-		.factor = { float(lump.factor[0]), float(lump.factor[1]), float(lump.factor[2]) },
-		.weight = float(lump.weight),
+		.mean   = { packedFloat(lump.mean[0]), packedFloat(lump.mean[1]) },
+		.factor = { packedFloat(lump.factor[0]), packedFloat(lump.factor[1]), packedFloat(lump.factor[2]) },
+		.weight = packedFloat(lump.weight),
 	};
 }
 
@@ -446,6 +480,15 @@ DeepGuide deepGuide(const DeepGuides& deep, const DeepPlace& place) {
 	packed.head      = packedGuide(guide, 0, lumps);
 	std::copy(lumps.begin(), lumps.end(), packed.lumps.begin());
 	return packed;
+}
+
+HighlightSurvey deepSurvey(HighlightSurvey survey) {
+	for (std::vector<Highlight>& spots : survey.spots) {
+		const bool broad       = !spots.empty() && spots.front().broad;
+		const std::size_t kept = broad ? std::min(spots.size(), std::size_t(deepSpots)) : 0;
+		spots                  = std::vector<Highlight>(spots.begin(), spots.begin() + std::ptrdiff_t(kept));
+	}
+	return survey;
 }
 
 GuideTunings defaultGuideTunings() {

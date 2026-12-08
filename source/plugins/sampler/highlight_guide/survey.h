@@ -48,7 +48,8 @@ HighlightSurvey surveyOf(const GuideFrame& frame);
 
 /**
  * Build every pixel's guide and pack the live ones by rows, with an
- * empty survey for the caller to move the survey into.
+ * empty survey for the caller to move the survey into. No pixel is
+ * guided where the survey found no highlight.
  *
  * Each pixel casts its middle ray and draws eight directions through
  * the material for its lobe's sharpness. Then:
@@ -59,8 +60,8 @@ HighlightSurvey surveyOf(const GuideFrame& frame);
  *   within one lobe width of the mirror direction is narrowed by the
  *   lobe.
  * - The two heaviest are walked again from the pixel.
- * - The heaviest tunings.lumps are kept, and those under a hundredth of
- *   the heaviest are dropped.
+ * - The heaviest four, at most tunings.lumps, are kept, and those under
+ *   a hundredth of the heaviest are dropped.
  * - The share is the light the lumps bring against the direct light,
  *   held between the least and the most share.
  *

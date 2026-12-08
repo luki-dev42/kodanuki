@@ -19,6 +19,7 @@ constexpr int seedsPerLeaf           = 3;
 constexpr std::size_t mostHighlights = 48;
 constexpr double shinyWidth          = 0.125;
 constexpr int refinedLumps           = 2;
+constexpr std::uint32_t pixelLumps   = 4;
 constexpr double groundedField       = 1e-4;
 constexpr double guideEfficiency     = 0.3;
 constexpr double filingCell          = 0.3;
@@ -873,7 +874,7 @@ static KeptLumps keptLumps(const GuideFrame& frame, const std::vector<SurveyCand
 	};
 
 	for (const std::uint32_t index : order) {
-		if (kept.guide.count == frame.tunings.lumps || kept.guide.count == mostLumps) {
+		if (kept.guide.count == frame.tunings.lumps || kept.guide.count == pixelLumps) {
 			break;
 		}
 		kept.radiance[kept.guide.count]    = found[index].radiance;
@@ -985,11 +986,17 @@ static void guidedRow(const GuideFrame& frame, const HighlightSurvey& survey, Hi
 	row.lumps.shrink_to_fit();
 }
 
+static bool foundHighlight(const HighlightSurvey& survey) {
+	return std::any_of(survey.spots.begin(), survey.spots.end(), [](const std::vector<Highlight>& spots) {
+		return !spots.empty();
+	});
+}
+
 HighlightGuides pixelGuides(const GuideFrame& frame, const HighlightSurvey& survey) {
 	const Lens& lens       = frame.tracing.lens;
 	HighlightGuides guides = noHighlightGuides();
 	guides.tunings         = frame.tunings;
-	if (survey.across == 0) {
+	if (!foundHighlight(survey)) {
 		return guides;
 	}
 	guides.width = std::uint32_t(lens.width);

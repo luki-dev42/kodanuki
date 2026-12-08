@@ -17,7 +17,7 @@ static void guideSurveyPrepared(Renderer& renderer) {
 
 	HighlightSurvey survey                        = surveyOf(frame);
 	HighlightGuides guides                        = pixelGuides(frame, survey);
-	guides.survey                                 = std::move(survey);
+	guides.survey                                 = deepSurvey(std::move(survey));
 	highlightGuidesState(renderer.history.states) = std::move(guides);
 }
 
