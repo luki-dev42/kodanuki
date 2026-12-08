@@ -12,7 +12,7 @@ constexpr std::uint32_t sharpAsk  = 0x80000000u;
 constexpr std::uint32_t manyAsks  = 64;
 constexpr std::uint32_t shadowAsk = 1000;
 
-AskedNodes farAsks(const std::vector<std::uint32_t>& nodes) {
+static AskedNodes farAsks(const std::vector<std::uint32_t>& nodes) {
 	return AskedNodes {
 		.count    = std::uint32_t(nodes.size()),
 		.standIns = 0,
@@ -21,7 +21,7 @@ AskedNodes farAsks(const std::vector<std::uint32_t>& nodes) {
 	};
 }
 
-int takesUntil(Builders& builders, std::uint32_t node) {
+static int takesUntil(Builders& builders, std::uint32_t node) {
 	for (int takes = 1; !builders.queue.empty() || !builders.chased.empty() || !builders.shadowed.empty(); ++takes) {
 		if (std::uint32_t(takenItem(builders)) == node) {
 			return takes;
@@ -30,7 +30,7 @@ int takesUntil(Builders& builders, std::uint32_t node) {
 	return 0;
 }
 
-void checkShadowAsksServed() {
+static void checkShadowAsksServed() {
 	Link link {};
 	std::vector<std::uint32_t> nodes;
 	for (std::uint32_t node = 1; node <= manyAsks; ++node) {

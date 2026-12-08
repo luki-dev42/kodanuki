@@ -156,17 +156,17 @@ void eachLane(double* out, std::size_t count, const Lane& lane) {
 	}
 }
 
-const double* laneRow(const LaneEvaluation& evaluation, std::uint32_t step) {
+static const double* laneRow(const LaneEvaluation& evaluation, std::uint32_t step) {
 	return evaluation.registers.data() + std::size_t(step) * evaluation.batch.count;
 }
 
-void pointLanes(const LaneEvaluation& evaluation, double* out, int axis) {
+static void pointLanes(const LaneEvaluation& evaluation, double* out, int axis) {
 	eachLane(out, evaluation.batch.count, [&](std::size_t k) {
 		return evaluation.batch.points[k][axis];
 	});
 }
 
-double laneValue(const Step& step, double a, double b, double c) {
+static double laneValue(const Step& step, double a, double b, double c) {
 	switch (step.opcode) {
 		case Opcode::Floor: return math::floor(a);
 		case Opcode::Sine: return math::sin(a);
@@ -180,7 +180,7 @@ double laneValue(const Step& step, double a, double b, double c) {
 	}
 }
 
-void scalarLanes(const Step& step, const LaneEvaluation& evaluation, double* out) {
+static void scalarLanes(const Step& step, const LaneEvaluation& evaluation, double* out) {
 	const int count = operandCount(step.opcode);
 	const double* a = laneRow(evaluation, step.a);
 	const double* b = laneRow(evaluation, count > 1 ? step.b : step.a);
@@ -190,7 +190,7 @@ void scalarLanes(const Step& step, const LaneEvaluation& evaluation, double* out
 	});
 }
 
-bool isLaneBinary(Opcode opcode) {
+static bool isLaneBinary(Opcode opcode) {
 	switch (opcode) {
 		case Opcode::Add:
 		case Opcode::Subtract:
@@ -202,7 +202,7 @@ bool isLaneBinary(Opcode opcode) {
 	}
 }
 
-double binaryLane(Opcode opcode, double a, double b) {
+static double binaryLane(Opcode opcode, double a, double b) {
 	switch (opcode) {
 		case Opcode::Add: return a + b;
 		case Opcode::Subtract: return a - b;
@@ -213,7 +213,7 @@ double binaryLane(Opcode opcode, double a, double b) {
 	}
 }
 
-bool isLaneUnary(Opcode opcode) {
+static bool isLaneUnary(Opcode opcode) {
 	switch (opcode) {
 		case Opcode::Negate:
 		case Opcode::SquareRoot:
@@ -223,7 +223,7 @@ bool isLaneUnary(Opcode opcode) {
 	}
 }
 
-double unaryLane(Opcode opcode, double a) {
+static double unaryLane(Opcode opcode, double a) {
 	switch (opcode) {
 		case Opcode::Negate: return -a;
 		case Opcode::SquareRoot: return math::sqrt(a);
@@ -232,7 +232,7 @@ double unaryLane(Opcode opcode, double a) {
 	}
 }
 
-void binaryLanes(const Step& step, const LaneEvaluation& evaluation, double* out) {
+static void binaryLanes(const Step& step, const LaneEvaluation& evaluation, double* out) {
 	const double* a = laneRow(evaluation, step.a);
 	const double* b = laneRow(evaluation, step.b);
 	eachLane(out, evaluation.batch.count, [&](std::size_t k) {
@@ -240,14 +240,14 @@ void binaryLanes(const Step& step, const LaneEvaluation& evaluation, double* out
 	});
 }
 
-void unaryLanes(const Step& step, const LaneEvaluation& evaluation, double* out) {
+static void unaryLanes(const Step& step, const LaneEvaluation& evaluation, double* out) {
 	const double* a = laneRow(evaluation, step.a);
 	eachLane(out, evaluation.batch.count, [&](std::size_t k) {
 		return unaryLane(step.opcode, a[k]);
 	});
 }
 
-void runLanes(const Step& step, const LaneEvaluation& evaluation, std::uint32_t index) {
+static void runLanes(const Step& step, const LaneEvaluation& evaluation, std::uint32_t index) {
 	double* out             = evaluation.registers.data() + std::size_t(index) * evaluation.batch.count;
 	const std::size_t count = evaluation.batch.count;
 	switch (step.opcode) {
@@ -330,7 +330,7 @@ template math::Dual evaluateKept(const KeptSteps&, const Inputs<math::Dual>&, st
 template math::Batch evaluateKept(const KeptSteps&, const Inputs<math::Batch>&, std::vector<math::Batch>&);
 template math::DualBatch evaluateKept(const KeptSteps&, const Inputs<math::DualBatch>&, std::vector<math::DualBatch>&);
 
-std::uint32_t reroutedStep(const KeptSteps& kept, std::uint32_t step) {
+static std::uint32_t reroutedStep(const KeptSteps& kept, std::uint32_t step) {
 	const std::uint16_t* pairs = kept.entries + 2 * kept.ranges;
 	for (std::uint32_t k = 0; k < kept.rerouted; ++k) {
 		if (pairs[2 * k] == step) {
@@ -340,7 +340,7 @@ std::uint32_t reroutedStep(const KeptSteps& kept, std::uint32_t step) {
 	return step;
 }
 
-std::uint32_t aliasedOperand(std::uint32_t operand, std::uint32_t step, std::uint32_t target) {
+static std::uint32_t aliasedOperand(std::uint32_t operand, std::uint32_t step, std::uint32_t target) {
 	return operand == step ? target : operand;
 }
 
@@ -356,12 +356,12 @@ Program aliasedStep(Program program, std::uint32_t step, std::uint32_t target) {
 	return program;
 }
 
-std::vector<std::uint32_t>& pruneMarks() {
+static std::vector<std::uint32_t>& pruneMarks() {
 	thread_local std::vector<std::uint32_t> marks;
 	return marks;
 }
 
-std::vector<std::uint32_t>& liveSteps(const Program& program) {
+static std::vector<std::uint32_t>& liveSteps(const Program& program) {
 	std::vector<std::uint32_t>& live = pruneMarks();
 	live.assign(program.steps.size(), 0);
 	live[program.result] = 1;
@@ -381,7 +381,7 @@ std::vector<std::uint32_t>& liveSteps(const Program& program) {
 	return live;
 }
 
-Program compactedProgram(Program program, std::vector<std::uint32_t>& map) {
+static Program compactedProgram(Program program, std::vector<std::uint32_t>& map) {
 	std::uint32_t kept      = 0;
 	std::uint32_t* marks    = map.data();
 	Step* steps             = program.steps.data();
@@ -408,7 +408,7 @@ Program pruneProgram(Program program) {
 	return compactedProgram(std::move(program), map);
 }
 
-bool allLive(const std::vector<std::uint32_t>& live, std::size_t count) {
+static bool allLive(const std::vector<std::uint32_t>& live, std::size_t count) {
 	const auto end = live.begin() + std::ptrdiff_t(count);
 	return std::find(live.begin(), end, 0u) == end;
 }
@@ -421,7 +421,7 @@ Program prunedCompact(Program program) {
 	return compactedProgram(std::move(program), map);
 }
 
-bool sameStep(const Step& a, const Step& b) {
+static bool sameStep(const Step& a, const Step& b) {
 	return a.opcode == b.opcode && a.a == b.a && a.b == b.b && a.c == b.c && std::bit_cast<std::uint64_t>(a.value) == std::bit_cast<std::uint64_t>(b.value) && a.leaf == b.leaf;
 }
 
@@ -453,7 +453,7 @@ std::uint32_t chosenOperand(const Step& step, const LaneValues<T>& values) {
 	}
 }
 
-bool isJoinStep(Opcode opcode) {
+static bool isJoinStep(Opcode opcode) {
 	switch (opcode) {
 		case Opcode::Minimum:
 		case Opcode::SmoothMinimum:

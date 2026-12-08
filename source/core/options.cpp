@@ -25,7 +25,7 @@ SceneFile sceneOrExit(const std::string& path) {
 	return sceneAtOrExit(path, 0);
 }
 
-UseKey useKey(const std::string& name, UseForm form, const std::vector<std::string>& members, const std::string& meaning) {
+static UseKey useKey(const std::string& name, UseForm form, const std::vector<std::string>& members, const std::string& meaning) {
 	return UseKey {
 		.name    = name,
 		.form    = form,
@@ -34,7 +34,7 @@ UseKey useKey(const std::string& name, UseForm form, const std::vector<std::stri
 	};
 }
 
-std::vector<UseKey> pluginKeys() {
+static std::vector<UseKey> pluginKeys() {
 	return {
 		useKey("geometry", UseForm::One, { "tree", "sphere_trace" }, "what rays meet: the tree of exact faces, or the scene's field sphere-traced (with execution=single and a sampler without glowing_surfaces and toward_mirrors)"),
 		useKey("execution", UseForm::One, { "single", "packets" }, "how rays are traced, one by one or in packets (with geometry=tree); the frame is the same within noise"),
@@ -46,7 +46,7 @@ std::vector<UseKey> pluginKeys() {
 	};
 }
 
-std::vector<UseKey> loopKeys() {
+static std::vector<UseKey> loopKeys() {
 	return {
 		useKey("source", UseForm::Listed, { "scene" }, "where frames come from"),
 		useKey("sink", UseForm::Listed, { "file", "frames" }, "where frames go"),
@@ -54,7 +54,7 @@ std::vector<UseKey> loopKeys() {
 	};
 }
 
-std::vector<UseKey> settingKeys() {
+static std::vector<UseKey> settingKeys() {
 	return {
 		useKey("faces", UseForm::One, { "on", "off" }, "whether the tree derives exact faces in its cells"),
 		useKey("smooth_glass", UseForm::One, { "exact", "lobe" }, "glass of roughness 0: an exact mirror and passage, or the narrowest lobe"),
@@ -71,14 +71,14 @@ std::vector<UseKey> useKeys() {
 	return keys;
 }
 
-UseKey useKeyNamed(const std::string& name) {
+static UseKey useKeyNamed(const std::string& name) {
 	const std::vector<UseKey> keys = useKeys();
 	return *std::find_if(keys.begin(), keys.end(), [&](const UseKey& key) {
 		return key.name == name;
 	});
 }
 
-std::string joinedNames(const std::vector<std::string>& names, const std::string& between) {
+static std::string joinedNames(const std::vector<std::string>& names, const std::string& between) {
 	std::string joined;
 	for (const std::string& name : names) {
 		joined += joined.empty() ? name : between + name;
@@ -86,15 +86,15 @@ std::string joinedNames(const std::vector<std::string>& names, const std::string
 	return joined;
 }
 
-std::string membersText(const UseKey& key) {
+static std::string membersText(const UseKey& key) {
 	return key.form == UseForm::One ? joinedNames(key.members, " | ") : "none | any of " + joinedNames(key.members, "+");
 }
 
-std::vector<std::string> ownedKeys() {
+static std::vector<std::string> ownedKeys() {
 	return { "detail", "build", "strategy", "sampler" };
 }
 
-std::vector<std::string> pluginsOfKey(const std::string& key, const std::vector<std::string>& names) {
+static std::vector<std::string> pluginsOfKey(const std::string& key, const std::vector<std::string>& names) {
 	std::vector<std::string> plugins;
 	for (const std::string& name : names) {
 		plugins.push_back(key + "/" + name);
@@ -102,7 +102,7 @@ std::vector<std::string> pluginsOfKey(const std::string& key, const std::vector<
 	return plugins;
 }
 
-std::vector<std::string> defaultOwned() {
+static std::vector<std::string> defaultOwned() {
 	std::vector<std::string> owned;
 	for (const std::string& key : ownedKeys()) {
 		const std::vector<std::string> plugins = pluginsOfKey(key, useKeyNamed(key).members);
@@ -140,16 +140,16 @@ Choices defaultChoices() {
 	};
 }
 
-std::string takesText(const UseKey& key) {
+static std::string takesText(const UseKey& key) {
 	return "--use " + key.name + "= takes " + membersText(key) + " (" + key.meaning + ")";
 }
 
-[[noreturn]] void refuse(const std::string& what) {
+[[noreturn]] static void refuse(const std::string& what) {
 	std::fprintf(stderr, "kodanuki: %s\n", what.c_str());
 	std::exit(1);
 }
 
-std::vector<std::string> namesIn(const std::string& value) {
+static std::vector<std::string> namesIn(const std::string& value) {
 	std::vector<std::string> names;
 	std::size_t start = 0;
 	while (value != "none" && start <= value.size()) {
@@ -160,7 +160,7 @@ std::vector<std::string> namesIn(const std::string& value) {
 	return names;
 }
 
-std::vector<std::string> inKeyOrder(const UseKey& key, const std::vector<std::string>& named) {
+static std::vector<std::string> inKeyOrder(const UseKey& key, const std::vector<std::string>& named) {
 	std::vector<std::string> members;
 	for (const std::string& name : key.members) {
 		if (std::find(named.begin(), named.end(), name) != named.end()) {
@@ -170,7 +170,7 @@ std::vector<std::string> inKeyOrder(const UseKey& key, const std::vector<std::st
 	return members;
 }
 
-std::vector<std::string> keyMembers(const UseKey& key, const std::string& value) {
+static std::vector<std::string> keyMembers(const UseKey& key, const std::string& value) {
 	const std::vector<std::string> named = namesIn(value);
 	if (key.form == UseForm::One && named.size() != 1) {
 		refuse(takesText(key) + ", not " + value);
@@ -183,7 +183,7 @@ std::vector<std::string> keyMembers(const UseKey& key, const std::string& value)
 	return key.form == UseForm::Joined ? inKeyOrder(key, named) : named;
 }
 
-std::vector<std::string> ownedAt(const std::vector<std::string>& owned, const std::string& key) {
+static std::vector<std::string> ownedAt(const std::vector<std::string>& owned, const std::string& key) {
 	std::vector<std::string> plugins;
 	for (const std::string& name : owned) {
 		if (name.rfind(key + "/", 0) == 0) {
@@ -193,7 +193,7 @@ std::vector<std::string> ownedAt(const std::vector<std::string>& owned, const st
 	return plugins;
 }
 
-std::vector<std::string> ownedWith(const std::vector<std::string>& owned, const std::string& key, const std::vector<std::string>& names) {
+static std::vector<std::string> ownedWith(const std::vector<std::string>& owned, const std::string& key, const std::vector<std::string>& names) {
 	std::vector<std::string> next;
 	for (const std::string& point : ownedKeys()) {
 		const std::vector<std::string> kept = point == key ? pluginsOfKey(key, names) : ownedAt(owned, point);
@@ -202,7 +202,7 @@ std::vector<std::string> ownedWith(const std::vector<std::string>& owned, const 
 	return next;
 }
 
-std::string useKeysText() {
+static std::string useKeysText() {
 	std::vector<std::string> keys;
 	for (const UseKey& key : useKeys()) {
 		keys.push_back(key.name + "=" + membersText(key));
@@ -210,7 +210,7 @@ std::string useKeysText() {
 	return "--use takes " + joinedNames(keys, ", ");
 }
 
-std::optional<UseKey> keyNamedIn(const std::vector<UseKey>& keys, const std::string& name) {
+static std::optional<UseKey> keyNamedIn(const std::vector<UseKey>& keys, const std::string& name) {
 	for (const UseKey& key : keys) {
 		if (key.name == name) {
 			return key;
@@ -219,7 +219,7 @@ std::optional<UseKey> keyNamedIn(const std::vector<UseKey>& keys, const std::str
 	return std::nullopt;
 }
 
-std::string* singleChoice(Choices& choices, const std::string& name) {
+static std::string* singleChoice(Choices& choices, const std::string& name) {
 	if (name == "geometry") {
 		return &choices.geometry;
 	}
@@ -229,7 +229,7 @@ std::string* singleChoice(Choices& choices, const std::string& name) {
 	return name == "stopping" ? &choices.stopping : nullptr;
 }
 
-void readSettingUse(Choices& choices, const std::string& name, const std::string& member) {
+static void readSettingUse(Choices& choices, const std::string& name, const std::string& member) {
 	if (name == "faces") {
 		choices.faces = member == "on";
 		return;
@@ -241,7 +241,7 @@ void readSettingUse(Choices& choices, const std::string& name, const std::string
 	choices.smoothGlass = member;
 }
 
-void readUse(Choices& choices, const std::string& use) {
+static void readUse(Choices& choices, const std::string& use) {
 	const std::size_t equals           = use.find('=');
 	const std::string name             = use.substr(0, equals);
 	const std::optional<UseKey> plugin = keyNamedIn(pluginKeys(), name);
@@ -266,7 +266,7 @@ Choices withUse(const Choices& choices, const std::string& use) {
 	return chosen;
 }
 
-int splitArgument(const std::string& value) {
+static int splitArgument(const std::string& value) {
 	const int split = std::stoi(value);
 	if (split != 0 && split != 1 && split != 2 && split != 4 && split != 8) {
 		std::fprintf(stderr, "--split: 0, 1, 2, 4 or 8\n");
@@ -275,7 +275,7 @@ int splitArgument(const std::string& value) {
 	return split;
 }
 
-bool readSetting(Shot& shot, char** argv, int& i) {
+static bool readSetting(Shot& shot, char** argv, int& i) {
 	const std::string flag = argv[i];
 	Render& render         = shot.render;
 	if (flag == "--size") {
@@ -318,7 +318,7 @@ bool readSetting(Shot& shot, char** argv, int& i) {
 	return false;
 }
 
-Region regionArgument(char** argv, int at) {
+static Region regionArgument(char** argv, int at) {
 	Region region = {
 		.lower = { 0, 0, 0 },
 		.size  = { 0, 0, 0 },
@@ -331,7 +331,7 @@ Region regionArgument(char** argv, int at) {
 	return region;
 }
 
-bool readChoice(Choices& choices, const CommandLine& arguments, int& i) {
+static bool readChoice(Choices& choices, const CommandLine& arguments, int& i) {
 	const int argc         = arguments.count;
 	char** argv            = arguments.values;
 	const std::string flag = argv[i];
@@ -364,7 +364,7 @@ bool readChoice(Choices& choices, const CommandLine& arguments, int& i) {
 	return false;
 }
 
-Options defaultOptions(const CommandLine& arguments) {
+static Options defaultOptions(const CommandLine& arguments) {
 	return Options {
 		.sources   = {},
 		.sinks     = {},
@@ -379,7 +379,7 @@ Options defaultOptions(const CommandLine& arguments) {
 	};
 }
 
-Options readOutput(const Options& options, const std::string& flag, const std::string& value) {
+static Options readOutput(const Options& options, const std::string& flag, const std::string& value) {
 	Options read = options;
 	read.out     = flag == "--out" ? value : read.out;
 	read.pfm     = flag == "--pfm" ? value : read.pfm;
@@ -387,7 +387,7 @@ Options readOutput(const Options& options, const std::string& flag, const std::s
 	return read;
 }
 
-std::vector<std::string>* loopPlugins(Options& options, const std::string& point) {
+static std::vector<std::string>* loopPlugins(Options& options, const std::string& point) {
 	if (point == "source") {
 		return &options.sources;
 	}
@@ -397,7 +397,7 @@ std::vector<std::string>* loopPlugins(Options& options, const std::string& point
 	return point == "observer" ? &options.observers : nullptr;
 }
 
-bool readPlugins(Options& options, const CommandLine& arguments, int& i) {
+static bool readPlugins(Options& options, const CommandLine& arguments, int& i) {
 	const std::string flag           = arguments.values[i];
 	const std::string use            = arguments.values[i + 1];
 	const std::string point          = use.substr(0, use.find('='));
@@ -410,18 +410,18 @@ bool readPlugins(Options& options, const CommandLine& arguments, int& i) {
 	return true;
 }
 
-bool playsClip(const SceneFile& file, const Options& options) {
+static bool playsClip(const SceneFile& file, const Options& options) {
 	return file.shot.clip.duration > 0 && !options.time;
 }
 
-Options withPlugins(const SceneFile& file, const Options& options) {
+static Options withPlugins(const SceneFile& file, const Options& options) {
 	Options chosen = options;
 	chosen.sources = chosen.sources.empty() ? std::vector<std::string> { "source/scene" } : chosen.sources;
 	chosen.sinks   = chosen.sinks.empty() ? std::vector<std::string> { playsClip(file, options) ? "sink/frames" : "sink/file" } : chosen.sinks;
 	return chosen;
 }
 
-Options fileSized(const Shot& shot, const Options& options) {
+static Options fileSized(const Shot& shot, const Options& options) {
 	Options sized = options;
 	sized.width   = shot.render.width;
 	sized.height  = shot.render.height;

@@ -20,7 +20,7 @@
 
 namespace kodanuki {
 
-Opcode binaryOpcode(const std::string& symbol) {
+static Opcode binaryOpcode(const std::string& symbol) {
 	switch (symbol[0]) {
 		case '+': return Opcode::Add;
 		case '-': return Opcode::Subtract;
@@ -47,7 +47,7 @@ bool matchingRecords(const Value& first, const Value& item, const Location& loca
 	return true;
 }
 
-void checkRecords(const std::vector<Value>& items, const Location& location) {
+static void checkRecords(const std::vector<Value>& items, const Location& location) {
 	if (std::none_of(items.begin(), items.end(), isRecord)) {
 		return;
 	}
@@ -58,12 +58,12 @@ void checkRecords(const std::vector<Value>& items, const Location& location) {
 	}
 }
 
-Value checkedList(std::vector<Value> items, const Location& location) {
+static Value checkedList(std::vector<Value> items, const Location& location) {
 	checkRecords(items, location);
 	return listValue(std::move(items));
 }
 
-Value evaluateList(Evaluator& evaluator, const Expression& expression) {
+static Value evaluateList(Evaluator& evaluator, const Expression& expression) {
 	std::vector<Value> items;
 	items.reserve(expression.items.size());
 	for (const Expression& item : expression.items) {
@@ -72,7 +72,7 @@ Value evaluateList(Evaluator& evaluator, const Expression& expression) {
 	return checkedList(std::move(items), expression.location);
 }
 
-Value evaluateRecord(Evaluator& evaluator, const Expression& expression) {
+static Value evaluateRecord(Evaluator& evaluator, const Expression& expression) {
 	std::vector<Value> items;
 	items.reserve(expression.items.size());
 	for (const Expression& item : expression.items) {
@@ -81,14 +81,14 @@ Value evaluateRecord(Evaluator& evaluator, const Expression& expression) {
 	return recordValue(expression.names, items);
 }
 
-const Value* itemPlace(const Value* list, const Value& index) {
+static const Value* itemPlace(const Value* list, const Value& index) {
 	if (!list || list->kind != ValueKind::List || !isKnown(index) || index.number < 0 || index.number != std::floor(index.number)) {
 		return nullptr;
 	}
 	return index.number < double(list->items.size()) ? &list->items[std::size_t(index.number)] : nullptr;
 }
 
-const Value* fieldPlace(const Value* record, const std::string& name) {
+static const Value* fieldPlace(const Value* record, const std::string& name) {
 	if (!record || !isRecord(*record)) {
 		return nullptr;
 	}
@@ -97,7 +97,7 @@ const Value* fieldPlace(const Value* record, const std::string& name) {
 	return found == fields.end() ? nullptr : &record->items[std::size_t(found - fields.begin())];
 }
 
-const Value* placeOf(Evaluator& evaluator, const Expression& expression) {
+static const Value* placeOf(Evaluator& evaluator, const Expression& expression) {
 	if (evaluator.compiler) {
 		return nullptr;
 	}
@@ -114,24 +114,24 @@ const Value* placeOf(Evaluator& evaluator, const Expression& expression) {
 	return nullptr;
 }
 
-Value memberOf(const Value& value, const Expression& member) {
+static Value memberOf(const Value& value, const Expression& member) {
 	if (isRecord(value)) {
 		return fieldOf(value, member.text, member.location);
 	}
 	return swizzle(value, member.text, member.location);
 }
 
-Value compiledIndex(Evaluator& evaluator, const Expression& expression) {
+static Value compiledIndex(Evaluator& evaluator, const Expression& expression) {
 	const Value list  = evaluateExpression(evaluator, expression.items[0]);
 	const Value index = evaluateExpression(evaluator, expression.items[1]);
 	return listItem(list, constantIndex(index, expression.items[1].location), expression.location);
 }
 
-bool decidesAlone(double a, const std::string& symbol) {
+static bool decidesAlone(double a, const std::string& symbol) {
 	return (symbol[0] == '&' && a == 0) || (symbol[0] == '|' && a != 0);
 }
 
-bool readsOnly(const Expression& expression) {
+static bool readsOnly(const Expression& expression) {
 	return expression.kind == ExpressionKind::Number || expression.kind == ExpressionKind::Name;
 }
 
@@ -139,7 +139,7 @@ bool heldIn(const Value* value, const std::optional<Value>& held) {
 	return held && value == &*held;
 }
 
-const Value* knownOrHeld(const Value& value, double& number) {
+static const Value* knownOrHeld(const Value& value, double& number) {
 	if (!isKnown(value)) {
 		return &value;
 	}
@@ -147,18 +147,18 @@ const Value* knownOrHeld(const Value& value, double& number) {
 	return nullptr;
 }
 
-const Value* namedOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
+static const Value* namedOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
 	if (const Value* found = namedPlace(evaluator, expression.text)) {
 		return knownOrHeld(*found, number);
 	}
 	return knownOrHeld(held.emplace(unboundName(evaluator, expression)), number);
 }
 
-const Value& operandOf(const Value* value, double number, std::optional<Value>& held) {
+static const Value& operandOf(const Value* value, double number, std::optional<Value>& held) {
 	return value ? *value : held.emplace(numberValue(number));
 }
 
-const Value* unaryOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
+static const Value* unaryOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
 	std::optional<Value> heldA;
 	double a            = 0;
 	const Value* value  = evaluatedOperand(evaluator, expression.items[0], heldA, a);
@@ -170,7 +170,7 @@ const Value* unaryOperand(Evaluator& evaluator, const Expression& expression, st
 	return knownOrHeld(held.emplace(applied(evaluator, opcode, *value, zeroValue(), expression.location)), number);
 }
 
-const Value* firstOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
+static const Value* firstOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
 	const Value* value = evaluatedOperand(evaluator, expression.items[0], held, number);
 	if (!value || readsOnly(expression.items[1]) || heldIn(value, held)) {
 		return value;
@@ -185,7 +185,7 @@ struct Operands {
 	double numberB;
 };
 
-const Value* combinedOperands(Evaluator& evaluator, const Expression& expression, const Operands& operands, std::optional<Value>& held, double& number) {
+static const Value* combinedOperands(Evaluator& evaluator, const Expression& expression, const Operands& operands, std::optional<Value>& held, double& number) {
 	const bool swapped = expression.text[0] == '>';
 	if (!operands.a && !operands.b) {
 		const Numbers ordered = {
@@ -204,7 +204,7 @@ const Value* combinedOperands(Evaluator& evaluator, const Expression& expression
 	return knownOrHeld(held.emplace(applied(evaluator, binaryOpcode(expression.text), swapped ? b : a, swapped ? a : b, expression.location)), number);
 }
 
-const Value* binaryOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
+static const Value* binaryOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
 	std::optional<Value> heldA;
 	std::optional<Value> heldB;
 	double a       = 0;
@@ -223,7 +223,7 @@ const Value* binaryOperand(Evaluator& evaluator, const Expression& expression, s
 	return combinedOperands(evaluator, expression, { .a = x, .numberA = a, .b = y, .numberB = b }, held, number);
 }
 
-const Value* memberOperand(Evaluator& evaluator, const Expression& member, std::optional<Value>& held, double& number) {
+static const Value* memberOperand(Evaluator& evaluator, const Expression& member, std::optional<Value>& held, double& number) {
 	const Value* value = placeOf(evaluator, member.items[0]);
 	if (const Value* field = fieldPlace(value, member.text)) {
 		return knownOrHeld(*field, number);
@@ -234,11 +234,11 @@ const Value* memberOperand(Evaluator& evaluator, const Expression& member, std::
 	return knownOrHeld(held.emplace(memberOf(evaluateExpression(evaluator, member.items[0]), member)), number);
 }
 
-const Value* inRange(const Value* list, std::size_t index) {
+static const Value* inRange(const Value* list, std::size_t index) {
 	return list && list->kind == ValueKind::List && index < list->items.size() ? &list->items[index] : nullptr;
 }
 
-const Value* indexOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
+static const Value* indexOperand(Evaluator& evaluator, const Expression& expression, std::optional<Value>& held, double& number) {
 	if (evaluator.compiler) {
 		return knownOrHeld(held.emplace(compiledIndex(evaluator, expression)), number);
 	}
@@ -270,7 +270,7 @@ const Value* evaluatedOperand(Evaluator& evaluator, const Expression& expression
 	}
 }
 
-Value evaluateOperation(Evaluator& evaluator, const Expression& expression) {
+static Value evaluateOperation(Evaluator& evaluator, const Expression& expression) {
 	std::optional<Value> held;
 	double number      = 0;
 	const Value* value = evaluatedOperand(evaluator, expression, held, number);
@@ -280,9 +280,9 @@ Value evaluateOperation(Evaluator& evaluator, const Expression& expression) {
 	return heldIn(value, held) ? std::move(*held) : *value;
 }
 
-Value evaluateCall(Evaluator& evaluator, const Expression& expression);
+static Value evaluateCall(Evaluator& evaluator, const Expression& expression);
 
-Value evaluateComprehension(Evaluator& evaluator, const Expression& comprehension);
+static Value evaluateComprehension(Evaluator& evaluator, const Expression& comprehension);
 
 Value evaluateExpression(Evaluator& evaluator, const Expression& expression) {
 	if (failed()) {
@@ -337,7 +337,7 @@ void expectCount(const Call& call, std::size_t count) {
 	}
 }
 
-void bindParameters(Evaluator& evaluator, const Invocation& call, std::vector<Value> arguments) {
+static void bindParameters(Evaluator& evaluator, const Invocation& call, std::vector<Value> arguments) {
 	const Statement& definition = call.definition;
 	if (arguments.size() != definition.names.size()) {
 		fail(call.location, definition.text + " takes " + std::to_string(definition.names.size()) + " arguments");
@@ -372,11 +372,11 @@ Value inlineFunction(Evaluator& evaluator, const Invocation& call, std::vector<V
 	return std::move(evaluator.result);
 }
 
-bool isComputed(const Statement& definition) {
+static bool isComputed(const Statement& definition) {
 	return definition.kind == StatementKind::Surface || definition.kind == StatementKind::Function;
 }
 
-const Statement* findFunction(const Evaluator& evaluator, const Expression& call) {
+static const Statement* findFunction(const Evaluator& evaluator, const Expression& call) {
 	const auto found = evaluator.definitions.find(call.text);
 	if (found == evaluator.definitions.end() || !isComputed(*found->second)) {
 		fail(call.location, "unknown function '" + call.text + "'");
@@ -385,7 +385,7 @@ const Statement* findFunction(const Evaluator& evaluator, const Expression& call
 	return found->second;
 }
 
-Value callFunction(Evaluator& evaluator, const Expression& call, Arguments arguments) {
+static Value callFunction(Evaluator& evaluator, const Expression& call, Arguments arguments) {
 	const Statement* found = findFunction(evaluator, call);
 	if (!found) {
 		return numberValue(0);
@@ -416,12 +416,12 @@ Value callFunction(Evaluator& evaluator, const Expression& call, Arguments argum
 	return patternValue(pattern);
 }
 
-Value printedValue(const Call& call) {
+static Value printedValue(const Call& call) {
 	fail(call.expression.location, "print stands alone as a statement");
 	return numberValue(0);
 }
 
-Value builtinOperation(Evaluator& evaluator, const Call& call) {
+static Value builtinOperation(Evaluator& evaluator, const Call& call) {
 	const BuiltinStep step = builtinStep(call.expression.builtin);
 	return operationValue(evaluator, call.expression.builtin, operationOf(call, step.opcode, step.count));
 }
@@ -473,7 +473,7 @@ Value builtinValue(Evaluator& evaluator, const Call& call) {
 	return numberValue(0);
 }
 
-const Value* countedPlace(Evaluator& evaluator, const Expression& call) {
+static const Value* countedPlace(Evaluator& evaluator, const Expression& call) {
 	if (call.builtin != Builtin::Count || call.items.size() != 1 || !call.names[0].empty()) {
 		return nullptr;
 	}
@@ -481,7 +481,7 @@ const Value* countedPlace(Evaluator& evaluator, const Expression& call) {
 	return list && list->kind == ValueKind::List ? list : nullptr;
 }
 
-Value evaluateCall(Evaluator& evaluator, const Expression& expression) {
+static Value evaluateCall(Evaluator& evaluator, const Expression& expression) {
 	if (expression.modifier == ModifierWord::Coat) {
 		return coatValue(evaluator, expression);
 	}
@@ -519,7 +519,7 @@ bool unnamedItems(const Expression& modifier) {
 	});
 }
 
-std::vector<Value> rangeValues(Evaluator& evaluator, const Expression& range) {
+static std::vector<Value> rangeValues(Evaluator& evaluator, const Expression& range) {
 	const Value from = evaluateExpression(evaluator, range.items[0]);
 	const Value to   = evaluateExpression(evaluator, range.items[1]);
 	if (!isKnown(from) || !isKnown(to)) {
@@ -550,7 +550,7 @@ struct ComprehensionLevel {
 	std::size_t level;
 };
 
-bool kept(Evaluator& evaluator, const Expression& comprehension) {
+static bool kept(Evaluator& evaluator, const Expression& comprehension) {
 	if (comprehension.text != "if") {
 		return true;
 	}
@@ -562,9 +562,9 @@ bool kept(Evaluator& evaluator, const Expression& comprehension) {
 	return condition.number != 0;
 }
 
-std::vector<Value> comprehendLevel(Evaluator& evaluator, const ComprehensionLevel& at);
+static std::vector<Value> comprehendLevel(Evaluator& evaluator, const ComprehensionLevel& at);
 
-std::vector<Value> innerElements(Evaluator& evaluator, const ComprehensionLevel& at) {
+static std::vector<Value> innerElements(Evaluator& evaluator, const ComprehensionLevel& at) {
 	if (at.level + 1 < at.comprehension.names.size()) {
 		const ComprehensionLevel next = {
 			.comprehension = at.comprehension,
@@ -581,7 +581,7 @@ std::vector<Value> innerElements(Evaluator& evaluator, const ComprehensionLevel&
 	return element;
 }
 
-std::vector<Value> comprehendLevel(Evaluator& evaluator, const ComprehensionLevel& at) {
+static std::vector<Value> comprehendLevel(Evaluator& evaluator, const ComprehensionLevel& at) {
 	std::vector<Value> elements;
 	for (Value& value : loopValues(evaluator, at.comprehension.items[at.level + 1])) {
 		openBlock(evaluator);
@@ -593,7 +593,7 @@ std::vector<Value> comprehendLevel(Evaluator& evaluator, const ComprehensionLeve
 	return elements;
 }
 
-Value evaluateComprehension(Evaluator& evaluator, const Expression& comprehension) {
+static Value evaluateComprehension(Evaluator& evaluator, const Expression& comprehension) {
 	const ComprehensionLevel first = {
 		.comprehension = comprehension,
 		.level         = 0,

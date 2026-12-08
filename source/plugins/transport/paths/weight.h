@@ -40,10 +40,6 @@ struct StrategyCounts {
 	 * share.
 	 */
 	double join;
-	/**
-	 * Light subpaths connected per eye path, one or zero.
-	 */
-	double connect;
 };
 
 /**
@@ -91,9 +87,8 @@ struct DepthCaps {
  * The density every strategy makes one path with, in one measure.
  *
  * Every field is relative to the same part of the path, which the
- * strategies share, so only their ratios mean anything. Connections come
- * as one sum of squares, since the power heuristic needs no more. A
- * strategy that cannot make the path has density zero.
+ * strategies share, so only their ratios mean anything. A strategy that
+ * cannot make the path has density zero.
  */
 struct Densities {
 	/**
@@ -108,11 +103,6 @@ struct Densities {
 	 * A light path joined to the lens.
 	 */
 	double join;
-	/**
-	 * The squares of every connection between a light subpath of two or
-	 * more vertices and an eye subpath of two or more, summed.
-	 */
-	double connections;
 };
 
 /**
@@ -132,16 +122,6 @@ struct Weighing {
 	 * it.
 	 */
 	float join;
-	/**
-	 * The squared density ratios of the connections cutting the edges
-	 * before the newest one, summed.
-	 */
-	float connections;
-	/**
-	 * One over the squared density the walk made its newest vertex with,
-	 * the connection cutting the edge that reaches it.
-	 */
-	float cut;
 	/**
 	 * The solid-angle density the ray in flight is weighed with, as
 	 * ScatterFactors::forward gives it, zero for a camera ray or an
@@ -176,11 +156,6 @@ struct HitFactors {
 	 * open. Only a camera ray's surface reads it.
 	 */
 	bool joinable;
-	/**
-	 * Whether a connection may end at the surface: it is not exact, and
-	 * the ray met it through the open. The cut is zeroed where it is not.
-	 */
-	bool connectable;
 };
 
 /**
@@ -212,12 +187,6 @@ struct ScatterFactors {
 	 * Whether the vertex is sharp.
 	 */
 	bool sharp;
-	/**
-	 * Whether a connection may end at the vertex: the draw is not exact,
-	 * reflects, and the ray met the vertex through the open. One that may
-	 * not adds no cut and leaves none, as an exact draw.
-	 */
-	bool connectable;
 	/**
 	 * Which lights the drawn ray could be aimed toward.
 	 */
@@ -304,8 +273,7 @@ struct AimEnding {
  *
  * It mirrors Weighing with the ends swapped: each field is a density of
  * an eye strategy over the density the light walk made the path with.
- * Join and the connections ask it, and the core tests it against a
- * brute-force sum.
+ * Join asks it, and the core tests it against a brute-force sum.
  */
 struct LightWeighing {
 	/**
@@ -319,16 +287,6 @@ struct LightWeighing {
 	 * relative to the light walk.
 	 */
 	float aim;
-	/**
-	 * The squared density ratios of the connections cutting the edges
-	 * before the newest one, summed.
-	 */
-	float connections;
-	/**
-	 * One over the squared density the light walk made its newest vertex
-	 * with.
-	 */
-	float cut;
 	/**
 	 * Whether the walk has not yet scattered: its first surface is the
 	 * one aiming would aim at the light from.
@@ -365,19 +323,11 @@ struct LightHitFactors {
 	 */
 	double cosine;
 	/**
-	 * How far the ray went.
-	 */
-	double distance;
-	/**
 	 * At the first surface, what aiming at the light from it weighs: its
 	 * solid-angle density, the squared distance for a point light, or
 	 * zero where the surface aims at nothing.
 	 */
 	double aim;
-	/**
-	 * Whether a connection may end at the surface, as in HitFactors.
-	 */
-	bool connectable;
 };
 
 /**
@@ -410,73 +360,10 @@ struct JoinEnding {
 };
 
 /**
- * An eye walk's vertex connected to a light walk's kept surface.
- *
- * The densities are as the strategies draw them: solid angle at the
- * vertex that draws, before any conversion to area.
- */
-struct ConnectEnding {
-	/**
-	 * The eye walk's weighing at its vertex.
-	 */
-	const Weighing& eye;
-	/**
-	 * The light walk's weighing at its surface.
-	 */
-	const LightWeighing& light;
-	/**
-	 * The density the eye's draw at its vertex is weighed with toward the
-	 * light surface.
-	 */
-	double eyeForward;
-	/**
-	 * The density the bare material at the eye's vertex draws back toward
-	 * the ray that met it, for light arriving from the light surface.
-	 */
-	double eyeReverse;
-	/**
-	 * The density the light walk's draw at its surface draws the direction
-	 * toward the eye's vertex with.
-	 */
-	double lightForward;
-	/**
-	 * The density the eye's draw at the light surface is weighed with
-	 * back along the light's arrival, for a ray from the eye's vertex.
-	 */
-	double lightReverse;
-	/**
-	 * The absolute cosine at the eye's vertex toward the light surface.
-	 */
-	double eyeCosine;
-	/**
-	 * The absolute cosine at the light surface toward the eye's vertex.
-	 */
-	double lightCosine;
-	/**
-	 * How far apart the two are.
-	 */
-	double distance;
-	/**
-	 * Whether the light walk's first surface is sharp, so that join could
-	 * make the path.
-	 */
-	bool relayed;
-	/**
-	 * Whether the path is at a depth cap (atDepthCap), so meet, which
-	 * would have to scatter past its last vertex, cannot make it.
-	 */
-	bool capped;
-	/**
-	 * How many paths of each kind a sample makes.
-	 */
-	const StrategyCounts& counts;
-};
-
-/**
  * Return the share of a path one strategy keeps.
  *
  * This is the power heuristic with exponent two: the own density
- * squared over the sum of the squares, connections included. A path no
+ * squared over the sum of the squares. A path no
  * strategy has a density for gives zero. An infinite density keeps the
  * whole where it is the only one.
  *
@@ -525,9 +412,7 @@ Weighing weighingAtLens(const StrategyCounts& counts, double lensDensity);
  *
  * Join's ratio is divided by the cosine, and for a camera ray it is
  * multiplied by the squared distance too, or zeroed where the surface is
- * not joinable. The cut is multiplied by the distance to the fourth over
- * the squared cosine, or zeroed where the surface is not connectable,
- * and the connections are divided by the squared cosine.
+ * not joinable.
  *
  * @param weighing The weighing.
  * @param factors The cosine, the distance and the surface.
@@ -539,12 +424,7 @@ Weighing weighingAtHit(const Weighing& weighing, const HitFactors& factors);
  *
  * Join's ratio is multiplied by the reverse density times the cosine
  * over the forward density, the reverse density counting one at the
- * first surface. The connections become the squared cosine over the
- * squared forward density, times the connections times the squared
- * reverse density plus the cut. The cut becomes one over the squared
- * forward density. An exact draw counts both densities as one, adds no
- * cut, and leaves no cut; a draw that is not connectable adds no cut and
- * leaves none either.
+ * first surface. An exact draw counts both densities as one.
  *
  * @param weighing The weighing.
  * @param factors The densities, the cosine and the vertex.
@@ -557,9 +437,7 @@ Weighing weighingAfterScatter(const Weighing& weighing, const ScatterFactors& fa
  *
  * Meet is the drawn density, one for an exact draw. Aim is the aim
  * density times its count. Join is its ratio times the drawn density
- * times the emission, where the drawing vertex relays. The connections
- * are the squared emission times the squared drawn density times the
- * connections, times the squared count.
+ * times the emission, where the drawing vertex relays.
  *
  * @param ending The weighing, the light end and the counts.
  */
@@ -573,9 +451,7 @@ Densities meetDensities(const MeetEnding& ending);
  * the depth cap. Aim is the aim density, one for a light with no
  * extent, times its count.
  * Join is its ratio times the reverse density, the cosine and the
- * emission, where the vertex is sharp. The connections are the emission
- * times the cosine, squared, times the cut plus the connections times
- * the squared reverse density, times the squared count.
+ * emission, where the vertex is sharp.
  *
  * @param ending The weighing, the light end and the counts.
  */
@@ -583,24 +459,22 @@ Densities aimDensities(const AimEnding& ending);
 
 /**
  * Return whether meetDensities() reads the emission density: where join
- * counts at a vertex that relays, or the connections count. Elsewhere
- * the emission may be left zero, and the densities are the same.
+ * counts at a vertex that relays. Elsewhere the emission may be left
+ * zero, and the densities are the same.
  *
  * @param weighing The path's weighing.
- * @param counts How many paths each strategy makes a sample.
  */
-bool meetReadsEmission(const Weighing& weighing, const StrategyCounts& counts);
+bool meetReadsEmission(const Weighing& weighing);
 
 /**
  * Return whether aimDensities() reads the emission density: where join
- * counts at a sharp vertex, or the connections count. Elsewhere the
- * emission may be left zero, and the densities are the same.
+ * counts at a sharp vertex. Elsewhere the emission may be left zero,
+ * and the densities are the same.
  *
  * @param weighing The path's weighing.
- * @param counts How many paths each strategy makes a sample.
  * @param sharp Whether the vertex aimed from is sharp.
  */
-bool aimReadsEmission(const Weighing& weighing, const StrategyCounts& counts, bool sharp);
+bool aimReadsEmission(const Weighing& weighing, bool sharp);
 
 /**
  * Return the weighing a walk from a light starts with.
@@ -618,11 +492,10 @@ LightWeighing weighingAtLamp(const LampStart& start, const StrategyCounts& count
  * Carry a light walk's weighing over the ray that just met a surface.
  *
  * Meet's and aim's ratios are divided by the cosine, and at the first
- * surface aim's is multiplied by what aiming from it weighs. The cut and
- * the connections change as for the eye walk.
+ * surface aim's is multiplied by what aiming from it weighs.
  *
  * @param weighing The weighing.
- * @param factors The cosine, the distance and the aim.
+ * @param factors The cosine and the aim.
  */
 LightWeighing lightWeighingAtHit(const LightWeighing& weighing, const LightHitFactors& factors);
 
@@ -631,8 +504,7 @@ LightWeighing lightWeighingAtHit(const LightWeighing& weighing, const LightHitFa
  *
  * Meet's ratio is multiplied by the reverse density times the cosine
  * over the forward density, and so is aim's, without the reverse density
- * at the first surface, where aiming replaces the eye's draw. The cut
- * and the connections change as for the eye walk.
+ * at the first surface, where aiming replaces the eye's draw.
  *
  * @param weighing The weighing.
  * @param factors The light walk's draw, the eye's density the other way
@@ -641,42 +513,13 @@ LightWeighing lightWeighingAtHit(const LightWeighing& weighing, const LightHitFa
 LightWeighing lightWeighingAfterScatter(const LightWeighing& weighing, const ScatterFactors& factors);
 
 /**
- * Return every strategy's density for a path made by connecting an eye
- * walk's vertex to a light walk's surface.
- *
- * Every field is relative to the connection's own density, its count,
- * the density the caller asks weightOf() with. Each side's ratios are
- * carried over the connecting edge as if the other side had drawn it:
- * - The light walk's meet, aim and connections are carried with the
- *   eye's forward density, the light's cosine and the squared distance,
- *   then past the light surface with the light's reverse density; aim's
- *   without it where the light surface is the light walk's first.
- * - The eye walk's join and connections are carried with the light's
- *   forward density, the eye's cosine and the squared distance, then
- *   past the eye's vertex with the eye's reverse density, which counts
- *   one at the eye's first surface for join; join only where the light
- *   walk's first surface is sharp.
- * - The two cuts give the connections that cut the edges next to the
- *   connecting one.
- * - Meet is zero at the depth cap.
- *
- * The connections sum includes the connection's own square.
- *
- * @param ending Both weighings, the four densities, the geometry and the
- *        counts.
- */
-Densities connectDensities(const ConnectEnding& ending);
-
-/**
  * Return every strategy's density for a path a light walk ended by
  * joining its surface to the lens.
  *
  * Join is its count. Meet is its ratio times the eye's density at the
  * surface times the lens density, zero at the depth cap, and aim
- * likewise, without the eye's
- * density where the surface is the light walk's first. The connections
- * are the squared lens density times the cut plus the connections times
- * the squared eye density, times the squared count.
+ * likewise, without the eye's density where the surface is the light
+ * walk's first.
  *
  * @param ending The weighing, the eye's density, the lens and the
  *        counts.

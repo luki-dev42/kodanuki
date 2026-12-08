@@ -23,7 +23,6 @@ struct Near {
 	const char* what;
 };
 
-int& failures();
 void check(bool passed, const char* what, std::source_location location = std::source_location::current());
 void checkNear(const Near& near, std::source_location location = std::source_location::current());
 
@@ -63,7 +62,6 @@ struct Framed {
 	int rounds;
 };
 
-Renderer testRenderer(const FrameInput& input, const FrameStep& step);
 Framed framedBy(const FrameInput& input, const FrameStep& step, History history);
 Framed stillFrame(const FrameInput& input);
 
@@ -75,7 +73,6 @@ struct ChosenMembers {
 ChosenMembers coreChosen();
 ChosenMembers defaultChosen();
 const Plugin& testPlugin(const std::string& name);
-std::vector<Plugin> testPlugins(const std::vector<std::string>& names);
 std::vector<Plugin> testPreparations(const std::vector<std::string>& names);
 std::vector<std::string> defaultPreparations();
 

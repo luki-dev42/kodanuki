@@ -21,23 +21,6 @@ using Spot = math::Vector;
 double distanceAt(const Scene& scene, const Spot& p);
 
 /**
- * Return the point a distance along a ray.
- *
- * @param from Where the ray starts.
- * @param direction The ray's unit direction.
- * @param t How far along the ray.
- */
-Spot along(const Spot& from, const Spot& direction, double t);
-
-/**
- * Return the unit direction from one point toward another.
- *
- * @param from The first point.
- * @param to The point looked at.
- */
-Spot unitToward(const Spot& from, const Spot& to);
-
-/**
  * Return points on the scene's surface, where rays from the eye toward
  * random targets first meet it.
  *

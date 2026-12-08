@@ -87,7 +87,7 @@ struct PixelSpot {
 	int y;
 };
 
-SurveySurface surveySurface(const Tracing& tracing, const Hit& hit, const math::Vector& heading) {
+static SurveySurface surveySurface(const Tracing& tracing, const Hit& hit, const math::Vector& heading) {
 	std::vector<double> registers;
 
 	const Shading shading = {
@@ -111,7 +111,7 @@ SurveySurface surveySurface(const Tracing& tracing, const Hit& hit, const math::
 	};
 }
 
-SurveyStand noStand() {
+static SurveyStand noStand() {
 	const math::Vector none = { 0, 0, 0 };
 
 	const Bsdf bsdf = {
@@ -135,7 +135,7 @@ SurveyStand noStand() {
 	};
 }
 
-SurveyStand standAt(const Tracing& tracing, const PixelSpot& spot) {
+static SurveyStand standAt(const Tracing& tracing, const PixelSpot& spot) {
 	const Ray ray = pixelRay(tracing.lens, spot.x, spot.y);
 	const Hit hit = intersect(tracing.geometry, ray);
 	if (hit.kind == HitKind::Missed) {
@@ -155,12 +155,12 @@ SurveyStand standAt(const Tracing& tracing, const PixelSpot& spot) {
 	};
 }
 
-std::uint64_t surveyStream(const Tracing& tracing, const PixelSpot& spot) {
+static std::uint64_t surveyStream(const Tracing& tracing, const PixelSpot& spot) {
 	const std::uint64_t place = (std::uint64_t(std::uint32_t(spot.x)) << 32) | std::uint64_t(std::uint32_t(spot.y));
 	return math::mixedBits(tracing.seed ^ surveyStir) ^ math::mixedBits(place);
 }
 
-double surveyNumber(std::uint64_t stream, int draw, int role) {
+static double surveyNumber(std::uint64_t stream, int draw, int role) {
 	const math::Key key = {
 		.stream     = stream,
 		.index      = std::uint64_t(draw),
@@ -176,7 +176,7 @@ struct LobeAsk {
 	std::uint64_t stream;
 };
 
-Scatter surveyDraw(const LobeAsk& ask, int draw) {
+static Scatter surveyDraw(const LobeAsk& ask, int draw) {
 	const Wavelengths wavelengths = spreadWavelengths(0.5);
 
 	const LobeNumbers numbers = {
@@ -195,7 +195,7 @@ Scatter surveyDraw(const LobeAsk& ask, int draw) {
 	return sampleBsdf(ask.tracing.materials, ask.stand.seen.bsdf, asked);
 }
 
-SurveyLobe sharpestLobe(const LobeAsk& ask, int draws, bool keep) {
+static SurveyLobe sharpestLobe(const LobeAsk& ask, int draws, bool keep) {
 	SurveyLobe lobe = {
 		.sharpness = 1,
 		.wide      = 0,
@@ -223,7 +223,7 @@ SurveyLobe sharpestLobe(const LobeAsk& ask, int draws, bool keep) {
 	return lobe;
 }
 
-math::Dual objectDual(const Program& program, const math::Vector& point, std::vector<math::Dual>& registers) {
+static math::Dual objectDual(const Program& program, const math::Vector& point, std::vector<math::Dual>& registers) {
 	const math::Dual zero = math::constantAs<math::Dual>(0);
 
 	const Inputs<math::Dual> inputs = {
@@ -235,7 +235,7 @@ math::Dual objectDual(const Program& program, const math::Vector& point, std::ve
 	return evaluate(program, inputs, registers);
 }
 
-double objectValue(const Program& program, const math::Vector& point, std::vector<double>& registers) {
+static double objectValue(const Program& program, const math::Vector& point, std::vector<double>& registers) {
 	const Inputs<double> inputs = {
 		.arguments = nullptr,
 		.p         = { point.x, point.y, point.z },
@@ -245,7 +245,7 @@ double objectValue(const Program& program, const math::Vector& point, std::vecto
 	return evaluate(program, inputs, registers);
 }
 
-std::size_t nearestObject(const Scene& scene, const math::Vector& point) {
+static std::size_t nearestObject(const Scene& scene, const math::Vector& point) {
 	thread_local std::vector<double> registers;
 	std::size_t nearest = scene.objectPrograms.size();
 	double least        = std::numeric_limits<double>::infinity();
@@ -257,7 +257,7 @@ std::size_t nearestObject(const Scene& scene, const math::Vector& point) {
 	return nearest;
 }
 
-SurveyField surveyFieldAt(const Scene& scene, const math::Vector& point) {
+static SurveyField surveyFieldAt(const Scene& scene, const math::Vector& point) {
 	thread_local std::vector<math::Dual> registers;
 	const std::size_t nearest = nearestObject(scene, point);
 	if (nearest == scene.objectPrograms.size()) {
@@ -277,7 +277,7 @@ SurveyField surveyFieldAt(const Scene& scene, const math::Vector& point) {
 	};
 }
 
-LampOutline outlineToward(const math::Vector& to, bool seen, double size) {
+static LampOutline outlineToward(const math::Vector& to, bool seen, double size) {
 	const double distance = math::length(to);
 	return LampOutline {
 		.seen    = seen,
@@ -286,7 +286,7 @@ LampOutline outlineToward(const math::Vector& to, bool seen, double size) {
 	};
 }
 
-LampOutline lampOutline(const Lamp& lamp, const math::Vector& from) {
+static LampOutline lampOutline(const Lamp& lamp, const math::Vector& from) {
 	const math::Vector middle = lamp.kind == LightKind::Quad ? lamp.at + (lamp.along + lamp.across) * 0.5 : lamp.at;
 	const math::Vector to     = middle - from;
 	const double distance     = math::length(to);
@@ -302,14 +302,14 @@ LampOutline lampOutline(const Lamp& lamp, const math::Vector& from) {
 	return outlineToward(to, false, 0);
 }
 
-bool groundedOn(const Tracing& tracing, const SurveyStand& stand, const SpotSource& source, const math::Vector& point) {
+static bool groundedOn(const Tracing& tracing, const SurveyStand& stand, const SpotSource& source, const math::Vector& point) {
 	const SurveyField there = surveyFieldAt(tracing.scene, point);
 	const bool facing       = math::dot(there.gradient, stand.origin - point) > 0;
 	const bool lit          = lampOutline(tracing.lights.lamps[source.light], point).seen;
 	return there.leaf == source.index && std::abs(there.value) < groundedField && facing && lit;
 }
 
-SettledChain walkedFrom(const Tracing& tracing, const SurveyStand& stand, const SpotSource& source, const math::Vector& seed) {
+static SettledChain walkedFrom(const Tracing& tracing, const SurveyStand& stand, const SpotSource& source, const math::Vector& seed) {
 	const math::Basis basis = math::basisAround(stand.seen.normal);
 
 	const BounceChain chain = {
@@ -325,7 +325,7 @@ SettledChain walkedFrom(const Tracing& tracing, const SurveyStand& stand, const 
 	return settled;
 }
 
-Lump shapedLump(const Lump& lump, const std::array<double, 3>& spread) {
+static Lump shapedLump(const Lump& lump, const std::array<double, 3>& spread) {
 	const double det     = spread[0] * spread[2] - spread[1] * spread[1];
 	const double factor0 = std::sqrt(spread[0]);
 	const double factor1 = spread[1] / factor0;
@@ -337,7 +337,7 @@ Lump shapedLump(const Lump& lump, const std::array<double, 3>& spread) {
 	return shaped;
 }
 
-Lump bareLump(const math::Vector& axis, const math::Vector& across, const math::Vector& point) {
+static Lump bareLump(const math::Vector& axis, const math::Vector& across, const math::Vector& point) {
 	return Lump {
 		.axis      = axis,
 		.across    = across,
@@ -351,13 +351,13 @@ Lump bareLump(const math::Vector& axis, const math::Vector& across, const math::
 	};
 }
 
-Lump chainLump(const SettledChain& settled) {
+static Lump chainLump(const SettledChain& settled) {
 	Lump lump = bareLump(settled.axis, settled.across, settled.point);
 	lump.up   = settled.up;
 	return shapedLump(lump, settled.spread);
 }
 
-math::Vector lumpMiddle(const Lump& lump) {
+static math::Vector lumpMiddle(const Lump& lump) {
 	return math::normalized(lump.axis + lump.across * lump.mean[0] + lump.up * lump.mean[1]);
 }
 
@@ -366,7 +366,7 @@ struct LobeMirror {
 	double width;
 };
 
-Lump narrowedLump(const Lump& lump, const LobeMirror& lobe) {
+static Lump narrowedLump(const Lump& lump, const LobeMirror& lobe) {
 	const double along = math::dot(lobe.mirror, lump.axis);
 	if (!(along > 0)) {
 		return lump;
@@ -399,20 +399,20 @@ Lump narrowedLump(const Lump& lump, const LobeMirror& lobe) {
 	return shapedLump(narrowed, spread);
 }
 
-bool finiteLump(const Lump& lump) {
+static bool finiteLump(const Lump& lump) {
 	const double values[] = { lump.mean[0], lump.mean[1], lump.precision[0], lump.precision[1], lump.precision[2], lump.factor[0], lump.factor[1], lump.factor[2], lump.height, lump.weight, lump.axis.x, lump.axis.y, lump.axis.z, lump.across.x, lump.across.y, lump.across.z, lump.up.x, lump.up.y, lump.up.z, lump.point.x, lump.point.y, lump.point.z };
 	return std::all_of(std::begin(values), std::end(values), [](double value) {
 		return std::isfinite(value);
 	});
 }
 
-bool soundLump(const Lump& lump) {
+static bool soundLump(const Lump& lump) {
 	const double det = lump.precision[0] * lump.precision[2] - lump.precision[1] * lump.precision[1];
 	const bool sized = lump.factor[0] > 1e-9 && lump.factor[2] > 1e-9 && lump.factor[0] < 1 && lump.factor[2] < 1;
 	return finiteLump(lump) && lump.precision[0] > 0 && lump.precision[2] > 0 && det > 0 && sized && lump.weight > 0;
 }
 
-double standDensity(const Tracing& tracing, const SurveyStand& stand, const math::Vector& incoming) {
+static double standDensity(const Tracing& tracing, const SurveyStand& stand, const math::Vector& incoming) {
 	const Wavelengths wavelengths = spreadWavelengths(0.5);
 
 	const BsdfPair pair = {
@@ -424,7 +424,7 @@ double standDensity(const Tracing& tracing, const SurveyStand& stand, const math
 	return bsdfDensity(tracing.materials, stand.seen.bsdf, pair);
 }
 
-double weighedLump(const Tracing& tracing, const SurveyStand& stand, const Highlight& spot, const Lump& lump) {
+static double weighedLump(const Tracing& tracing, const SurveyStand& stand, const Highlight& spot, const Lump& lump) {
 	const double reach = standDensity(tracing, stand, lumpMiddle(lump));
 	return lampGlare(tracing.lights.lamps[spot.light]) * lump.factor[0] * lump.factor[2] * reach;
 }
@@ -436,13 +436,13 @@ struct HighlightNote {
 	std::uint32_t light;
 };
 
-bool knownSpot(const std::vector<Highlight>& spots, const HighlightNote& note, const math::Vector& point) {
+static bool knownSpot(const std::vector<Highlight>& spots, const HighlightNote& note, const math::Vector& point) {
 	return std::any_of(spots.begin(), spots.end(), [&](const Highlight& known) {
 		return known.leaf == note.seed.leaf && known.light == note.light && math::length(known.point - point) < sameSpot;
 	});
 }
 
-Highlight highlightOf(const HighlightNote& note, const SettledChain& settled) {
+static Highlight highlightOf(const HighlightNote& note, const SettledChain& settled) {
 	const math::Basis basis = math::basisAround(note.stand.seen.normal);
 	return Highlight {
 		.material   = note.seed.material,
@@ -464,7 +464,7 @@ Highlight highlightOf(const HighlightNote& note, const SettledChain& settled) {
 	};
 }
 
-void notedHighlight(std::vector<Highlight>& spots, const HighlightNote& note, const SettledChain& settled) {
+static void notedHighlight(std::vector<Highlight>& spots, const HighlightNote& note, const SettledChain& settled) {
 	if (knownSpot(spots, note, settled.point) || spots.size() >= mostHighlights) {
 		return;
 	}
@@ -474,7 +474,7 @@ void notedHighlight(std::vector<Highlight>& spots, const HighlightNote& note, co
 	}
 }
 
-Ray probeRay(const math::Vector& origin, const math::Vector& direction) {
+static Ray probeRay(const math::Vector& origin, const math::Vector& direction) {
 	return Ray {
 		.origin    = origin,
 		.direction = direction,
@@ -485,7 +485,7 @@ Ray probeRay(const math::Vector& origin, const math::Vector& direction) {
 	};
 }
 
-bool seedTaken(const std::vector<SurveySeed>& seeds, const Hit& hit, const math::Vector& direction) {
+static bool seedTaken(const std::vector<SurveySeed>& seeds, const Hit& hit, const math::Vector& direction) {
 	int same   = 0;
 	bool close = false;
 	for (const SurveySeed& seed : seeds) {
@@ -497,12 +497,12 @@ bool seedTaken(const std::vector<SurveySeed>& seeds, const Hit& hit, const math:
 	return same >= seedsPerLeaf || close;
 }
 
-bool shinyFinish(const Tracing& tracing, std::uint32_t material) {
+static bool shinyFinish(const Tracing& tracing, std::uint32_t material) {
 	const Finish& finish = tracing.materials.finishes[material];
 	return !isPassable(tracing.materials, material) && isSharp(tracing.materials, material) && finish.width <= shinyWidth;
 }
 
-std::vector<SurveySeed> surveySeeds(const Tracing& tracing, const SurveyStand& stand, const SurveyLobe& lobe) {
+static std::vector<SurveySeed> surveySeeds(const Tracing& tracing, const SurveyStand& stand, const SurveyLobe& lobe) {
 	std::vector<SurveySeed> seeds;
 	for (int k = 0; k < lobe.count && seeds.size() < mostSeeds; ++k) {
 		const math::Vector direction = lobe.kept[std::size_t(k)];
@@ -529,7 +529,7 @@ std::vector<SurveySeed> surveySeeds(const Tracing& tracing, const SurveyStand& s
 	return seeds;
 }
 
-void seedHighlights(const Tracing& tracing, const HighlightNote& base, std::vector<Highlight>& spots) {
+static void seedHighlights(const Tracing& tracing, const HighlightNote& base, std::vector<Highlight>& spots) {
 	const Program leaf = leafProgram(tracing.scene, base.seed.leaf);
 	for (std::uint32_t light = 0; light < tracing.lights.lamps.size(); ++light) {
 		const SpotSource source = {
@@ -549,7 +549,7 @@ void seedHighlights(const Tracing& tracing, const HighlightNote& base, std::vect
 	}
 }
 
-std::vector<Highlight> searchedPoint(const Tracing& tracing, const PixelSpot& spot) {
+static std::vector<Highlight> searchedPoint(const Tracing& tracing, const PixelSpot& spot) {
 	const SurveyStand stand = standAt(tracing, spot);
 	if (!stand.found) {
 		return {};
@@ -580,18 +580,18 @@ std::vector<Highlight> searchedPoint(const Tracing& tracing, const PixelSpot& sp
 	return spots;
 }
 
-double spotImportance(const Lights& lights, const Highlight& spot) {
+static double spotImportance(const Lights& lights, const Highlight& spot) {
 	const double det = spot.spread[0] * spot.spread[2] - spot.spread[1] * spot.spread[1];
 	return lampGlare(lights.lamps[spot.light]) * std::sqrt(std::max(det, 0.0));
 }
 
-void sortedSpots(const Lights& lights, std::vector<Highlight>& spots) {
+static void sortedSpots(const Lights& lights, std::vector<Highlight>& spots) {
 	std::stable_sort(spots.begin(), spots.end(), [&](const Highlight& a, const Highlight& b) {
 		return spotImportance(lights, a) > spotImportance(lights, b);
 	});
 }
 
-void filedSurvey(HighlightSurvey& survey) {
+static void filedSurvey(HighlightSurvey& survey) {
 	for (std::uint32_t index = 0; index < survey.spots.size(); ++index) {
 		const std::vector<Highlight>& spots = survey.spots[index];
 		if (spots.empty() || !spots.front().broad) {
@@ -604,7 +604,7 @@ void filedSurvey(HighlightSurvey& survey) {
 	}
 }
 
-PixelSpot surveyPoint(const Lens& lens, const HighlightSurvey& survey, std::size_t index) {
+static PixelSpot surveyPoint(const Lens& lens, const HighlightSurvey& survey, std::size_t index) {
 	return PixelSpot {
 		.x = std::min(int(index) % survey.across * surveyStep + surveyStep / 2, lens.width - 1),
 		.y = std::min(int(index) / survey.across * surveyStep + surveyStep / 2, lens.height - 1),
@@ -643,7 +643,7 @@ struct BlendCell {
 	double fy;
 };
 
-BlendCell blendCellOf(const HighlightSurvey& survey, const PixelSpot& pixel) {
+static BlendCell blendCellOf(const HighlightSurvey& survey, const PixelSpot& pixel) {
 	const int left = std::clamp((pixel.x - surveyStep / 2) / surveyStep, 0, survey.across - 1);
 	const int top  = std::clamp((pixel.y - surveyStep / 2) / surveyStep, 0, survey.down - 1);
 	return BlendCell {
@@ -654,7 +654,7 @@ BlendCell blendCellOf(const HighlightSurvey& survey, const PixelSpot& pixel) {
 	};
 }
 
-double blendOf(const HighlightSurvey& survey, const BlendCell& cell, const PixelSpot& at) {
+static double blendOf(const HighlightSurvey& survey, const BlendCell& cell, const PixelSpot& at) {
 	const bool oneColumn = cell.left + 1 > survey.across - 1;
 	const bool oneRow    = cell.top + 1 > survey.down - 1;
 	const double across  = oneColumn ? 1 : (at.x == cell.left ? 1 - cell.fx : cell.fx);
@@ -667,7 +667,7 @@ struct UsedSpots {
 	std::vector<std::uint32_t> candidates;
 };
 
-std::uint32_t knownUse(const UsedSpots& used, const Highlight& spot) {
+static std::uint32_t knownUse(const UsedSpots& used, const Highlight& spot) {
 	for (std::uint32_t k = 0; k < used.spots.size(); ++k) {
 		const Highlight& known = *used.spots[k];
 		if (known.leaf == spot.leaf && known.light == spot.light && math::length(known.point - spot.point) < sameSpot) {
@@ -682,7 +682,7 @@ struct CarriedLump {
 	Lump lump;
 };
 
-CarriedLump carriedLump(const CarryAsk& ask, const Highlight& spot) {
+static CarriedLump carriedLump(const CarryAsk& ask, const Highlight& spot) {
 	const SurveyStand& stand   = ask.stand;
 	const math::Vector away    = stand.origin - spot.origin;
 	const math::Vector point   = spot.point + spot.motion[0] * math::dot(away, spot.sideways[0]) + spot.motion[1] * math::dot(away, spot.sideways[1]);
@@ -710,7 +710,7 @@ CarriedLump carriedLump(const CarryAsk& ask, const Highlight& spot) {
 	};
 }
 
-void carriedSpot(const CarryAsk& ask, const Highlight& spot, double blend, UsedSpots& used, std::vector<SurveyCandidate>& found) {
+static void carriedSpot(const CarryAsk& ask, const Highlight& spot, double blend, UsedSpots& used, std::vector<SurveyCandidate>& found) {
 	const std::uint32_t known = knownUse(used, spot);
 	if (known != surveyNoSlot) {
 		if (used.candidates[known] != surveyNoSlot) {
@@ -741,7 +741,7 @@ void carriedSpot(const CarryAsk& ask, const Highlight& spot, double blend, UsedS
 	found.push_back(candidate);
 }
 
-std::vector<SurveyCandidate> blendedCandidates(std::vector<SurveyCandidate>& found) {
+static std::vector<SurveyCandidate> blendedCandidates(std::vector<SurveyCandidate>& found) {
 	std::size_t kept = 0;
 	for (SurveyCandidate& one : found) {
 		one.lump.weight *= one.blend;
@@ -755,7 +755,7 @@ std::vector<SurveyCandidate> blendedCandidates(std::vector<SurveyCandidate>& fou
 	return found;
 }
 
-std::vector<SurveyCandidate> carriedCandidates(const CarryAsk& ask, const PixelSpot& pixel) {
+static std::vector<SurveyCandidate> carriedCandidates(const CarryAsk& ask, const PixelSpot& pixel) {
 	const HighlightSurvey& survey = ask.survey;
 	const BlendCell cell          = blendCellOf(survey, pixel);
 	std::vector<SurveyCandidate> found;
@@ -781,7 +781,7 @@ std::vector<SurveyCandidate> carriedCandidates(const CarryAsk& ask, const PixelS
 	return blendedCandidates(found);
 }
 
-double respondedToward(const Tracing& tracing, const SurveyStand& stand, const math::Vector& towards) {
+static double respondedToward(const Tracing& tracing, const SurveyStand& stand, const math::Vector& towards) {
 	const double facing = math::dot(stand.seen.normal, towards);
 	if (facing <= 0) {
 		return 0;
@@ -803,7 +803,7 @@ struct ShareAsk {
 	const std::array<double, mostLumps>& radiance;
 };
 
-double directLight(const Tracing& tracing, const SurveyStand& stand) {
+static double directLight(const Tracing& tracing, const SurveyStand& stand) {
 	double rest = 0;
 	for (const Lamp& lamp : tracing.lights.lamps) {
 		const LampOutline towards = lampOutline(lamp, stand.origin);
@@ -816,7 +816,7 @@ double directLight(const Tracing& tracing, const SurveyStand& stand) {
 	return rest;
 }
 
-double guideShare(const ShareAsk& ask, const Guide& guide) {
+static double guideShare(const ShareAsk& ask, const Guide& guide) {
 	double spots = 0;
 	for (std::uint32_t k = 0; k < guide.count; ++k) {
 		const Lump& lump = guide.lumps[k];
@@ -828,7 +828,7 @@ double guideShare(const ShareAsk& ask, const Guide& guide) {
 	return std::min(std::max(share, ask.frame.tunings.leastShare), ask.frame.tunings.mostShare);
 }
 
-std::vector<std::uint32_t> heaviestFirst(const std::vector<SurveyCandidate>& found) {
+static std::vector<std::uint32_t> heaviestFirst(const std::vector<SurveyCandidate>& found) {
 	std::vector<std::uint32_t> order(found.size());
 	for (std::uint32_t k = 0; k < order.size(); ++k) {
 		order[k] = k;
@@ -840,7 +840,7 @@ std::vector<std::uint32_t> heaviestFirst(const std::vector<SurveyCandidate>& fou
 	return order;
 }
 
-void refinedCandidate(const CarryAsk& ask, SurveyCandidate& one) {
+static void refinedCandidate(const CarryAsk& ask, SurveyCandidate& one) {
 	const Highlight& spot = *one.source;
 	const Program leaf    = leafProgram(ask.tracing.scene, spot.leaf);
 
@@ -866,7 +866,7 @@ struct KeptLumps {
 	std::array<double, mostLumps> radiance;
 };
 
-KeptLumps keptLumps(const GuideFrame& frame, const std::vector<SurveyCandidate>& found, const std::vector<std::uint32_t>& order) {
+static KeptLumps keptLumps(const GuideFrame& frame, const std::vector<SurveyCandidate>& found, const std::vector<std::uint32_t>& order) {
 	KeptLumps kept = {
 		.guide    = noGuide(),
 		.radiance = {},
@@ -883,7 +883,7 @@ KeptLumps keptLumps(const GuideFrame& frame, const std::vector<SurveyCandidate>&
 	return kept;
 }
 
-KeptLumps brightLumps(const KeptLumps& kept) {
+static KeptLumps brightLumps(const KeptLumps& kept) {
 	double brightest = 0;
 	for (std::uint32_t k = 0; k < kept.guide.count; ++k) {
 		brightest = std::max(brightest, double(kept.guide.lumps[k].weight));
@@ -900,7 +900,7 @@ KeptLumps brightLumps(const KeptLumps& kept) {
 	return bright;
 }
 
-Guide normalizedLumps(const Guide& guide) {
+static Guide normalizedLumps(const Guide& guide) {
 	double total = 0;
 	for (std::uint32_t k = 0; k < guide.count; ++k) {
 		total += guide.lumps[k].weight;
@@ -914,7 +914,7 @@ Guide normalizedLumps(const Guide& guide) {
 	return normal;
 }
 
-Guide pixelGuideAt(const GuideFrame& frame, const HighlightSurvey& survey, const PixelSpot& pixel) {
+static Guide pixelGuideAt(const GuideFrame& frame, const HighlightSurvey& survey, const PixelSpot& pixel) {
 	const Tracing& tracing  = frame.tracing;
 	const SurveyStand stand = standAt(tracing, pixel);
 	if (!stand.found) {
@@ -966,7 +966,7 @@ Guide pixelGuideAt(const GuideFrame& frame, const HighlightSurvey& survey, const
 	return guide;
 }
 
-void guidedRow(const GuideFrame& frame, const HighlightSurvey& survey, HighlightGuides& guides, int y) {
+static void guidedRow(const GuideFrame& frame, const HighlightSurvey& survey, HighlightGuides& guides, int y) {
 	GuideRow& row = guides.rows[std::size_t(y)];
 	for (int x = 0; x < frame.tracing.lens.width; ++x) {
 		const PixelSpot pixel = {

@@ -54,7 +54,7 @@ struct Score {
 	double farthest;
 };
 
-double modelDistance(const Model& model, const Place& p) {
+static double modelDistance(const Model& model, const Place& p) {
 	std::vector<double> registers;
 
 	const Probe probe = {
@@ -69,16 +69,16 @@ double modelDistance(const Model& model, const Place& p) {
 	return nearest;
 }
 
-Place rayPoint(const Ray& ray, double t) {
+static Place rayPoint(const Ray& ray, double t) {
 	return { ray.origin.x + ray.direction.x * t, ray.origin.y + ray.direction.y * t, ray.origin.z + ray.direction.z * t };
 }
 
-double toleranceNear(const Model& model, const Place& p) {
+static double toleranceNear(const Model& model, const Place& p) {
 	const math::Vector point = { p[0], p[1], p[2] };
 	return pointTolerance(model.detail, point) + 1e-4;
 }
 
-bool goesDeep(const Model& model, const Ray& ray, double t) {
+static bool goesDeep(const Model& model, const Ray& ray, double t) {
 	const double tolerance = toleranceNear(model, rayPoint(ray, t));
 	double lowest          = 0;
 	for (int k = 1; k <= 8; ++k) {
@@ -87,7 +87,7 @@ bool goesDeep(const Model& model, const Ray& ray, double t) {
 	return lowest < -1.5 * tolerance;
 }
 
-Truth traced(const Model& model, const Ray& ray) {
+static Truth traced(const Model& model, const Ray& ray) {
 	double t = 0;
 	for (int i = 0; i < 4000 && t < 60; ++i) {
 		const double d = modelDistance(model, rayPoint(ray, t));
@@ -107,7 +107,7 @@ Truth traced(const Model& model, const Ray& ray) {
 	};
 }
 
-double facing(const Model& model, const Ray& ray, double t) {
+static double facing(const Model& model, const Ray& ray, double t) {
 	const Place p  = rayPoint(ray, t);
 	const double h = 1e-6;
 	double gradient[3];
@@ -123,14 +123,14 @@ double facing(const Model& model, const Ray& ray, double t) {
 	return std::max(std::abs(along) / std::max(length, 1e-12), 0.05);
 }
 
-double patchSlack(const Model& model, const Hit& hit) {
+static double patchSlack(const Model& model, const Hit& hit) {
 	if (hit.cell == noLeaf) {
 		return 1;
 	}
 	return runHeader(treeOf(model.geometry).runs[treeOf(model.geometry).surfaces[hit.cell].run]).patches != 0 ? 1.25 : 1;
 }
 
-void scoreLeaf(Score& score, const Model& model, const Hit& hit, const Place& p) {
+static void scoreLeaf(Score& score, const Model& model, const Hit& hit, const Place& p) {
 	if (hit.leaf == noLeaf || hit.leaf >= model.scene.leaves.size()) {
 		score.strays += 1;
 		return;
@@ -147,7 +147,7 @@ void scoreLeaf(Score& score, const Model& model, const Hit& hit, const Place& p)
 	score.farthest        = std::max(score.farthest, distance);
 }
 
-void scoreRay(Score& score, const Model& model, const Sample& sample) {
+static void scoreRay(Score& score, const Model& model, const Sample& sample) {
 	const Ray& ray     = sample.ray;
 	const Truth& truth = sample.truth;
 	const Hit hit      = intersect(model.geometry, ray);
@@ -170,14 +170,14 @@ void scoreRay(Score& score, const Model& model, const Sample& sample) {
 	score.late += hit.kind != HitKind::Missed && hit.distance > truth.t + allowance ? 1 : 0;
 }
 
-Place nearLeaf(std::mt19937& random, const Scene& scene, double spread) {
+static Place nearLeaf(std::mt19937& random, const Scene& scene, double spread) {
 	std::uniform_int_distribution<std::size_t> pick(0, scene.leaves.size() - 1);
 	std::uniform_real_distribution<double> offset(-spread, spread);
 	const double* centre = scene.leaves[pick(random)].placement.origin;
 	return { centre[0] + offset(random), centre[1] + offset(random), centre[2] + offset(random) };
 }
 
-Ray randomRay(std::mt19937& random, const Scene& scene) {
+static Ray randomRay(std::mt19937& random, const Scene& scene) {
 	const Place from    = nearLeaf(random, scene, 1.5);
 	const Place to      = nearLeaf(random, scene, 0.3);
 	const Place d       = { to[0] - from[0], to[1] - from[1], to[2] - from[2] };
@@ -192,7 +192,7 @@ Ray randomRay(std::mt19937& random, const Scene& scene) {
 	};
 }
 
-Score emptyScore() {
+static Score emptyScore() {
 	return Score {
 		.hits     = 0,
 		.floor    = 0,
@@ -205,7 +205,7 @@ Score emptyScore() {
 	};
 }
 
-Sample sampleOf(const Model& model, const Ray& ray) {
+static Sample sampleOf(const Model& model, const Ray& ray) {
 	return Sample {
 		.ray   = ray,
 		.truth = traced(model, ray),
@@ -229,7 +229,7 @@ void inParallel(std::size_t count, const std::function<void(std::size_t)>& work)
 	}
 }
 
-std::vector<Ray> sampleRays(const Model& model, const SceneFile& file) {
+static std::vector<Ray> sampleRays(const Model& model, const SceneFile& file) {
 	std::vector<Ray> rays;
 	const Lens lens = lensOf(file.shot.camera, file.shot.render);
 	std::mt19937 random(21);
@@ -247,7 +247,7 @@ std::vector<Ray> sampleRays(const Model& model, const SceneFile& file) {
 	return rays;
 }
 
-std::vector<Sample> samplesOf(const Model& model, const SceneFile& file) {
+static std::vector<Sample> samplesOf(const Model& model, const SceneFile& file) {
 	const std::vector<Ray> rays = sampleRays(model, file);
 	std::vector<Sample> samples(rays.size(), sampleOf(model, rays[0]));
 	inParallel(rays.size(), [&](std::size_t i) {
@@ -257,7 +257,7 @@ std::vector<Sample> samplesOf(const Model& model, const SceneFile& file) {
 	return samples;
 }
 
-Score summed(const Score& a, const Score& b) {
+static Score summed(const Score& a, const Score& b) {
 	return Score {
 		.hits     = a.hits + b.hits,
 		.floor    = a.floor + b.floor,
@@ -270,7 +270,7 @@ Score summed(const Score& a, const Score& b) {
 	};
 }
 
-Score scoreSamples(const Model& model, const std::vector<Sample>& samples) {
+static Score scoreSamples(const Model& model, const std::vector<Sample>& samples) {
 	std::vector<Score> scores(samples.size(), emptyScore());
 	inParallel(samples.size(), [&](std::size_t i) {
 		scoreRay(scores[i], model, samples[i]);
@@ -290,7 +290,7 @@ struct TracedScore {
 	std::size_t unsourced;
 };
 
-void scoreTraced(TracedScore& score, const Model& model, const Geometry& traced, const Sample& sample) {
+static void scoreTraced(TracedScore& score, const Model& model, const Geometry& traced, const Sample& sample) {
 	const Hit hit = intersect(traced, sample.ray);
 	if (hit.kind == HitKind::Missed) {
 		score.apart += sample.truth.found ? 1 : 0;
@@ -302,7 +302,7 @@ void scoreTraced(TracedScore& score, const Model& model, const Geometry& traced,
 	score.unsourced += hit.leaf == noLeaf || hit.leaf >= model.scene.leaves.size() ? 1 : 0;
 }
 
-void checkSphereTrace(const char* path, const Model& model, const std::vector<Sample>& samples) {
+static void checkSphereTrace(const char* path, const Model& model, const std::vector<Sample>& samples) {
 	const SphereWorld world = openWorld(model.scene);
 	const Geometry traced   = sphereGeometry(model.scene, treeOf(model.geometry).region, world);
 	std::vector<TracedScore> scores(samples.size(), TracedScore { .hits = 0, .off = 0, .apart = 0, .unsourced = 0 });
@@ -319,18 +319,18 @@ void checkSphereTrace(const char* path, const Model& model, const std::vector<Sa
 	check(score.apart == 0 && score.unsourced == 0, "sphere tracing finds every true hit within a thousandth of where the model's march does, with its leaf");
 }
 
-void shiftFace(Tree& tree, std::uint32_t at, FaceKind kind) {
+static void shiftFace(Tree& tree, std::uint32_t at, FaceKind kind) {
 	const std::uint32_t constant = at + (kind == FaceKind::Plane ? 3 : 9);
 	tree.runs[constant]          = std::bit_cast<std::uint32_t>(std::bit_cast<float>(tree.runs[constant]) + 0.05f);
 }
 
-void reslabbed(Tree& tree, std::uint32_t at, FaceKind kind) {
+static void reslabbed(Tree& tree, std::uint32_t at, FaceKind kind) {
 	const float* face                        = reinterpret_cast<const float*>(tree.runs.data() + at);
 	const std::array<std::uint32_t, 3> words = slabWords(kind == FaceKind::Quadric ? quadricSlab(face) : ringSlab(face));
 	std::copy(words.begin(), words.end(), tree.runs.begin() + at + (kind == FaceKind::Quadric ? 10 : 14));
 }
 
-Tree shrunkTree(const Tree& tree) {
+static Tree shrunkTree(const Tree& tree) {
 	Tree shrunk = tree;
 	for (const SurfaceLeaf& leaf : tree.surfaces) {
 		const RunHeader header                 = runHeader(tree.runs[leaf.run]);
@@ -348,7 +348,7 @@ Tree shrunkTree(const Tree& tree) {
 	return shrunk;
 }
 
-void checkScene(const char* path) {
+static void checkScene(const char* path) {
 	SceneFile file          = sceneOrExit(path);
 	const Scene& scene      = file.scene;
 	file.shot.render.width  = 320;
@@ -388,7 +388,7 @@ void checkScene(const char* path) {
 	check(broken.off + broken.missed + broken.late > 100, "faces moved by 0.05 are caught");
 }
 
-void checkExit() {
+static void checkExit() {
 	const SceneFile file = sceneOrExit(writeScene("ball", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -437,7 +437,7 @@ void checkExit() {
 	checkNear(near);
 }
 
-Ray floorRay(const math::Vector& origin, const math::Vector& direction) {
+static Ray floorRay(const math::Vector& origin, const math::Vector& direction) {
 	return Ray {
 		.origin    = origin,
 		.direction = direction,
@@ -448,7 +448,7 @@ Ray floorRay(const math::Vector& origin, const math::Vector& direction) {
 	};
 }
 
-void checkLeavingFloor() {
+static void checkLeavingFloor() {
 	const SceneFile file = sceneOrExit(writeScene("leaving_floor", R"(
 		render {
 			far = 1000;
@@ -475,7 +475,7 @@ void checkLeavingFloor() {
 	check(landed == 64 && returned == 0, "a ray leaving a ground of a large reach meets nothing");
 }
 
-void checkLawn() {
+static void checkLawn() {
 	const SceneFile file = sceneOrExit(writeScene("lawn", R"(
 		surface box(size) {
 			let q = abs(p) - size / 2;
@@ -517,7 +517,7 @@ void checkLawn() {
 	check(wrong == 0, "a surface on the plane of another shape's crease keeps its own leaf");
 }
 
-void checkFar() {
+static void checkFar() {
 	const SceneFile file = sceneOrExit(writeScene("far", R"(
 		render {
 			width  = 64;
@@ -569,7 +569,7 @@ struct Strip {
 	std::uint32_t leaf;
 };
 
-int wrongLeaves(const Geometry& tree, const std::vector<Strip>& strips) {
+static int wrongLeaves(const Geometry& tree, const std::vector<Strip>& strips) {
 	int wrong = 0;
 	for (const Strip& strip : strips) {
 		for (int k = 0; k < 20; ++k) {
@@ -589,7 +589,7 @@ int wrongLeaves(const Geometry& tree, const std::vector<Strip>& strips) {
 	return wrong;
 }
 
-void checkStripe() {
+static void checkStripe() {
 	const SceneFile file = sceneOrExit(writeScene("stripe", R"(
 		surface box(size, r) {
 			let q = abs(p) - size / 2 + r;
@@ -621,7 +621,7 @@ void checkStripe() {
 	check(wrong == 0, "a paint stripe set into the road plane or just above it keeps its own leaf, the road beside it the road's");
 }
 
-void checkGable() {
+static void checkGable() {
 	const SceneFile file = sceneOrExit(writeScene("gable", R"(
 		surface box(size, r) {
 			let q = abs(p) - size / 2 + r;
@@ -662,12 +662,12 @@ void checkGable() {
 	check(wrong == 0, "the gable under a roof of another paint is the roof's, the wall below the eave the wall's");
 }
 
-double ballDistance(const Place& p, const Place& centre, double radius) {
+static double ballDistance(const Place& p, const Place& centre, double radius) {
 	const Place d = { p[0] - centre[0], p[1] - centre[1], p[2] - centre[2] };
 	return std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) - radius;
 }
 
-void checkBlend() {
+static void checkBlend() {
 	const SceneFile file = sceneOrExit(writeScene("blend", R"(
 		camera {
 			eye    = [0, -40, 0];
@@ -716,11 +716,11 @@ void checkBlend() {
 	check(tested > 300 && wrong == 0, "in a smooth join of two paints a hit takes the paint of the nearer operand there");
 }
 
-std::vector<std::uint32_t> planeWords(float slope, float offset) {
+static std::vector<std::uint32_t> planeWords(float slope, float offset) {
 	return { std::bit_cast<std::uint32_t>(slope), 0, 0, std::bit_cast<std::uint32_t>(offset) };
 }
 
-void checkEntryCrossing() {
+static void checkEntryCrossing() {
 	const SceneFile file = sceneOrExit(writeScene("entry", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -809,7 +809,7 @@ void checkEntryCrossing() {
 	checkNear(near);
 }
 
-void checkThinSolid() {
+static void checkThinSolid() {
 	const SceneFile file = sceneOrExit(writeScene("thin", R"(
 		surface box(size) {
 			let q = abs(p) - size / 2;
@@ -848,7 +848,7 @@ void checkThinSolid() {
 	check(wrong == 0, "a hit on a thin solid lying on another takes the thin solid's own leaf");
 }
 
-double ringAlongLeg(const std::vector<float>& ring, const Leg& leg, double s) {
+static double ringAlongLeg(const std::vector<float>& ring, const Leg& leg, double s) {
 	double v[3];
 	for (int k = 0; k < 3; ++k) {
 		v[k] = ring[std::size_t(k)];
@@ -862,7 +862,7 @@ double ringAlongLeg(const std::vector<float>& ring, const Leg& leg, double s) {
 	return sum * sum - 4 * around;
 }
 
-std::vector<double> numericRoots(const std::vector<float>& ring, const Leg& leg) {
+static std::vector<double> numericRoots(const std::vector<float>& ring, const Leg& leg) {
 	std::vector<double> roots;
 	const int steps = 20000;
 	for (int k = 0; k < steps; ++k) {
@@ -882,7 +882,7 @@ std::vector<double> numericRoots(const std::vector<float>& ring, const Leg& leg)
 	return roots;
 }
 
-void checkRingRoots() {
+static void checkRingRoots() {
 	const std::vector<float> ring = { -1.6f, -1.5f, -0.7f, 3.2f, 0.1f, 0, -0.1f, 3.0f, 0.2f, 0, -0.3f, 1.4f, 1, 0.35f };
 
 	const RunHeader header = {
@@ -939,7 +939,7 @@ void checkRingRoots() {
 	check(crossed > 100 && wrong == 0, "a ring face's quartic finds the roots a numeric search finds");
 }
 
-int leakedRays(const char* name, const char* text) {
+static int leakedRays(const char* name, const char* text) {
 	const SceneFile file = sceneOrExit(writeScene(name, text));
 	const TestTree built = testTree(file, 8);
 
@@ -967,7 +967,7 @@ int leakedRays(const char* name, const char* text) {
 	return wrong;
 }
 
-void checkContact() {
+static void checkContact() {
 	const int below = leakedRays("contact", R"(
 		surface box(size) {
 			let q = abs(p) - size / 2;
@@ -995,7 +995,7 @@ void checkContact() {
 	check(below == 0 && joined == 0, "a ray inside a glass resting on a slab stops where it passes into the slab, as two objects and as one union");
 }
 
-bool sameLanding(const Landing& a, const Landing& b) {
+static bool sameLanding(const Landing& a, const Landing& b) {
 	bool same = a.found == b.found && std::bit_cast<std::uint32_t>(a.at) == std::bit_cast<std::uint32_t>(b.at) && a.passings.count == b.passings.count;
 	for (int k = 0; same && k < a.passings.count; ++k) {
 		same = std::bit_cast<std::uint32_t>(a.passings.at[std::size_t(k)]) == std::bit_cast<std::uint32_t>(b.passings.at[std::size_t(k)]);
@@ -1003,7 +1003,7 @@ bool sameLanding(const Landing& a, const Landing& b) {
 	return same;
 }
 
-Leg randomLeg(std::mt19937& random) {
+static Leg randomLeg(std::mt19937& random) {
 	std::uniform_real_distribution<float> unit(0, 1);
 	const float a[3] = { unit(random), unit(random), unit(random) };
 	const float b[3] = { unit(random), unit(random), unit(random) };
@@ -1020,14 +1020,14 @@ struct SlabTally {
 	int answered[4];
 };
 
-int answeredBySlab(const LeafRun& run, const SlabLeg& slab, std::uint32_t face) {
+static int answeredBySlab(const LeafRun& run, const SlabLeg& slab, std::uint32_t face) {
 	if (!run.header.slabbed || faceKind(run.header, face) == FaceKind::Plane) {
 		return 0;
 	}
 	return slabSide(slab, run.words + run.offsets[face + 1] - slabWordCount) != 0 ? 1 : 0;
 }
 
-void tallyLeg(SlabTally& tally, const LeafRun& run, const LeafRun& bare, const Leg& leg) {
+static void tallyLeg(SlabTally& tally, const LeafRun& run, const LeafRun& bare, const Leg& leg) {
 	const SlabLeg slab = slabLegOf(leg.base, leg.rate);
 	for (std::uint32_t face = 0; face < run.header.count; ++face) {
 		tally.answered[int(faceKind(run.header, face))] += answeredBySlab(run, slab, face);
@@ -1049,7 +1049,7 @@ void tallyLeg(SlabTally& tally, const LeafRun& run, const LeafRun& bare, const L
 	}
 }
 
-void checkSlabLandings() {
+static void checkSlabLandings() {
 	const SceneFile file   = sceneOrExit(writeScene("slabs", R"(
 		surface sphere(r) {
 			return length(p) - r;

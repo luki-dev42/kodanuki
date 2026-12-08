@@ -42,7 +42,7 @@ struct PageSpan {
 	std::uintptr_t end;
 };
 
-PageSpan pagesOf(const Device& device, const HostSpan& span) {
+static PageSpan pagesOf(const Device& device, const HostSpan& span) {
 	const std::uintptr_t first = reinterpret_cast<std::uintptr_t>(span.data);
 	const std::uintptr_t align = std::uintptr_t(std::max<VkDeviceSize>(device.importAlignment, 1));
 	return PageSpan {
@@ -51,7 +51,7 @@ PageSpan pagesOf(const Device& device, const HostSpan& span) {
 	};
 }
 
-VkBuffer createdImportBuffer(const Device& device, VkDeviceSize size) {
+static VkBuffer createdImportBuffer(const Device& device, VkDeviceSize size) {
 	const VkExternalMemoryBufferCreateInfo external = {
 		.sType       = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO,
 		.pNext       = nullptr,
@@ -72,7 +72,7 @@ VkBuffer createdImportBuffer(const Device& device, VkDeviceSize size) {
 	return buffer;
 }
 
-std::uint32_t hostMemoryTypes(const Device& device, std::uintptr_t base) {
+static std::uint32_t hostMemoryTypes(const Device& device, std::uintptr_t base) {
 	const auto properties                  = reinterpret_cast<PFN_vkGetMemoryHostPointerPropertiesEXT>(vkGetDeviceProcAddr(device.logical, "vkGetMemoryHostPointerPropertiesEXT"));
 	VkMemoryHostPointerPropertiesEXT types = {
 		.sType          = VK_STRUCTURE_TYPE_MEMORY_HOST_POINTER_PROPERTIES_EXT,
@@ -83,7 +83,7 @@ std::uint32_t hostMemoryTypes(const Device& device, std::uintptr_t base) {
 	return types.memoryTypeBits;
 }
 
-VkDeviceMemory importedMemory(const Device& device, VkBuffer buffer, const PageSpan& pages) {
+static VkDeviceMemory importedMemory(const Device& device, VkBuffer buffer, const PageSpan& pages) {
 	VkMemoryRequirements needs;
 	vkGetBufferMemoryRequirements(device.logical, buffer, &needs);
 	const std::uint32_t allowed = needs.memoryTypeBits & hostMemoryTypes(device, pages.base);
@@ -108,7 +108,7 @@ VkDeviceMemory importedMemory(const Device& device, VkBuffer buffer, const PageS
 	return memory;
 }
 
-ImportedArray importedArray(const Device& device, const HostSpan& span) {
+static ImportedArray importedArray(const Device& device, const HostSpan& span) {
 	const PageSpan pages        = pagesOf(device, span);
 	const VkBuffer buffer       = createdImportBuffer(device, pages.end - pages.base);
 	const VkDeviceMemory memory = importedMemory(device, buffer, pages);
@@ -129,7 +129,7 @@ HostSpan reservedOf(const std::vector<T>& held) {
 	};
 }
 
-TreeArrays importedArrays(const Device& device, const Tree& tree) {
+static TreeArrays importedArrays(const Device& device, const Tree& tree) {
 	return TreeArrays {
 		.nodes      = importedArray(device, reservedOf(tree.nodes)),
 		.surfaces   = importedArray(device, reservedOf(tree.surfaces)),
@@ -142,18 +142,18 @@ TreeArrays importedArrays(const Device& device, const Tree& tree) {
 	};
 }
 
-std::vector<ImportedArray> eachArray(const TreeArrays& arrays) {
+static std::vector<ImportedArray> eachArray(const TreeArrays& arrays) {
 	return { arrays.nodes, arrays.surfaces, arrays.solids, arrays.runs, arrays.lists, arrays.references, arrays.cuts, arrays.slots };
 }
 
-void destroyArrays(const Device& device, const TreeArrays& arrays) {
+static void destroyArrays(const Device& device, const TreeArrays& arrays) {
 	for (const ImportedArray& array : eachArray(arrays)) {
 		vkDestroyBuffer(device.logical, array.buffer, nullptr);
 		vkFreeMemory(device.logical, array.memory, nullptr);
 	}
 }
 
-void printImported(const TreeArrays& arrays) {
+static void printImported(const TreeArrays& arrays) {
 	VkDeviceSize bytes = 0;
 	for (const ImportedArray& array : eachArray(arrays)) {
 		bytes += array.range;
@@ -161,28 +161,28 @@ void printImported(const TreeArrays& arrays) {
 	std::printf("link: the GPU maps %.0f MB of the tree's arrays\n", double(bytes) / 1048576.0);
 }
 
-Buffer zeroedHostBuffer(const Device& device, VkDeviceSize bytes, VkBufferUsageFlags usage) {
+static Buffer zeroedHostBuffer(const Device& device, VkDeviceSize bytes, VkBufferUsageFlags usage) {
 	const Buffer buffer = createdHostBuffer(device, bytes, usage);
 	std::memset(buffer.mapped, 0, bytes);
 	return buffer;
 }
 
-Buffer sceneLeavesBuffer(const Device& device, const std::vector<std::uint32_t>& words) {
+static Buffer sceneLeavesBuffer(const Device& device, const std::vector<std::uint32_t>& words) {
 	const Buffer buffer = zeroedHostBuffer(device, std::max<std::size_t>(words.size(), 1) * 4, storage);
 	std::memcpy(buffer.mapped, words.data(), words.size() * 4);
 	return buffer;
 }
 
-std::size_t placementCount(const Scene& scene, const Leaves& leaves) {
+static std::size_t placementCount(const Scene& scene, const Leaves& leaves) {
 	return std::max<std::size_t>(leaves.tilePlacements.size() + scene.leaves.size(), 1);
 }
 
-void writeScenePlacements(const Buffer& buffer, const Scene& scene, const Leaves& leaves) {
+static void writeScenePlacements(const Buffer& buffer, const Scene& scene, const Leaves& leaves) {
 	const std::vector<PlacementRecord> placements = scenePlacements(scene);
 	std::memcpy(static_cast<PlacementRecord*>(buffer.mapped) + leaves.tilePlacements.size(), placements.data(), placements.size() * sizeof(PlacementRecord));
 }
 
-Buffer placementsBuffer(const Device& device, const Scene& scene, const Leaves& leaves) {
+static Buffer placementsBuffer(const Device& device, const Scene& scene, const Leaves& leaves) {
 	const Buffer buffer = zeroedHostBuffer(device, placementCount(scene, leaves) * sizeof(PlacementRecord), storage);
 	std::memcpy(buffer.mapped, leaves.tilePlacements.data(), leaves.tilePlacements.size() * sizeof(PlacementRecord));
 	writeScenePlacements(buffer, scene, leaves);
@@ -252,7 +252,7 @@ TreeBuffers withSceneLeaves(const Device& device, const TreeBuffers& buffers, co
 	return written;
 }
 
-void writeWords(const Buffer& buffer, const std::vector<std::uint32_t>& words, const IndexRange& range) {
+static void writeWords(const Buffer& buffer, const std::vector<std::uint32_t>& words, const IndexRange& range) {
 	const std::size_t end = std::min(range.end, std::min(words.size(), std::size_t(buffer.size / 4)));
 	if (end > range.first) {
 		std::memcpy(static_cast<std::uint32_t*>(buffer.mapped) + range.first, words.data() + range.first, (end - range.first) * 4);
@@ -294,7 +294,7 @@ TreePlace treePlace(const Tree& tree) {
 	};
 }
 
-SunLight noSun() {
+static SunLight noSun() {
 	return SunLight {
 		.direction = { 0, 0, 1 },
 		.power     = { 0, 0, 0 },
@@ -303,12 +303,12 @@ SunLight noSun() {
 	};
 }
 
-float discRadiance(const Light& light) {
+static float discRadiance(const Light& light) {
 	const double half = 0.5 * double(light.angle);
 	return light.kind == LightKind::Sun && half > 0 ? float(1 / (math::pi * std::sin(half) * std::sin(half))) : 0;
 }
 
-bool isSun(const Light& light) {
+static bool isSun(const Light& light) {
 	return light.kind == LightKind::Sun || light.kind == LightKind::Directional;
 }
 
@@ -326,7 +326,7 @@ SunLight sunOf(const Lighting& lighting) {
 	return noSun();
 }
 
-std::uint32_t lampKind(LightKind kind) {
+static std::uint32_t lampKind(LightKind kind) {
 	switch (kind) {
 		case LightKind::Point: return pointLamp;
 		case LightKind::Sphere: return sphereLamp;
@@ -338,7 +338,7 @@ std::uint32_t lampKind(LightKind kind) {
 	return directionalLamp;
 }
 
-LampRecord lampRecord(const Light& light) {
+static LampRecord lampRecord(const Light& light) {
 	const std::uint32_t kind  = lampKind(light.kind);
 	const math::Vector toward = math::normalized(light.direction);
 	const math::Vector along  = kind == directionalLamp ? toward : light.along;
@@ -365,13 +365,13 @@ std::vector<LampRecord> lampsOf(const Lighting& lighting) {
 	return lamps;
 }
 
-std::array<LampRecord, maxLamps> lampArray(const std::vector<LampRecord>& lamps) {
+static std::array<LampRecord, maxLamps> lampArray(const std::vector<LampRecord>& lamps) {
 	std::array<LampRecord, maxLamps> held = {};
 	std::copy(lamps.begin(), lamps.end(), held.begin());
 	return held;
 }
 
-std::array<float, 4> unitSun(const SunLight& sun) {
+static std::array<float, 4> unitSun(const SunLight& sun) {
 	const double x      = sun.direction[0];
 	const double y      = sun.direction[1];
 	const double z      = sun.direction[2];
@@ -379,7 +379,7 @@ std::array<float, 4> unitSun(const SunLight& sun) {
 	return { float(x / length), float(y / length), float(z / length), sun.angle };
 }
 
-std::array<float, 4> topsFrame(const FrameInput& input) {
+static std::array<float, 4> topsFrame(const FrameInput& input) {
 	if (input.tops.levels == 0) {
 		return { 0, 0, 0, 0 };
 	}

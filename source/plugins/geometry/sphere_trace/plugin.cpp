@@ -7,14 +7,14 @@
 
 namespace kodanuki {
 
-SphereWorld* keptWorld(Renderer& renderer) {
+static SphereWorld* keptWorld(Renderer& renderer) {
 	if (!stateOf(renderer, "geometry/sphere_trace")) {
 		keptState(renderer, "geometry/sphere_trace", std::make_shared<SphereWorld>(openWorld(renderer.file.scene)));
 	}
 	return static_cast<SphereWorld*>(stateOf(renderer, "geometry/sphere_trace"));
 }
 
-Geometry sphereBuilt(Renderer& renderer) {
+static Geometry sphereBuilt(Renderer& renderer) {
 	const Choices& choices = renderer.options.choices;
 	SphereWorld& world     = *keptWorld(renderer);
 	world                  = shotWorld(renderer.file.scene, renderer.file.shot);

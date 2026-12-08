@@ -15,7 +15,7 @@ struct Totals {
 	std::size_t steps;
 };
 
-void cutChain(std::vector<Totals>& totals, const Program& whole, const Spot& p) {
+static void cutChain(std::vector<Totals>& totals, const Program& whole, const Spot& p) {
 	const double sizes[3] = { 1, 0.25, 0.0625 };
 	Program parent        = whole;
 	for (int k = 0; k < 3; ++k) {
@@ -27,7 +27,7 @@ void cutChain(std::vector<Totals>& totals, const Program& whole, const Spot& p) 
 	}
 }
 
-void printWhole(const std::vector<Program>& programs) {
+static void printWhole(const std::vector<Program>& programs) {
 	std::size_t sum     = 0;
 	std::size_t largest = 0;
 	for (const Program& program : programs) {
@@ -37,7 +37,7 @@ void printWhole(const std::vector<Program>& programs) {
 	std::printf("%zu object programs: %zu steps in all, %.1f on average, %zu at most\n", programs.size(), sum, double(sum) / double(programs.size()), largest);
 }
 
-void printLevel(const Totals& totals, double size) {
+static void printLevel(const Totals& totals, double size) {
 	const double cells    = double(totals.cells);
 	const double surfaces = double(totals.surfaces);
 	std::printf("cell %-6g: %.2f objects left per cell, %.1f steps per object left, %.1f steps per cell\n", size, surfaces / cells, double(totals.steps) / surfaces, double(totals.steps) / cells);

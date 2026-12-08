@@ -61,15 +61,15 @@ SphereWorld openWorld(const Scene& scene) {
 	};
 }
 
-SpherePoint spherePoint(const Ray& ray, double t) {
+static SpherePoint spherePoint(const Ray& ray, double t) {
 	return { ray.origin.x + ray.direction.x * t, ray.origin.y + ray.direction.y * t, ray.origin.z + ray.direction.z * t };
 }
 
-double sphereSlope(double part) {
+static double sphereSlope(double part) {
 	return 1 / (std::abs(part) < sphereMinPart ? std::copysign(sphereMinPart, part) : part);
 }
 
-SphereSpan sphereSpan(const Region& region, const Ray& ray) {
+static SphereSpan sphereSpan(const Region& region, const Ray& ray) {
 	SphereSpan span = {
 		.lower = 0,
 		.upper = ray.far,
@@ -85,7 +85,7 @@ SphereSpan sphereSpan(const Region& region, const Ray& ray) {
 	return span;
 }
 
-SphereSpan reachedSpan(const SphereWorld& world, const Ray& ray, SphereSpan span) {
+static SphereSpan reachedSpan(const SphereWorld& world, const Ray& ray, SphereSpan span) {
 	if (!std::isfinite(world.far)) {
 		return span;
 	}
@@ -102,7 +102,7 @@ SphereSpan reachedSpan(const SphereWorld& world, const Ray& ray, SphereSpan span
 	return span;
 }
 
-std::vector<double> sphereValues(const SphereMarch& march, double t) {
+static std::vector<double> sphereValues(const SphereMarch& march, double t) {
 	thread_local std::vector<double> registers;
 	const SpherePoint p = spherePoint(march.ray, t);
 
@@ -118,7 +118,7 @@ std::vector<double> sphereValues(const SphereMarch& march, double t) {
 	return values;
 }
 
-std::uint32_t sphereLeast(const std::vector<double>& values) {
+static std::uint32_t sphereLeast(const std::vector<double>& values) {
 	std::uint32_t least = 0;
 	for (std::uint32_t k = 0; k < values.size(); ++k) {
 		least = values[k] < values[least] ? k : least;
@@ -126,7 +126,7 @@ std::uint32_t sphereLeast(const std::vector<double>& values) {
 	return least;
 }
 
-double sphereNearest(const std::vector<double>& values) {
+static double sphereNearest(const std::vector<double>& values) {
 	double nearest = values.empty() ? 0 : std::abs(values[0]);
 	for (const double value : values) {
 		nearest = std::min(nearest, std::abs(value));
@@ -134,7 +134,7 @@ double sphereNearest(const std::vector<double>& values) {
 	return nearest;
 }
 
-std::uint32_t sphereWinner(const SphereMarch& march, const std::vector<double>& values, double t) {
+static std::uint32_t sphereWinner(const SphereMarch& march, const std::vector<double>& values, double t) {
 	const SpherePoint p          = spherePoint(march.ray, t);
 	const double band            = sphereTie * (1 + std::max({ std::abs(p[0]), std::abs(p[1]), std::abs(p[2]) }));
 	const std::uint32_t first    = sphereLeast(values);
@@ -146,7 +146,7 @@ std::uint32_t sphereWinner(const SphereMarch& march, const std::vector<double>& 
 	return winner;
 }
 
-SphereField sphereField(const Program& program, const SpherePoint& p) {
+static SphereField sphereField(const Program& program, const SpherePoint& p) {
 	thread_local std::vector<math::Dual> registers;
 	const math::Dual zero = math::constantAs<math::Dual>(0);
 
@@ -164,11 +164,11 @@ SphereField sphereField(const Program& program, const SpherePoint& p) {
 	};
 }
 
-math::Vector sphereGrazed(const Ray& ray, const math::Vector& normal, double along) {
+static math::Vector sphereGrazed(const Ray& ray, const math::Vector& normal, double along) {
 	return math::normalized(normal - ray.direction * (along + sphereGraze));
 }
 
-math::Vector sphereNormal(const Ray& ray, const double* g) {
+static math::Vector sphereNormal(const Ray& ray, const double* g) {
 	const math::Vector gradient = { g[0], g[1], g[2] };
 	const double length         = math::length(gradient);
 	if (!(length > 0)) {
@@ -182,7 +182,7 @@ math::Vector sphereNormal(const Ray& ray, const double* g) {
 	return along > 0 ? sphereGrazed(ray, normal, along) : normal;
 }
 
-Hit sphereHit(const SphereMarch& march, double t, const SphereField& field) {
+static Hit sphereHit(const SphereMarch& march, double t, const SphereField& field) {
 	const SpherePoint p = spherePoint(march.ray, t);
 	return Hit {
 		.kind     = HitKind::Surface,
@@ -198,16 +198,16 @@ Hit sphereHit(const SphereMarch& march, double t, const SphereField& field) {
 	};
 }
 
-Hit sphereLanded(const SphereMarch& march, const std::vector<double>& values, double t) {
+static Hit sphereLanded(const SphereMarch& march, const std::vector<double>& values, double t) {
 	const std::uint32_t winner = sphereWinner(march, values, t);
 	return sphereHit(march, t, sphereField(march.programs[winner], spherePoint(march.ray, t)));
 }
 
-bool sphereOtherMaterial(const SphereMarch& march, const SphereField& past) {
+static bool sphereOtherMaterial(const SphereMarch& march, const SphereField& past) {
 	return past.source.leaf != noLeaf && sceneLeaf(march.scene, past.source.leaf).material != march.ray.within;
 }
 
-std::optional<Hit> sphereCrossing(const SphereMarch& march, const std::vector<double>& values, double t) {
+static std::optional<Hit> sphereCrossing(const SphereMarch& march, const std::vector<double>& values, double t) {
 	const std::vector<double> past = sphereValues(march, t + sphereInset);
 	const std::uint32_t least      = sphereLeast(past);
 	if (past[least] > 0) {
@@ -220,7 +220,7 @@ std::optional<Hit> sphereCrossing(const SphereMarch& march, const std::vector<do
 	return std::nullopt;
 }
 
-Hit sphereFromInside(const SphereMarch& march, const SphereSpan& span) {
+static Hit sphereFromInside(const SphereMarch& march, const SphereSpan& span) {
 	double t = span.lower;
 	for (int step = 0; step < sphereSteps && t <= span.upper; ++step) {
 		const std::vector<double> values = sphereValues(march, t);
@@ -234,7 +234,7 @@ Hit sphereFromInside(const SphereMarch& march, const SphereSpan& span) {
 	return missedHit();
 }
 
-Hit sphereFromOutside(const SphereMarch& march, const SphereSpan& span) {
+static Hit sphereFromOutside(const SphereMarch& march, const SphereSpan& span) {
 	double t = span.lower;
 	for (int step = 0; step < sphereSteps && t <= span.upper; ++step) {
 		const std::vector<double> values = sphereValues(march, t);

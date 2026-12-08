@@ -21,7 +21,7 @@ struct CutKey {
 	const std::uint16_t* entries;
 };
 
-SharedIndex emptySharedIndex() {
+static SharedIndex emptySharedIndex() {
 	return SharedIndex {
 		.slots  = std::vector<std::uint32_t>(leastSlots, 0),
 		.hashes = {},
@@ -37,15 +37,15 @@ SharedPrograms emptySharedPrograms() {
 	};
 }
 
-std::uint64_t mixedValue(std::uint64_t hash, std::uint64_t value) {
+static std::uint64_t mixedValue(std::uint64_t hash, std::uint64_t value) {
 	return (hash ^ value) * 0x100000001B3ull;
 }
 
-std::uint32_t foldedHash(std::uint64_t hash) {
+static std::uint32_t foldedHash(std::uint64_t hash) {
 	return std::uint32_t(hash ^ (hash >> 32));
 }
 
-std::uint32_t listHash(const ListKey& key) {
+static std::uint32_t listHash(const ListKey& key) {
 	std::uint64_t hash = 0xCBF29CE484222325ull;
 	for (std::uint32_t k = 0; k < key.count; ++k) {
 		hash = mixedValue(mixedValue(hash, key.references[k].index), std::uint64_t(key.references[k].source));
@@ -53,11 +53,11 @@ std::uint32_t listHash(const ListKey& key) {
 	return foldedHash(hash);
 }
 
-std::uint32_t cutEntryCount(const ProgramCut& cut) {
+static std::uint32_t cutEntryCount(const ProgramCut& cut) {
 	return 2 * std::uint32_t(cut.ranges) + 2 * std::uint32_t(cut.rerouted);
 }
 
-std::uint32_t cutHash(const CutKey& key) {
+static std::uint32_t cutHash(const CutKey& key) {
 	std::uint64_t hash = mixedValue(mixedValue(0xCBF29CE484222325ull, key.cut.object), key.cut.result);
 	hash               = mixedValue(hash, std::uint64_t(key.cut.ranges) | std::uint64_t(key.cut.rerouted) << 16);
 	for (std::uint32_t k = 0; k < cutEntryCount(key.cut); ++k) {
@@ -66,7 +66,7 @@ std::uint32_t cutHash(const CutKey& key) {
 	return foldedHash(hash);
 }
 
-bool sameList(const Tree& tree, std::uint32_t held, const ListKey& key) {
+static bool sameList(const Tree& tree, std::uint32_t held, const ListKey& key) {
 	const ProgramList& list = tree.lists[held];
 	if (list.count != key.count) {
 		return false;
@@ -80,17 +80,17 @@ bool sameList(const Tree& tree, std::uint32_t held, const ListKey& key) {
 	return true;
 }
 
-bool sameCut(const Tree& tree, std::uint32_t held, const CutKey& key) {
+static bool sameCut(const Tree& tree, std::uint32_t held, const CutKey& key) {
 	const ProgramCut& cut = tree.cuts[held];
 	const bool alike      = cut.object == key.cut.object && cut.result == key.cut.result && cut.ranges == key.cut.ranges && cut.rerouted == key.cut.rerouted;
 	return alike && std::equal(key.entries, key.entries + cutEntryCount(cut), tree.cutSteps.begin() + cut.first);
 }
 
-std::size_t slotMask(const SharedIndex& index) {
+static std::size_t slotMask(const SharedIndex& index) {
 	return index.slots.size() - 1;
 }
 
-void insertedSlot(SharedIndex& index, std::uint32_t element) {
+static void insertedSlot(SharedIndex& index, std::uint32_t element) {
 	std::size_t slot = index.hashes[element] & slotMask(index);
 	while (index.slots[slot] != 0) {
 		slot = (slot + 1) & slotMask(index);
@@ -98,7 +98,7 @@ void insertedSlot(SharedIndex& index, std::uint32_t element) {
 	index.slots[slot] = element + 1;
 }
 
-void grownIndex(SharedIndex& index) {
+static void grownIndex(SharedIndex& index) {
 	if ((index.taken + 1) * 2 <= index.slots.size()) {
 		return;
 	}
@@ -111,7 +111,7 @@ void grownIndex(SharedIndex& index) {
 	}
 }
 
-void heldElement(SharedIndex& index, std::uint32_t element, std::uint32_t hash) {
+static void heldElement(SharedIndex& index, std::uint32_t element, std::uint32_t hash) {
 	if (element >= index.hashes.size()) {
 		index.hashes.resize(element + 1, 0);
 		index.uses.resize(element + 1, 0);
@@ -123,7 +123,7 @@ void heldElement(SharedIndex& index, std::uint32_t element, std::uint32_t hash) 
 	index.taken += 1;
 }
 
-std::size_t elementSlot(const SharedIndex& index, std::uint32_t element) {
+static std::size_t elementSlot(const SharedIndex& index, std::uint32_t element) {
 	std::size_t slot = index.hashes[element] & slotMask(index);
 	while (index.slots[slot] != element + 1) {
 		slot = (slot + 1) & slotMask(index);
@@ -131,12 +131,12 @@ std::size_t elementSlot(const SharedIndex& index, std::uint32_t element) {
 	return slot;
 }
 
-bool staysBehind(const SharedIndex& index, std::size_t hole, std::size_t slot) {
+static bool staysBehind(const SharedIndex& index, std::size_t hole, std::size_t slot) {
 	const std::size_t home = index.hashes[index.slots[slot] - 1] & slotMask(index);
 	return ((slot - home) & slotMask(index)) < ((slot - hole) & slotMask(index));
 }
 
-void removedElement(SharedIndex& index, std::uint32_t element) {
+static void removedElement(SharedIndex& index, std::uint32_t element) {
 	std::size_t hole = elementSlot(index, element);
 	for (std::size_t slot = (hole + 1) & slotMask(index); index.slots[slot] != 0; slot = (slot + 1) & slotMask(index)) {
 		if (!staysBehind(index, hole, slot)) {
@@ -148,7 +148,7 @@ void removedElement(SharedIndex& index, std::uint32_t element) {
 	index.taken -= 1;
 }
 
-std::uint32_t foundList(const Tree& tree, const ListKey& key, std::uint32_t hash) {
+static std::uint32_t foundList(const Tree& tree, const ListKey& key, std::uint32_t hash) {
 	const SharedIndex& index = tree.growth->shared.lists;
 	for (std::size_t slot = hash & slotMask(index); index.slots[slot] != 0; slot = (slot + 1) & slotMask(index)) {
 		const std::uint32_t held = index.slots[slot] - 1;
@@ -159,7 +159,7 @@ std::uint32_t foundList(const Tree& tree, const ListKey& key, std::uint32_t hash
 	return noList;
 }
 
-std::uint32_t foundCut(const Tree& tree, const CutKey& key, std::uint32_t hash) {
+static std::uint32_t foundCut(const Tree& tree, const CutKey& key, std::uint32_t hash) {
 	const SharedIndex& index = tree.growth->shared.cuts;
 	for (std::size_t slot = hash & slotMask(index); index.slots[slot] != 0; slot = (slot + 1) & slotMask(index)) {
 		const std::uint32_t held = index.slots[slot] - 1;
@@ -170,7 +170,7 @@ std::uint32_t foundCut(const Tree& tree, const CutKey& key, std::uint32_t hash) 
 	return noList;
 }
 
-std::uint32_t storedCut(Tree& tree, const CutKey& key, std::uint32_t hash) {
+static std::uint32_t storedCut(Tree& tree, const CutKey& key, std::uint32_t hash) {
 	TreeStores& stores = tree.growth->stores;
 	const std::vector<std::uint16_t> entries(key.entries, key.entries + cutEntryCount(key.cut));
 	ProgramCut cut                     = key.cut;
@@ -181,13 +181,13 @@ std::uint32_t storedCut(Tree& tree, const CutKey& key, std::uint32_t hash) {
 	return stored;
 }
 
-std::uint32_t sharedCut(Tree& tree, const CutKey& key) {
+static std::uint32_t sharedCut(Tree& tree, const CutKey& key) {
 	const std::uint32_t hash  = cutHash(key);
 	const std::uint32_t found = foundCut(tree, key, hash);
 	return found != noList ? found : storedCut(tree, key, hash);
 }
 
-std::vector<std::uint32_t> sharedCuts(Tree& tree, const Subtree& packed) {
+static std::vector<std::uint32_t> sharedCuts(Tree& tree, const Subtree& packed) {
 	std::vector<std::uint32_t> cuts;
 	for (const ProgramCut& cut : packed.cuts) {
 		const CutKey key = {
@@ -200,7 +200,7 @@ std::vector<std::uint32_t> sharedCuts(Tree& tree, const Subtree& packed) {
 	return cuts;
 }
 
-void droppedCut(Tree& tree, std::uint32_t cut) {
+static void droppedCut(Tree& tree, std::uint32_t cut) {
 	TreeStores& stores    = tree.growth->stores;
 	const ProgramCut held = tree.cuts[cut];
 	removedElement(tree.growth->shared.cuts, cut);
@@ -218,7 +218,7 @@ void droppedCut(Tree& tree, std::uint32_t cut) {
 	freedRow(tree.cuts, stores.cuts, one);
 }
 
-void releasedCut(Tree& tree, std::uint32_t cut) {
+static void releasedCut(Tree& tree, std::uint32_t cut) {
 	std::uint32_t& uses = tree.growth->shared.cuts.uses[cut];
 	uses -= 1;
 	if (uses == 0) {
@@ -226,7 +226,7 @@ void releasedCut(Tree& tree, std::uint32_t cut) {
 	}
 }
 
-void unusedCutsDropped(Tree& tree, const std::vector<std::uint32_t>& cuts) {
+static void unusedCutsDropped(Tree& tree, const std::vector<std::uint32_t>& cuts) {
 	std::vector<std::uint32_t> named = cuts;
 	std::sort(named.begin(), named.end());
 	named.erase(std::unique(named.begin(), named.end()), named.end());
@@ -237,7 +237,7 @@ void unusedCutsDropped(Tree& tree, const std::vector<std::uint32_t>& cuts) {
 	}
 }
 
-std::vector<std::uint32_t> leafUses(const Subtree& packed) {
+static std::vector<std::uint32_t> leafUses(const Subtree& packed) {
 	std::vector<std::uint32_t> uses(packed.lists.size(), 0);
 	for (const SurfaceLeaf& leaf : packed.surfaces) {
 		uses[leaf.programs] += 1;
@@ -248,7 +248,7 @@ std::vector<std::uint32_t> leafUses(const Subtree& packed) {
 	return uses;
 }
 
-std::vector<ProgramReference> placedReferences(const Subtree& packed, const ProgramList& list, const std::vector<std::uint32_t>& cuts) {
+static std::vector<ProgramReference> placedReferences(const Subtree& packed, const ProgramList& list, const std::vector<std::uint32_t>& cuts) {
 	std::vector<ProgramReference> references(packed.references.begin() + list.first, packed.references.begin() + list.first + list.count);
 	for (ProgramReference& reference : references) {
 		reference.index = reference.source == ProgramSource::Cut ? cuts[reference.index] : reference.index;
@@ -256,7 +256,7 @@ std::vector<ProgramReference> placedReferences(const Subtree& packed, const Prog
 	return references;
 }
 
-std::uint32_t storedList(Tree& tree, const std::vector<ProgramReference>& references, std::uint32_t hash) {
+static std::uint32_t storedList(Tree& tree, const std::vector<ProgramReference>& references, std::uint32_t hash) {
 	TreeStores& stores     = tree.growth->stores;
 	const ProgramList list = {
 		.first = storedRow(tree.references, stores.references, references, "program references").first,
@@ -274,7 +274,7 @@ std::uint32_t storedList(Tree& tree, const std::vector<ProgramReference>& refere
 	return stored;
 }
 
-std::uint32_t usedList(Tree& tree, const std::vector<ProgramReference>& references, std::uint32_t uses) {
+static std::uint32_t usedList(Tree& tree, const std::vector<ProgramReference>& references, std::uint32_t uses) {
 	const ListKey key = {
 		.references = references.data(),
 		.count      = std::uint32_t(references.size()),
@@ -329,7 +329,7 @@ void releasedList(Tree& tree, std::uint32_t list) {
 	freedRow(tree.lists, stores.lists, one);
 }
 
-std::size_t indexBytes(const SharedIndex& index) {
+static std::size_t indexBytes(const SharedIndex& index) {
 	return (index.slots.size() + index.hashes.size() + index.uses.size()) * sizeof(std::uint32_t);
 }
 

@@ -9,7 +9,7 @@
 
 namespace kodanuki {
 
-std::uint64_t placeOf(const NumberQuery& query) {
+static std::uint64_t placeOf(const NumberQuery& query) {
 	return sharedDraw(query.coordinate) ? query.numbers.group : query.numbers.index;
 }
 
@@ -30,14 +30,14 @@ double numberAt(const Sampling& sampling, const NumberQuery& query) {
 	return math::hashedNumber(key);
 }
 
-NumberQuery nextDraw(const NumberQuery& first) {
+static NumberQuery nextDraw(const NumberQuery& first) {
 	return NumberQuery {
 		.numbers    = first.numbers,
 		.coordinate = coordinateOf(first.coordinate.event, Draw(int(first.coordinate.draw) + 1)),
 	};
 }
 
-bool pairedInSequence(const Sampling& sampling, const NumberQuery& first) {
+static bool pairedInSequence(const Sampling& sampling, const NumberQuery& first) {
 	const std::uint64_t dimension = dimensionOf(first.coordinate);
 	const bool even               = dimension % 2 == 0 && dimension + 1 < sobolDimensions;
 	return sampling.sequence == SamplerMember::Sobol && first.numbers.sequenced && even && dimensionOf(nextDraw(first).coordinate) == dimension + 1;
@@ -57,7 +57,7 @@ math::UnitPair pairAt(const Sampling& sampling, const NumberQuery& first) {
 	return sobolPair(key);
 }
 
-Scatter materialDirection(const DirectionQuery& query) {
+static Scatter materialDirection(const DirectionQuery& query) {
 	const BsdfDraw draw = {
 		.outgoing    = -query.path.heading,
 		.travel      = Travel::FromEye,
@@ -68,7 +68,7 @@ Scatter materialDirection(const DirectionQuery& query) {
 	return sampleBsdf(query.materials, query.path.vertex.bsdf, draw);
 }
 
-double pathNumber(const Sampling& sampling, const Path& path, Draw draw) {
+static double pathNumber(const Sampling& sampling, const Path& path, Draw draw) {
 	const NumberQuery query = {
 		.numbers    = path.numbers,
 		.coordinate = coordinateOf(path.depth, draw),
@@ -77,7 +77,7 @@ double pathNumber(const Sampling& sampling, const Path& path, Draw draw) {
 	return numberAt(sampling, query);
 }
 
-Scatter guidedDirection(const Sampling& sampling, const DirectionQuery& query) {
+static Scatter guidedDirection(const Sampling& sampling, const DirectionQuery& query) {
 	if (!query.guide.steering.guide.live) {
 		return materialDirection(query);
 	}
@@ -100,7 +100,7 @@ Scatter drawDirection(const Sampling& sampling, const DirectionQuery& query) {
 	return materialDirection(query);
 }
 
-double materialDensity(const DirectionDensityQuery& query) {
+static double materialDensity(const DirectionDensityQuery& query) {
 	return query.own;
 }
 
@@ -124,13 +124,13 @@ GuideState startedGuide(const Sampling& sampling, std::uint32_t pixel) {
 	};
 }
 
-bool deepened(const Sampling& sampling, const Path& path) {
+static bool deepened(const Sampling& sampling, const Path& path) {
 	const bool guided = sampling.direction == SamplerMember::HighlightGuide && sampling.guides->tunings.deep;
 	const bool open   = path.medium == noMaterial;
 	return guided && open && path.depth >= 1 && !sampling.guides->survey.filed.empty() && path.density >= sampling.guides->tunings.deepLeastDensity;
 }
 
-DeepGuide reachedDeepGuide(const Sampling& sampling, const ReachQuery& query) {
+static DeepGuide reachedDeepGuide(const Sampling& sampling, const ReachQuery& query) {
 	const Path& path = query.path;
 
 	const DeepGuides deep = {
@@ -178,11 +178,11 @@ Selection selectLight(const Sampling& sampling, const SelectionQuery& query) {
 	return Selection::Shared;
 }
 
-bool roundEmitter(const LampPoint& point) {
+static bool roundEmitter(const LampPoint& point) {
 	return point.normal.x == 0 && point.normal.y == 0 && point.normal.z == 0;
 }
 
-EmissionDraw cosineEmission(const EmissionQuery& query) {
+static EmissionDraw cosineEmission(const EmissionQuery& query) {
 	const bool round             = roundEmitter(query.point);
 	const math::Vector direction = round ? math::uniformSphere(query.pair) : math::cosineHemisphere(math::basisAround(query.point.normal), query.pair);
 	const double density         = round ? 1 / (4 * math::pi) : math::cosineDensity(query.point.normal, direction);
@@ -193,11 +193,11 @@ EmissionDraw cosineEmission(const EmissionQuery& query) {
 	};
 }
 
-double cosineEmissionDensity(const EmissionDensityQuery& query) {
+static double cosineEmissionDensity(const EmissionDensityQuery& query) {
 	return roundEmitter(query.point) ? 1 / (4 * math::pi) : math::cosineDensity(query.point.normal, query.direction);
 }
 
-double mirrorEmissionDensity(const Sampling& sampling, const EmissionDensityQuery& query) {
+static double mirrorEmissionDensity(const Sampling& sampling, const EmissionDensityQuery& query) {
 	const MirrorAsk ask = {
 		.point     = query.point,
 		.direction = query.direction,
@@ -223,7 +223,7 @@ struct EmissionPart {
 	double pick;
 };
 
-EmissionPart emissionPart(const Sampling& sampling, double pick) {
+static EmissionPart emissionPart(const Sampling& sampling, double pick) {
 	double before = 0;
 	for (const EmissionShare& share : sampling.emission) {
 		const bool last = &share == &sampling.emission.back();
@@ -241,7 +241,7 @@ EmissionPart emissionPart(const Sampling& sampling, double pick) {
 	};
 }
 
-EmissionDraw mirrorEmission(const Sampling& sampling, const EmissionQuery& query, double pick) {
+static EmissionDraw mirrorEmission(const Sampling& sampling, const EmissionQuery& query, double pick) {
 	const MirrorDraw draw = {
 		.point = query.point,
 		.pick  = pick,
@@ -256,7 +256,7 @@ EmissionDraw mirrorEmission(const Sampling& sampling, const EmissionQuery& query
 	};
 }
 
-EmissionDraw partDrawn(const Sampling& sampling, const EmissionQuery& query) {
+static EmissionDraw partDrawn(const Sampling& sampling, const EmissionQuery& query) {
 	const EmissionPart part = emissionPart(sampling, query.pick);
 	switch (part.member) {
 		case SamplerMember::Cosine: return cosineEmission(query);
@@ -284,15 +284,15 @@ EmissionDraw drawEmission(const Sampling& sampling, const EmissionQuery& query) 
 	};
 }
 
-bool aimOn(const Sampling& sampling, SamplerMember member) {
+static bool aimOn(const Sampling& sampling, SamplerMember member) {
 	return std::find(sampling.aims.begin(), sampling.aims.end(), member) != sampling.aims.end();
 }
 
-bool skyCharted(const Sampling& sampling) {
+static bool skyCharted(const Sampling& sampling) {
 	return aimOn(sampling, SamplerMember::SkyMap) && sampling.sky->charted;
 }
 
-bool glowsAimed(const Sampling& sampling) {
+static bool glowsAimed(const Sampling& sampling) {
 	return aimOn(sampling, SamplerMember::GlowingSurfaces) && !sampling.glows->places.empty();
 }
 
@@ -300,7 +300,7 @@ std::uint32_t aimableCount(const Sampling& sampling, const Lights& lights) {
 	return lightCount(lights) + (glowsAimed(sampling) ? 1 : 0);
 }
 
-double askedNumber(const Sampling& sampling, const AimAsk& ask, Draw draw) {
+static double askedNumber(const Sampling& sampling, const AimAsk& ask, Draw draw) {
 	const NumberQuery query = {
 		.numbers    = ask.numbers,
 		.coordinate = coordinateOf(ask.event, draw),
@@ -309,7 +309,7 @@ double askedNumber(const Sampling& sampling, const AimAsk& ask, Draw draw) {
 	return numberAt(sampling, query);
 }
 
-LightAim skyAim(const Sampling& sampling, const Lights& lights, const AimAsk& ask) {
+static LightAim skyAim(const Sampling& sampling, const Lights& lights, const AimAsk& ask) {
 	const SkyDraw draw = {
 		.sky         = lights.sky,
 		.part        = askedNumber(sampling, ask, Draw::AimPart),
@@ -321,7 +321,7 @@ LightAim skyAim(const Sampling& sampling, const Lights& lights, const AimAsk& as
 	return chartAim(*sampling.sky, draw);
 }
 
-LightAim glowsAim(const Sampling& sampling, const AimAsk& ask) {
+static LightAim glowsAim(const Sampling& sampling, const AimAsk& ask) {
 	const GlowDraw draw = {
 		.from = ask.query.from,
 		.part = askedNumber(sampling, ask, Draw::AimPart),
@@ -357,22 +357,22 @@ double glanceCounted(const Sampling& sampling, std::uint32_t cell, const math::V
 	return glowCounted(*sampling.glows, cell, place);
 }
 
-const HighlightGuides& noGuidesKept() {
+static const HighlightGuides& noGuidesKept() {
 	static const HighlightGuides none = noHighlightGuides();
 	return none;
 }
 
-const SkyChart& noChartKept() {
+static const SkyChart& noChartKept() {
 	static const SkyChart none = unchartedSky();
 	return none;
 }
 
-const GlowCells& noGlowsKept() {
+static const GlowCells& noGlowsKept() {
 	static const GlowCells none = noGlowCells();
 	return none;
 }
 
-const MirrorBalls& noMirrorsKept() {
+static const MirrorBalls& noMirrorsKept() {
 	static const MirrorBalls none = noMirrorBalls();
 	return none;
 }

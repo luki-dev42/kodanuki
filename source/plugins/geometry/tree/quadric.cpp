@@ -30,7 +30,7 @@ double boxHalf(const Box& box, int axis) {
 	return (box.axes[axis].upper - box.axes[axis].lower) / 2;
 }
 
-math::HyperDual hyperDualAtCentre(const Program& program, const Box& box) {
+static math::HyperDual hyperDualAtCentre(const Program& program, const Box& box) {
 	const math::HyperDual zero = math::constantAs<math::HyperDual>(0);
 
 	const Inputs<math::HyperDual> inputs = {
@@ -43,7 +43,7 @@ math::HyperDual hyperDualAtCentre(const Program& program, const Box& box) {
 	return evaluate(program, inputs, registers);
 }
 
-math::IntervalHyperDual intervalHyperDualOver(const Program& program, const Box& box) {
+static math::IntervalHyperDual intervalHyperDualOver(const Program& program, const Box& box) {
 	const math::IntervalHyperDual zero = math::constantAs<math::IntervalHyperDual>(0);
 
 	const Inputs<math::IntervalHyperDual> inputs = {
@@ -75,29 +75,29 @@ double quadricValue(const Quadric& quadric, const double* u) {
 	return square + cross + q[6] * u[0] + q[7] * u[1] + q[8] * u[2] + q[9];
 }
 
-double quadricSlope(const Quadric& quadric, const double* u, int axis) {
+static double quadricSlope(const Quadric& quadric, const double* u, int axis) {
 	const double* q        = quadric.coefficients;
 	const double square[3] = { q[0], q[1], q[2] };
 	const double cross[3]  = { q[3] * u[1] + q[4] * u[2], q[3] * u[0] + q[5] * u[2], q[4] * u[0] + q[5] * u[1] };
 	return 2 * square[axis] * u[axis] + cross[axis] + q[6 + axis];
 }
 
-double quadricCurvature(const Quadric& quadric, const Box& box, int k) {
+static double quadricCurvature(const Quadric& quadric, const Box& box, int k) {
 	const int i       = quadricRow[k];
 	const int j       = quadricColumn[k];
 	const double unit = i == j ? 2 * quadric.coefficients[k] : quadric.coefficients[k];
 	return unit / (boxHalf(box, i) * boxHalf(box, j));
 }
 
-double deviation(const math::Interval& range, double value) {
+static double deviation(const math::Interval& range, double value) {
 	return std::max(std::abs(range.upper - value), std::abs(range.lower - value));
 }
 
-double unitCoordinate(const Box& box, const Box& piece, int axis) {
+static double unitCoordinate(const Box& box, const Box& piece, int axis) {
 	return (boxCentre(piece, axis) - boxCentre(box, axis)) / boxHalf(box, axis);
 }
 
-math::Dual dualAtCentre(const Program& program, const Box& box) {
+static math::Dual dualAtCentre(const Program& program, const Box& box) {
 	const math::Dual zero = math::constantAs<math::Dual>(0);
 
 	const Inputs<math::Dual> inputs = {
@@ -110,7 +110,7 @@ math::Dual dualAtCentre(const Program& program, const Box& box) {
 	return evaluate(program, inputs, registers);
 }
 
-double centreError(const Remainder& remainder, const Box& piece) {
+static double centreError(const Remainder& remainder, const Box& piece) {
 	const math::Dual f = dualAtCentre(remainder.program, piece);
 	const double u[3]  = { unitCoordinate(remainder.box, piece, 0), unitCoordinate(remainder.box, piece, 1), unitCoordinate(remainder.box, piece, 2) };
 	double error       = std::abs(f.value - quadricValue(remainder.quadric, u));
@@ -121,7 +121,7 @@ double centreError(const Remainder& remainder, const Box& piece) {
 	return error;
 }
 
-double curvatureError(const Remainder& remainder, const Box& piece) {
+static double curvatureError(const Remainder& remainder, const Box& piece) {
 	const math::IntervalHyperDual f = intervalHyperDualOver(remainder.program, piece);
 	double error                    = 0;
 	for (int k = 0; k < 6; ++k) {
@@ -132,12 +132,12 @@ double curvatureError(const Remainder& remainder, const Box& piece) {
 	return error;
 }
 
-double pieceBound(const Remainder& remainder, const Box& piece) {
+static double pieceBound(const Remainder& remainder, const Box& piece) {
 	const double bound = centreError(remainder, piece) + curvatureError(remainder, piece);
 	return std::isnan(bound) ? std::numeric_limits<double>::infinity() : bound;
 }
 
-double refinedBound(const Remainder& remainder, const Box& piece, int depth) {
+static double refinedBound(const Remainder& remainder, const Box& piece, int depth) {
 	const double own = pieceBound(remainder, piece);
 	if (own <= remainder.enough || depth == 0) {
 		return own;
@@ -152,7 +152,7 @@ double refinedBound(const Remainder& remainder, const Box& piece, int depth) {
 	return std::min(own, worst);
 }
 
-double roundingSlack(const Quadric& quadric) {
+static double roundingSlack(const Quadric& quadric) {
 	double size = 1;
 	for (const double coefficient : quadric.coefficients) {
 		size += std::abs(coefficient);
@@ -160,7 +160,7 @@ double roundingSlack(const Quadric& quadric) {
 	return roundingRelative * size;
 }
 
-double boundWithin(const Remainder& remainder) {
+static double boundWithin(const Remainder& remainder) {
 	return refinedBound(remainder, remainder.box, refinements) + roundingSlack(remainder.quadric);
 }
 

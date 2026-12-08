@@ -17,18 +17,18 @@
 
 namespace kodanuki {
 
-Value slotValue(std::uint32_t slot) {
+static Value slotValue(std::uint32_t slot) {
 	Value value = valueOfKind(ValueKind::Number);
 	value.slot  = std::int32_t(slot);
 	return value;
 }
 
-std::uint32_t pushStep(Compiler& compiler, const Step& step) {
+static std::uint32_t pushStep(Compiler& compiler, const Step& step) {
 	compiler.program.steps.push_back(step);
 	return std::uint32_t(compiler.program.steps.size() - 1);
 }
 
-std::uint32_t constantSlot(Compiler& compiler, double number) {
+static std::uint32_t constantSlot(Compiler& compiler, double number) {
 	const auto found = compiler.constants.find(number);
 	if (found != compiler.constants.end()) {
 		return found->second;
@@ -73,7 +73,7 @@ Value emitOperation(Evaluator& evaluator, const Operation& operation) {
 	return slotValue(pushStep(*evaluator.compiler, step));
 }
 
-bool isRuntime(const Value& value) {
+static bool isRuntime(const Value& value) {
 	if (value.kind == ValueKind::Number) {
 		return true;
 	}
@@ -83,25 +83,25 @@ bool isRuntime(const Value& value) {
 	return std::all_of(value.items.begin(), value.items.end(), isRuntime);
 }
 
-bool holdsKind(const Value& value, ValueKind kind) {
+static bool holdsKind(const Value& value, ValueKind kind) {
 	return value.kind == kind || std::any_of(value.items.begin(), value.items.end(), [&](const Value& item) {
 			   return holdsKind(item, kind);
 		   });
 }
 
-bool anyHolds(const std::vector<Value>& values, ValueKind kind) {
+static bool anyHolds(const std::vector<Value>& values, ValueKind kind) {
 	return std::any_of(values.begin(), values.end(), [&](const Value& value) {
 		return holdsKind(value, kind);
 	});
 }
 
-bool unpassable(const Value& argument) {
+static bool unpassable(const Value& argument) {
 	return holdsKind(argument, ValueKind::Record) && !isRuntime(argument);
 }
 
-void describeShape(std::ostringstream& out, const Value& value);
+static void describeShape(std::ostringstream& out, const Value& value);
 
-void describeFields(std::ostringstream& out, const Value& record) {
+static void describeFields(std::ostringstream& out, const Value& record) {
 	out << '{';
 	for (std::size_t i = 0; i < record.items.size(); ++i) {
 		out << recordFields(record)[i] << '=';
@@ -111,7 +111,7 @@ void describeFields(std::ostringstream& out, const Value& record) {
 	out << '}';
 }
 
-void describeShape(std::ostringstream& out, const Value& value) {
+static void describeShape(std::ostringstream& out, const Value& value) {
 	if (value.kind == ValueKind::Record) {
 		describeFields(out, value);
 		return;
@@ -126,7 +126,7 @@ void describeShape(std::ostringstream& out, const Value& value) {
 	out << ']';
 }
 
-void describe(std::ostringstream& out, const Value& value) {
+static void describe(std::ostringstream& out, const Value& value) {
 	if (value.kind == ValueKind::List) {
 		out << '[';
 		for (const Value& item : value.items) {
@@ -143,7 +143,7 @@ void describe(std::ostringstream& out, const Value& value) {
 	out << value.number << '/' << value.material;
 }
 
-void describeArgument(std::ostringstream& out, const Value& argument) {
+static void describeArgument(std::ostringstream& out, const Value& argument) {
 	if (isRuntime(argument)) {
 		out << '#';
 		describeShape(out, argument);
@@ -152,7 +152,7 @@ void describeArgument(std::ostringstream& out, const Value& argument) {
 	describe(out, argument);
 }
 
-std::string specialisationKey(const Pattern& pattern) {
+static std::string specialisationKey(const Pattern& pattern) {
 	std::ostringstream out;
 	out.precision(17);
 	out << pattern.function->text << '(';
@@ -164,7 +164,7 @@ std::string specialisationKey(const Pattern& pattern) {
 	return out.str();
 }
 
-Value argumentValue(Compiler& compiler, const Value& argument) {
+static Value argumentValue(Compiler& compiler, const Value& argument) {
 	if (!isRuntime(argument)) {
 		return argument;
 	}
@@ -189,7 +189,7 @@ Value argumentValue(Compiler& compiler, const Value& argument) {
 	return value;
 }
 
-std::vector<Value> argumentValues(Compiler& compiler, const std::vector<Value>& arguments) {
+static std::vector<Value> argumentValues(Compiler& compiler, const std::vector<Value>& arguments) {
 	std::vector<Value> values;
 	for (const Value& argument : arguments) {
 		values.push_back(argumentValue(compiler, argument));
@@ -197,7 +197,7 @@ std::vector<Value> argumentValues(Compiler& compiler, const std::vector<Value>& 
 	return values;
 }
 
-Value inputVector(Compiler& compiler, Opcode x) {
+static Value inputVector(Compiler& compiler, Opcode x) {
 	std::vector<Value> items;
 	for (int i = 0; i < 3; ++i) {
 		const Step input = {
@@ -214,13 +214,13 @@ Value inputVector(Compiler& compiler, Opcode x) {
 	return listValue(std::move(items));
 }
 
-void startProgram(Compiler& compiler, const Pattern& pattern) {
+static void startProgram(Compiler& compiler, const Pattern& pattern) {
 	compiler.program.name = pattern.function->text;
 	compiler.point        = inputVector(compiler, Opcode::PointX);
 	compiler.normal       = inputVector(compiler, Opcode::NormalX);
 }
 
-Compiler emptyCompiler() {
+static Compiler emptyCompiler() {
 	const Program program = {
 		.name      = {},
 		.steps     = {},
@@ -237,7 +237,7 @@ Compiler emptyCompiler() {
 	};
 }
 
-Compiler compileFunction(Evaluator& evaluator, const Pattern& pattern) {
+static Compiler compileFunction(Evaluator& evaluator, const Pattern& pattern) {
 	Compiler compiler            = emptyCompiler();
 	Compiler* const saved        = evaluator.compiler;
 	evaluator.compiler           = &compiler;
@@ -262,7 +262,7 @@ Compiler compileFunction(Evaluator& evaluator, const Pattern& pattern) {
 	return compiler;
 }
 
-std::optional<std::uint32_t> heldProgram(Evaluator& evaluator, const std::string& key) {
+static std::optional<std::uint32_t> heldProgram(Evaluator& evaluator, const std::string& key) {
 	const auto found = evaluator.specialised.find(key);
 	if (found == evaluator.specialised.end()) {
 		return std::nullopt;
@@ -275,7 +275,7 @@ std::optional<std::uint32_t> heldProgram(Evaluator& evaluator, const std::string
 	return std::nullopt;
 }
 
-std::uint32_t compiledProgram(Evaluator& evaluator, const Pattern& pattern, const std::string& key) {
+static std::uint32_t compiledProgram(Evaluator& evaluator, const Pattern& pattern, const std::string& key) {
 	const Compiler compiled = compileFunction(evaluator, pattern);
 	evaluator.scene.programs.push_back(compiled.program);
 
@@ -311,7 +311,7 @@ std::uint32_t specialise(Evaluator& evaluator, const Pattern& pattern) {
 	return compiledProgram(evaluator, pattern, key);
 }
 
-void pushArgument(Evaluator& evaluator, const Value& argument) {
+static void pushArgument(Evaluator& evaluator, const Value& argument) {
 	if (argument.kind == ValueKind::Number) {
 		evaluator.scene.arguments.push_back(argument.number);
 		return;

@@ -570,11 +570,6 @@ DeepGuide deepGuide(const DeepGuides& deep, const DeepPlace& place);
 Guide noGuide();
 
 /**
- * Return a guide that is not live, packed.
- */
-DeepGuide noDeepGuide();
-
-/**
  * Return a guide read back in double from its packed head and lumps,
  * its weights made to sum to one; not live where the head holds no
  * lump.

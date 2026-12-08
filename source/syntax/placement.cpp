@@ -18,7 +18,7 @@
 
 namespace kodanuki {
 
-void multiply(const double a[3][3], const double b[3][3], double out[3][3]) {
+static void multiply(const double a[3][3], const double b[3][3], double out[3][3]) {
 	for (int i = 0; i < 3; ++i) {
 		for (int j = 0; j < 3; ++j) {
 			out[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j];
@@ -47,7 +47,7 @@ std::vector<double> vector3(const Value& value, const Location& location) {
 	return { value.items[0].number, value.items[1].number, value.items[2].number };
 }
 
-std::vector<double> namedAxis(const Value& value, const Location& location) {
+static std::vector<double> namedAxis(const Value& value, const Location& location) {
 	const std::string& word = wordOf(value);
 	const std::size_t index = std::string("xyz").find(word);
 	if (word.size() != 1 || index == std::string::npos) {
@@ -59,7 +59,7 @@ std::vector<double> namedAxis(const Value& value, const Location& location) {
 	return axis;
 }
 
-std::vector<double> axisOf(const Value& value, const Location& location) {
+static std::vector<double> axisOf(const Value& value, const Location& location) {
 	if (value.kind == ValueKind::Word) {
 		return namedAxis(value, location);
 	}
@@ -84,7 +84,7 @@ Affine translation(const std::vector<double>& t) {
 	};
 }
 
-Affine rotation(const std::vector<double>& k, double angle) {
+static Affine rotation(const std::vector<double>& k, double angle) {
 	const double c = std::cos(angle);
 	const double s = std::sin(angle);
 	const double v = 1 - c;
@@ -100,7 +100,7 @@ Affine rotation(const std::vector<double>& k, double angle) {
 	};
 }
 
-Context scaled(const Context& context, const std::vector<double>& s, const Location& location) {
+static Context scaled(const Context& context, const std::vector<double>& s, const Location& location) {
 	if (s[0] == 0 || s[1] == 0 || s[2] == 0) {
 		fail(location, "a scale must not be zero");
 		return context;
@@ -121,7 +121,7 @@ Context scaled(const Context& context, const std::vector<double>& s, const Locat
 	return out;
 }
 
-Context painted(const Context& context, const Call& call) {
+static Context painted(const Context& context, const Call& call) {
 	expectCount(call, 1);
 	if (failed()) {
 		return context;
@@ -136,7 +136,7 @@ Context painted(const Context& context, const Call& call) {
 	return out;
 }
 
-Context turned(const Context& context, const Call& call) {
+static Context turned(const Context& context, const Call& call) {
 	expectCount(call, 2);
 	if (failed()) {
 		return context;
@@ -158,7 +158,7 @@ std::uint64_t groupBit(Looks& looks, const std::string& name, const Location& lo
 	return std::uint64_t(1) << (looks.groups.size() - 1);
 }
 
-std::uint8_t ruleBit(const std::string& name, const Location& location) {
+static std::uint8_t ruleBit(const std::string& name, const Location& location) {
 	static const std::map<std::string, Rule> rules = {
 		{ "camera", Rule::Hidden },
 		{ "shadows", Rule::Shadowless },
@@ -168,7 +168,7 @@ std::uint8_t ruleBit(const std::string& name, const Location& location) {
 	return std::uint8_t(wordIn(rules, name, "a rule is camera, shadows or caustics", location));
 }
 
-Context ruled(const Context& context, const Call& call) {
+static Context ruled(const Context& context, const Call& call) {
 	if (!call.arguments.positional.empty() || call.arguments.named.empty()) {
 		fail(call.expression.location, "rule takes named switches: camera, shadows or caustics");
 		return context;
@@ -182,7 +182,7 @@ Context ruled(const Context& context, const Call& call) {
 	return out;
 }
 
-Context grouped(Evaluator& evaluator, const Context& context, const Call& call) {
+static Context grouped(Evaluator& evaluator, const Context& context, const Call& call) {
 	expectCount(call, 1);
 	if (failed()) {
 		return context;
@@ -233,14 +233,14 @@ Context modified(Evaluator& evaluator, const Context& context, const Expression&
 	return composed(context, translation(v));
 }
 
-double determinant(const double m[3][3]) {
+static double determinant(const double m[3][3]) {
 	const double a = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]);
 	const double b = m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]);
 	const double c = m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
 	return a - b + c;
 }
 
-double inverseEntry(const double m[3][3], int i, int j) {
+static double inverseEntry(const double m[3][3], int i, int j) {
 	const int firstRow     = (j + 1) % 3;
 	const int secondRow    = (j + 2) % 3;
 	const int firstColumn  = (i + 1) % 3;

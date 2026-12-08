@@ -12,7 +12,7 @@ using Clock = std::chrono::steady_clock;
 constexpr int maintenanceAfterMoving = 2;
 constexpr int maintenanceAtLeast     = 30;
 
-SceneLoad noLoad() {
+static SceneLoad noLoad() {
 	return SceneLoad {
 		.loaded = false,
 		.error  = "",
@@ -20,7 +20,7 @@ SceneLoad noLoad() {
 	};
 }
 
-MaintenanceResult idleResult() {
+static MaintenanceResult idleResult() {
 	return MaintenanceResult {
 		.load             = noLoad(),
 		.reloaded         = false,
@@ -54,7 +54,7 @@ Maintenance freshMaintenance(const TreePlace& place, bool synchronous, double ti
 	};
 }
 
-void writtenLeaves(SceneView& view) {
+static void writtenLeaves(SceneView& view) {
 	Link& link       = *view.link;
 	const Tree& tree = link.built->tree;
 	const std::lock_guard held(tree.growth->lock);
@@ -62,7 +62,7 @@ void writtenLeaves(SceneView& view) {
 	writeSlotLast(view.buffers, link.leaves, readSlotLast(link.leaves, tree));
 }
 
-MaintenanceResult maintained(SceneView& view, const MaintenanceOrder& order) {
+static MaintenanceResult maintained(SceneView& view, const MaintenanceOrder& order) {
 	Link& link = *view.link;
 	waitForBuilding(link);
 	const Clock::time_point began = Clock::now();
@@ -92,7 +92,7 @@ MaintenanceResult maintained(SceneView& view, const MaintenanceOrder& order) {
 	return result;
 }
 
-void startedMaintenance(SceneView& view, const MaintenanceOrder& order) {
+static void startedMaintenance(SceneView& view, const MaintenanceOrder& order) {
 	Maintenance& maintenance = view.maintenance;
 	maintenance.done         = false;
 	maintenance.thread       = std::thread([&view, order]() {
@@ -101,13 +101,13 @@ void startedMaintenance(SceneView& view, const MaintenanceOrder& order) {
 	});
 }
 
-std::vector<std::uint32_t> pendingAsks(const Maintenance& maintenance) {
+static std::vector<std::uint32_t> pendingAsks(const Maintenance& maintenance) {
 	std::vector<std::uint32_t> nodes = maintenance.pendingNear;
 	nodes.insert(nodes.end(), maintenance.pending.begin(), maintenance.pending.end());
 	return nodes;
 }
 
-void tookMaintenance(SceneView& view) {
+static void tookMaintenance(SceneView& view) {
 	Maintenance& maintenance = view.maintenance;
 	maintenance.thread.join();
 	maintenance.done = false;
@@ -141,7 +141,7 @@ void finishMaintenance(SceneView& view) {
 	}
 }
 
-void keptPending(Maintenance& maintenance, const AskedNodes& asks) {
+static void keptPending(Maintenance& maintenance, const AskedNodes& asks) {
 	for (std::size_t k = 0; k < asks.nodes.size(); ++k) {
 		if (maintenance.pendingSet.insert(asks.nodes[k]).second) {
 			(k < asks.near ? maintenance.pendingNear : maintenance.pending).push_back(asks.nodes[k]);
@@ -149,21 +149,21 @@ void keptPending(Maintenance& maintenance, const AskedNodes& asks) {
 	}
 }
 
-bool sameView(const Camera& a, const Camera& b) {
+static bool sameView(const Camera& a, const Camera& b) {
 	return a.eye.x == b.eye.x && a.eye.y == b.eye.y && a.eye.z == b.eye.z && a.target.x == b.target.x && a.target.y == b.target.y && a.target.z == b.target.z && a.fov == b.fov;
 }
 
-bool loadDue(const SceneView& view, double time) {
+static bool loadDue(const SceneView& view, double time) {
 	return view.maintenance.reloadWanted || (view.scene.timed && view.scene.error.empty() && time != view.maintenance.loadedTime);
 }
 
-bool maintenanceDue(const SceneView& view, const TreeStep& step, bool moved) {
+static bool maintenanceDue(const SceneView& view, const TreeStep& step, bool moved) {
 	const Maintenance& maintenance = view.maintenance;
 	const bool afterMoving         = moved && maintenance.framesSince >= maintenanceAfterMoving;
 	return step.forced || maintenance.first || afterMoving || maintenance.framesSince >= maintenanceAtLeast || loadDue(view, step.time);
 }
 
-void beganMaintenance(SceneView& view, const TreeStep& step, bool moved) {
+static void beganMaintenance(SceneView& view, const TreeStep& step, bool moved) {
 	Maintenance& maintenance     = view.maintenance;
 	const MaintenanceOrder order = {
 		.view         = shownCamera(view, step),
@@ -185,7 +185,7 @@ void beganMaintenance(SceneView& view, const TreeStep& step, bool moved) {
 	}
 }
 
-void writtenFrame(const SceneView& view, const Camera& camera) {
+static void writtenFrame(const SceneView& view, const Camera& camera) {
 	const FrameInput input = {
 		.place      = view.maintenance.place,
 		.camera     = camera,
@@ -205,7 +205,7 @@ Camera shownCamera(const SceneView& view, const TreeStep& step) {
 	return step.flown.value_or(view.scene.camera);
 }
 
-AskedNodes keptWhileMaintained(SceneView& view, const TreeStep& step, const AskedNodes& asks) {
+static AskedNodes keptWhileMaintained(SceneView& view, const TreeStep& step, const AskedNodes& asks) {
 	setViewed(*view.link, shownCamera(view, step));
 	keptPending(view.maintenance, asks);
 	writtenFrame(view, shownCamera(view, step));

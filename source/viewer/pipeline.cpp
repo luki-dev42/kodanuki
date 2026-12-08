@@ -38,7 +38,7 @@ const std::uint32_t flatLightShader[] = {
 #include "flat_light.spv.inc"
 };
 
-std::vector<VkDescriptorSetLayoutBinding> layoutBindings(const std::vector<VkDescriptorType>& types) {
+static std::vector<VkDescriptorSetLayoutBinding> layoutBindings(const std::vector<VkDescriptorType>& types) {
 	std::vector<VkDescriptorSetLayoutBinding> bindings;
 	for (std::uint32_t binding = 0; binding < types.size(); ++binding) {
 		const VkDescriptorSetLayoutBinding described = {
@@ -53,7 +53,7 @@ std::vector<VkDescriptorSetLayoutBinding> layoutBindings(const std::vector<VkDes
 	return bindings;
 }
 
-VkDescriptorSetLayout createdSetLayout(const Device& device, const std::vector<VkDescriptorType>& types) {
+static VkDescriptorSetLayout createdSetLayout(const Device& device, const std::vector<VkDescriptorType>& types) {
 	const std::vector<VkDescriptorSetLayoutBinding> bindings = layoutBindings(types);
 	const VkDescriptorSetLayoutCreateInfo info               = {
 		.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
@@ -67,7 +67,7 @@ VkDescriptorSetLayout createdSetLayout(const Device& device, const std::vector<V
 	return layout;
 }
 
-VkPipelineLayout createdPipelineLayout(const Device& device, VkDescriptorSetLayout setLayout, std::uint32_t pushBytes) {
+static VkPipelineLayout createdPipelineLayout(const Device& device, VkDescriptorSetLayout setLayout, std::uint32_t pushBytes) {
 	const VkPushConstantRange push = {
 		.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
 		.offset     = 0,
@@ -87,7 +87,7 @@ VkPipelineLayout createdPipelineLayout(const Device& device, VkDescriptorSetLayo
 	return layout;
 }
 
-VkShaderModule createdShaderModule(const Device& device, std::span<const std::uint32_t> words) {
+static VkShaderModule createdShaderModule(const Device& device, std::span<const std::uint32_t> words) {
 	const VkShaderModuleCreateInfo info = {
 		.sType    = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
 		.pNext    = nullptr,
@@ -100,7 +100,7 @@ VkShaderModule createdShaderModule(const Device& device, std::span<const std::ui
 	return module;
 }
 
-VkPipeline createdPipeline(const Device& device, std::span<const std::uint32_t> words, VkPipelineLayout layout) {
+static VkPipeline createdPipeline(const Device& device, std::span<const std::uint32_t> words, VkPipelineLayout layout) {
 	const VkShaderModule module            = createdShaderModule(device, words);
 	const VkComputePipelineCreateInfo info = {
 		.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
@@ -126,7 +126,7 @@ VkPipeline createdPipeline(const Device& device, std::span<const std::uint32_t> 
 	return pipeline;
 }
 
-std::vector<VkDescriptorPoolSize> poolSizes(const std::vector<VkDescriptorType>& types) {
+static std::vector<VkDescriptorPoolSize> poolSizes(const std::vector<VkDescriptorType>& types) {
 	std::vector<VkDescriptorPoolSize> sizes;
 	for (const VkDescriptorType type : types) {
 		const VkDescriptorPoolSize size = {
@@ -138,7 +138,7 @@ std::vector<VkDescriptorPoolSize> poolSizes(const std::vector<VkDescriptorType>&
 	return sizes;
 }
 
-VkDescriptorPool createdDescriptorPool(const Device& device, const std::vector<VkDescriptorType>& types) {
+static VkDescriptorPool createdDescriptorPool(const Device& device, const std::vector<VkDescriptorType>& types) {
 	const std::vector<VkDescriptorPoolSize> sizes = poolSizes(types);
 	const VkDescriptorPoolCreateInfo info         = {
 		.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
@@ -153,7 +153,7 @@ VkDescriptorPool createdDescriptorPool(const Device& device, const std::vector<V
 	return pool;
 }
 
-VkDescriptorSet allocatedSet(const Device& device, VkDescriptorPool pool, VkDescriptorSetLayout setLayout) {
+static VkDescriptorSet allocatedSet(const Device& device, VkDescriptorPool pool, VkDescriptorSetLayout setLayout) {
 	const VkDescriptorSetAllocateInfo info = {
 		.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
 		.pNext              = nullptr,

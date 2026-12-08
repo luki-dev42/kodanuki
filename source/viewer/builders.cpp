@@ -33,15 +33,15 @@ Builders idleBuilders() {
 	};
 }
 
-const Tree& linkedTree(const Link& link) {
+static const Tree& linkedTree(const Link& link) {
 	return link.built->tree;
 }
 
-std::uint8_t nodeStateOf(const Tree& tree, std::uint32_t node) {
+static std::uint8_t nodeStateOf(const Tree& tree, std::uint32_t node) {
 	return std::atomic_ref<const std::uint8_t>(tree.nodes[node].state).load(std::memory_order_acquire);
 }
 
-bool builtState(std::uint8_t state) {
+static bool builtState(std::uint8_t state) {
 	const NodeState node = NodeState(state);
 	return node == NodeState::Loose || node == NodeState::Fine || node == NodeState::Forwarded;
 }
@@ -50,7 +50,7 @@ bool nodeBuilt(const Tree& tree, std::uint32_t node) {
 	return builtState(nodeStateOf(tree, node));
 }
 
-bool namedByParent(const Tree& tree, std::uint32_t node) {
+static bool namedByParent(const Tree& tree, std::uint32_t node) {
 	const NodeRecord& record = tree.growth->records[node];
 	if (record.parent == noNode) {
 		return tree.root.kind == CellKind::Branch && tree.root.payload == node;
@@ -62,7 +62,7 @@ bool namedByParent(const Tree& tree, std::uint32_t node) {
 	return slotKind(parent, record.slot) == CellKind::Branch && slotPayload(parent, record.slot) == node;
 }
 
-bool stillAsked(const Link& link, std::uint32_t node, bool sharp) {
+static bool stillAsked(const Link& link, std::uint32_t node, bool sharp) {
 	const Tree& tree = linkedTree(link);
 	if (node >= tree.nodes.size() || node >= tree.growth->records.size()) {
 		return false;
@@ -74,7 +74,7 @@ bool stillAsked(const Link& link, std::uint32_t node, bool sharp) {
 	return namedByParent(tree, node);
 }
 
-double farthestAlong(const math::Vector& normal, const Box& box, const math::Vector& eye) {
+static double farthestAlong(const math::Vector& normal, const Box& box, const math::Vector& eye) {
 	const double x = (normal.x > 0 ? box.axes[0].upper : box.axes[0].lower) - eye.x;
 	const double y = (normal.y > 0 ? box.axes[1].upper : box.axes[1].lower) - eye.y;
 	const double z = (normal.z > 0 ? box.axes[2].upper : box.axes[2].lower) - eye.z;
@@ -100,7 +100,7 @@ bool boxInPyramid(const ViewPyramid& view, const Box& box) {
 	});
 }
 
-std::vector<std::uint32_t> unbuiltInView(Link& link, std::uint32_t opened) {
+static std::vector<std::uint32_t> unbuiltInView(Link& link, std::uint32_t opened) {
 	const Tree& tree = linkedTree(link);
 	std::vector<std::uint32_t> found;
 	if (opened >= tree.nodes.size() || !builtState(nodeStateOf(tree, opened))) {
@@ -118,7 +118,7 @@ std::vector<std::uint32_t> unbuiltInView(Link& link, std::uint32_t opened) {
 	return found;
 }
 
-double boxDistance(const Box& box, const math::Vector& point) {
+static double boxDistance(const Box& box, const math::Vector& point) {
 	const double x = std::max({ box.axes[0].lower - point.x, 0.0, point.x - box.axes[0].upper });
 	const double y = std::max({ box.axes[1].lower - point.y, 0.0, point.y - box.axes[1].upper });
 	const double z = std::max({ box.axes[2].lower - point.z, 0.0, point.z - box.axes[2].upper });
@@ -147,19 +147,19 @@ void queueChased(Link& link, const std::vector<std::uint32_t>& nodes) {
 	builders.wake.notify_all();
 }
 
-bool nothingQueued(const Builders& builders) {
+static bool nothingQueued(const Builders& builders) {
 	return builders.queue.empty() && builders.chased.empty() && builders.shadowed.empty();
 }
 
-bool buildersIdle(const Builders& builders) {
+static bool buildersIdle(const Builders& builders) {
 	return builders.busy == 0 && nothingQueued(builders);
 }
 
-bool itemWaits(const Builders& builders) {
+static bool itemWaits(const Builders& builders) {
 	return builders.closing || (!builders.paused && !nothingQueued(builders));
 }
 
-std::uint64_t frontTaken(std::deque<std::uint64_t>& from) {
+static std::uint64_t frontTaken(std::deque<std::uint64_t>& from) {
 	const std::uint64_t item = from.front();
 	from.pop_front();
 	return item;
@@ -181,7 +181,7 @@ std::uint64_t takenItem(Builders& builders) {
 	return item;
 }
 
-void builtItem(Link& link, std::uint64_t item) {
+static void builtItem(Link& link, std::uint64_t item) {
 	const std::uint32_t node = std::uint32_t(item) & nodeBits;
 	const bool sharp         = (std::uint32_t(item) & sharpBit) != 0;
 	if (!stillAsked(link, node, sharp)) {
@@ -193,7 +193,7 @@ void builtItem(Link& link, std::uint64_t item) {
 	}
 }
 
-void finishedItem(Builders& builders, std::uint64_t item) {
+static void finishedItem(Builders& builders, std::uint64_t item) {
 	const std::lock_guard held(builders.lock);
 	builders.busy -= 1;
 	builders.queued.erase(std::uint32_t(item));
@@ -202,7 +202,7 @@ void finishedItem(Builders& builders, std::uint64_t item) {
 	}
 }
 
-void buildLoop(Link& link) {
+static void buildLoop(Link& link) {
 	Builders& builders = link.builders;
 	while (true) {
 		std::unique_lock held(builders.lock);

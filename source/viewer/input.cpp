@@ -2,7 +2,7 @@
 
 namespace kodanuki::viewer {
 
-WindowInput quietInput() {
+static WindowInput quietInput() {
 	return WindowInput {
 		.closed   = false,
 		.resized  = false,
@@ -15,14 +15,14 @@ WindowInput quietInput() {
 	};
 }
 
-WindowInput mouseButtonInput(SDL_Window* window, const SDL_MouseButtonEvent& button, const WindowInput& input) {
+static WindowInput mouseButtonInput(SDL_Window* window, const SDL_MouseButtonEvent& button, const WindowInput& input) {
 	if (button.button == SDL_BUTTON_RIGHT) {
 		SDL_SetWindowRelativeMouseMode(window, button.down);
 	}
 	return input;
 }
 
-WindowInput mouseMotionInput(const SDL_MouseMotionEvent& motion, const WindowInput& input) {
+static WindowInput mouseMotionInput(const SDL_MouseMotionEvent& motion, const WindowInput& input) {
 	if ((motion.state & SDL_BUTTON_RMASK) == 0) {
 		return input;
 	}
@@ -32,21 +32,21 @@ WindowInput mouseMotionInput(const SDL_MouseMotionEvent& motion, const WindowInp
 	return moved;
 }
 
-WindowInput wheelInput(const SDL_MouseWheelEvent& wheel, const WindowInput& input) {
+static WindowInput wheelInput(const SDL_MouseWheelEvent& wheel, const WindowInput& input) {
 	const float direction = wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.0f : 1.0f;
 	WindowInput turned    = input;
 	turned.steering.wheel += wheel.y * direction;
 	return turned;
 }
 
-std::optional<FrameView> chosenView(SDL_Keycode key, const std::optional<FrameView>& view) {
+static std::optional<FrameView> chosenView(SDL_Keycode key, const std::optional<FrameView>& view) {
 	if (key == SDLK_1) {
 		return FrameView::Steps;
 	}
 	return key == SDLK_2 ? std::optional<FrameView>(FrameView::Normals) : view;
 }
 
-WindowInput keyInput(const SDL_KeyboardEvent& key, const WindowInput& input) {
+static WindowInput keyInput(const SDL_KeyboardEvent& key, const WindowInput& input) {
 	WindowInput pressed = input;
 	pressed.closed      = input.closed || key.key == SDLK_ESCAPE;
 	pressed.reload      = input.reload || (key.key == SDLK_R && !key.repeat);
@@ -57,19 +57,19 @@ WindowInput keyInput(const SDL_KeyboardEvent& key, const WindowInput& input) {
 	return pressed;
 }
 
-WindowInput closedInput(const WindowInput& input) {
+static WindowInput closedInput(const WindowInput& input) {
 	WindowInput closed = input;
 	closed.closed      = true;
 	return closed;
 }
 
-WindowInput resizedInput(const WindowInput& input) {
+static WindowInput resizedInput(const WindowInput& input) {
 	WindowInput resized = input;
 	resized.resized     = true;
 	return resized;
 }
 
-WindowInput eventInput(SDL_Window* window, const SDL_Event& event, const WindowInput& input) {
+static WindowInput eventInput(SDL_Window* window, const SDL_Event& event, const WindowInput& input) {
 	switch (event.type) {
 		case SDL_EVENT_QUIT: return closedInput(input);
 		case SDL_EVENT_WINDOW_CLOSE_REQUESTED: return closedInput(input);
@@ -83,11 +83,11 @@ WindowInput eventInput(SDL_Window* window, const SDL_Event& event, const WindowI
 	return input;
 }
 
-bool heldKey(const bool* keys, SDL_Scancode first, SDL_Scancode second) {
+static bool heldKey(const bool* keys, SDL_Scancode first, SDL_Scancode second) {
 	return keys[first] || keys[second];
 }
 
-Steering heldSteering(const Steering& steering) {
+static Steering heldSteering(const Steering& steering) {
 	const bool* keys = SDL_GetKeyboardState(nullptr);
 	Steering held    = steering;
 	held.forward     = keys[SDL_SCANCODE_W];

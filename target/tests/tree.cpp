@@ -54,11 +54,11 @@ struct Tally {
 	std::size_t after;
 };
 
-Spot leafOrigin(const Leaf& leaf) {
+static Spot leafOrigin(const Leaf& leaf) {
 	return { leaf.placement.origin[0], leaf.placement.origin[1], leaf.placement.origin[2] };
 }
 
-std::vector<Spot> nodeCentres(const Scene& scene, std::uint32_t index) {
+static std::vector<Spot> nodeCentres(const Scene& scene, std::uint32_t index) {
 	const Node& node = scene.nodes[index];
 	if (node.join == Join::Leaf) {
 		return { leafOrigin(scene.leaves[node.leaf]) };
@@ -71,7 +71,7 @@ std::vector<Spot> nodeCentres(const Scene& scene, std::uint32_t index) {
 	return centres;
 }
 
-Sampler samplerFor(const std::vector<Spot>& centres, double spread) {
+static Sampler samplerFor(const std::vector<Spot>& centres, double spread) {
 	return Sampler {
 		.random  = std::mt19937(11),
 		.centres = centres,
@@ -79,7 +79,7 @@ Sampler samplerFor(const std::vector<Spot>& centres, double spread) {
 	};
 }
 
-std::vector<Spot> sceneCentres(const Scene& scene) {
+static std::vector<Spot> sceneCentres(const Scene& scene) {
 	std::vector<Spot> centres;
 	for (const Leaf& leaf : scene.leaves) {
 		centres.push_back(leafOrigin(leaf));
@@ -87,23 +87,23 @@ std::vector<Spot> sceneCentres(const Scene& scene) {
 	return centres;
 }
 
-Spot nearSpot(Sampler& sampler) {
+static Spot nearSpot(Sampler& sampler) {
 	std::uniform_int_distribution<std::size_t> pick(0, sampler.centres.size() - 1);
 	std::uniform_real_distribution<double> offset(-sampler.spread, sampler.spread);
 	const Spot& centre = sampler.centres[pick(sampler.random)];
 	return { centre[0] + offset(sampler.random), centre[1] + offset(sampler.random), centre[2] + offset(sampler.random) };
 }
 
-double insideSpan(Sampler& sampler, const math::Interval& span) {
+static double insideSpan(Sampler& sampler, const math::Interval& span) {
 	std::uniform_real_distribution<double> unit(0, 1);
 	return span.lower + (span.upper - span.lower) * unit(sampler.random);
 }
 
-Spot insideBox(Sampler& sampler, const Box& box) {
+static Spot insideBox(Sampler& sampler, const Box& box) {
 	return { insideSpan(sampler, box.axes[0]), insideSpan(sampler, box.axes[1]), insideSpan(sampler, box.axes[2]) };
 }
 
-double programAt(const Program& program, const Spot& p) {
+static double programAt(const Program& program, const Spot& p) {
 	std::vector<double> registers;
 
 	const Probe probe = {
@@ -114,7 +114,7 @@ double programAt(const Program& program, const Spot& p) {
 	return programDistance(program, probe);
 }
 
-double nodeAt(const Scene& scene, std::uint32_t node, const Spot& p) {
+static double nodeAt(const Scene& scene, std::uint32_t node, const Spot& p) {
 	std::vector<double> registers;
 
 	const Probe probe = {
@@ -125,7 +125,7 @@ double nodeAt(const Scene& scene, std::uint32_t node, const Spot& p) {
 	return nodeDistance(scene, node, probe);
 }
 
-void checkObjectPrograms(const char* path) {
+static void checkObjectPrograms(const char* path) {
 	const SceneFile file = sceneOrExit(path);
 	const Scene& scene   = file.scene;
 	Sampler sampler      = samplerFor(sceneCentres(scene), 0.6);
@@ -147,7 +147,7 @@ void checkObjectPrograms(const char* path) {
 	checkNear(agreement);
 }
 
-math::Interval cellSpan(double coordinate, double size) {
+static math::Interval cellSpan(double coordinate, double size) {
 	const double lower = std::floor(coordinate / size) * size;
 	return math::Interval {
 		.lower = lower,
@@ -161,7 +161,7 @@ Box cellAround(const Spot& p, double size) {
 	};
 }
 
-bool agreesWithOccupancy(Occupancy occupancy, double value) {
+static bool agreesWithOccupancy(Occupancy occupancy, double value) {
 	switch (occupancy) {
 		case Occupancy::Empty: return value > 0;
 		case Occupancy::Filled: return value < 0;
@@ -171,7 +171,7 @@ bool agreesWithOccupancy(Occupancy occupancy, double value) {
 	return true;
 }
 
-void checkLevel(Tally& tally, Sampler& sampler, const Level& level) {
+static void checkLevel(Tally& tally, Sampler& sampler, const Level& level) {
 	tally.empty += level.cut.occupancy == Occupancy::Empty ? 1 : 0;
 	tally.filled += level.cut.occupancy == Occupancy::Filled ? 1 : 0;
 	tally.before += level.whole.steps.size();
@@ -184,7 +184,7 @@ void checkLevel(Tally& tally, Sampler& sampler, const Level& level) {
 	}
 }
 
-void checkCutChain(std::vector<Tally>& tallies, Sampler& sampler, const Program& whole) {
+static void checkCutChain(std::vector<Tally>& tallies, Sampler& sampler, const Program& whole) {
 	const double sizes[3] = { 1, 0.25, 0.0625 };
 	const Spot p          = nearSpot(sampler);
 	Program parent        = whole;
@@ -203,7 +203,7 @@ void checkCutChain(std::vector<Tally>& tallies, Sampler& sampler, const Program&
 	}
 }
 
-Tally emptyTally() {
+static Tally emptyTally() {
 	return Tally {
 		.worst  = 0,
 		.empty  = 0,
@@ -214,7 +214,7 @@ Tally emptyTally() {
 	};
 }
 
-void checkCuts() {
+static void checkCuts() {
 	const SceneFile file = sceneOrExit("scenes/chess-board.sdf");
 	std::vector<Tally> tallies(3, emptyTally());
 	for (std::uint32_t i = 0; i < file.scene.objectPrograms.size(); ++i) {
@@ -231,20 +231,20 @@ void checkCuts() {
 	check(tallies[2].empty > 0 && tallies[2].filled > 0, "small cells are found empty and filled");
 }
 
-math::Interval pointAt(double x) {
+static math::Interval pointAt(double x) {
 	return math::Interval {
 		.lower = x,
 		.upper = x,
 	};
 }
 
-Box boxAt(const Spot& p, const Spot& shift) {
+static Box boxAt(const Spot& p, const Spot& shift) {
 	return Box {
 		.axes = { pointAt(p[0] - shift[0]), pointAt(p[1] - shift[1]), pointAt(p[2] - shift[2]) },
 	};
 }
 
-Box grownBox(const Box& box, const Spot& grow) {
+static Box grownBox(const Box& box, const Spot& grow) {
 	Box grown = box;
 	for (int axis = 0; axis < 3; ++axis) {
 		grown.axes[axis].lower -= grow[axis];
@@ -253,7 +253,7 @@ Box grownBox(const Box& box, const Spot& grow) {
 	return grown;
 }
 
-Spot lensDirection(const Lens& lens, double u, double v) {
+static Spot lensDirection(const Lens& lens, double u, double v) {
 	Spot d = { 0, 0, 0 };
 	for (int axis = 0; axis < 3; ++axis) {
 		d[axis] = math::component(lens.forward, axis) + math::component(lens.right, axis) * u * lens.reach * lens.width / lens.height + math::component(lens.up, axis) * v * lens.reach;
@@ -261,7 +261,7 @@ Spot lensDirection(const Lens& lens, double u, double v) {
 	return d;
 }
 
-void checkFocusOnView() {
+static void checkFocusOnView() {
 	const SceneFile file = sceneOrExit(writeScene("view", R"(
 		render {
 			width  = 64;
@@ -317,7 +317,7 @@ void checkFocusOnView() {
 	check(cellBeyond(detail.screen, back) && cellBeyond(detail.screen, out) && cellTolerance(detail, out) > 10 * seen, "cells behind the eye or beside the frame are unseen and held looser");
 }
 
-Program sphereProgram() {
+static Program sphereProgram() {
 	const SceneFile file = sceneOrExit(writeScene("patch", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -329,13 +329,13 @@ Program sphereProgram() {
 	return file.scene.objectPrograms[0];
 }
 
-Box cubeAt(const Spot& lower, double size) {
+static Box cubeAt(const Spot& lower, double size) {
 	return Box {
 		.axes = { math::Interval { .lower = lower[0], .upper = lower[0] + size }, math::Interval { .lower = lower[1], .upper = lower[1] + size }, math::Interval { .lower = lower[2], .upper = lower[2] + size } },
 	};
 }
 
-double patchAtWorld(const Patch& patch, const Box& box, const Spot& p) {
+static double patchAtWorld(const Patch& patch, const Box& box, const Spot& p) {
 	double u[3];
 	for (int axis = 0; axis < 3; ++axis) {
 		u[axis] = (p[std::size_t(axis)] - box.axes[axis].lower) / (box.axes[axis].upper - box.axes[axis].lower);
@@ -343,7 +343,7 @@ double patchAtWorld(const Patch& patch, const Box& box, const Spot& p) {
 	return patchValue(patch, u);
 }
 
-void checkPatchFit() {
+static void checkPatchFit() {
 	const std::vector<Program> programs                      = { sphereProgram() };
 	const std::vector<std::shared_ptr<const Program>> shared = { std::make_shared<const Program>(programs[0]) };
 	const Box box                                            = cubeAt({ 0.55, 0.55, 0.55 }, 0.05);
@@ -394,7 +394,7 @@ void checkPatchFit() {
 	check(gap <= 10 * double(fitted.patch.step + neighbour.patch.step), "two patches of one size read the same field on the face they share, up to their rounding");
 }
 
-double zeroAlongW(const Patch& patch, double u, double v) {
+static double zeroAlongW(const Patch& patch, double u, double v) {
 	for (int k = 0; k < 200; ++k) {
 		double low        = k / 200.0;
 		double high       = (k + 1) / 200.0;
@@ -415,7 +415,7 @@ double zeroAlongW(const Patch& patch, double u, double v) {
 	return -1;
 }
 
-void checkPatchSlab() {
+static void checkPatchSlab() {
 	const std::vector<std::shared_ptr<const Program>> programs = { std::make_shared<const Program>(sphereProgram()) };
 	const Box box                                              = cubeAt({ 0.5, 0.5, 0.55 }, 0.1);
 
@@ -443,13 +443,13 @@ void checkPatchSlab() {
 	check(zeros > 100 && slab.stray < 0.01 && outside == 0, "every zero of a patch lies within its slab's stray of the slab's plane");
 }
 
-double quadricAt(const std::vector<float>& f, const double* u) {
+static double quadricAt(const std::vector<float>& f, const double* u) {
 	const double square = f[0] * u[0] * u[0] + f[1] * u[1] * u[1] + f[2] * u[2] * u[2];
 	const double cross  = f[3] * u[0] * u[1] + f[4] * u[0] * u[2] + f[5] * u[1] * u[2];
 	return square + cross + f[6] * u[0] + f[7] * u[1] + f[8] * u[2] + f[9];
 }
 
-double ringAt(const std::vector<float>& f, const double* u) {
+static double ringAt(const std::vector<float>& f, const double* u) {
 	double v[3];
 	for (int k = 0; k < 3; ++k) {
 		v[k] = f[std::size_t(k)] + f[std::size_t(3 + k)] * u[0] + f[std::size_t(6 + k)] * u[1] + f[std::size_t(9 + k)] * u[2];
@@ -466,7 +466,7 @@ struct SlabCount {
 	int wrong;
 };
 
-std::vector<float> randomQuadric(std::mt19937& random) {
+static std::vector<float> randomQuadric(std::mt19937& random) {
 	std::uniform_real_distribution<float> coefficient(-1, 1);
 	std::vector<float> f;
 	for (int k = 0; k < 10; ++k) {
@@ -475,7 +475,7 @@ std::vector<float> randomQuadric(std::mt19937& random) {
 	return f;
 }
 
-std::vector<float> randomRing(std::mt19937& random) {
+static std::vector<float> randomRing(std::mt19937& random) {
 	std::uniform_real_distribution<float> origin(-1.2f, 1.2f);
 	std::uniform_real_distribution<float> axis(-0.4f, 0.4f);
 	std::uniform_real_distribution<float> minor(0.1f, 0.5f);
@@ -488,7 +488,7 @@ std::vector<float> randomRing(std::mt19937& random) {
 	return f;
 }
 
-void countSlab(SlabCount& count, const Slab& slab, double value, const double* u) {
+static void countSlab(SlabCount& count, const Slab& slab, double value, const double* u) {
 	const double plane = slab.slope[0] * u[0] + slab.slope[1] * u[1] + slab.slope[2] * u[2] + slab.offset;
 	if (std::abs(plane) <= slab.stray) {
 		return;
@@ -497,7 +497,7 @@ void countSlab(SlabCount& count, const Slab& slab, double value, const double* u
 	count.wrong += (plane > 0) == (value > 0) ? 0 : 1;
 }
 
-void checkFaceSlabs() {
+static void checkFaceSlabs() {
 	std::mt19937 random(31);
 	std::uniform_real_distribution<double> widened(-slabReach, 1 + slabReach);
 
@@ -540,7 +540,7 @@ Tree openedTree(const LazyInput& input) {
 	return tree;
 }
 
-Tree passedTree(const Passing& passing) {
+static Tree passedTree(const Passing& passing) {
 	const ObjectBoxes boxes = objectBoxes(passing.scene, 8);
 
 	const LazyInput input = {
@@ -610,7 +610,7 @@ std::vector<PassMember> passesWithoutFaceSlabs() {
 	return passes;
 }
 
-CellPrograms allObjects(const std::vector<Program>& programs) {
+static CellPrograms allObjects(const std::vector<Program>& programs) {
 	CellPrograms cell = {
 		.objects  = {},
 		.programs = {},
@@ -629,7 +629,7 @@ struct Asked {
 	bool deeper;
 };
 
-Plan classified(const std::vector<Program>& programs, const Asked& asked) {
+static Plan classified(const std::vector<Program>& programs, const Asked& asked) {
 	const CellPrograms cell = allObjects(programs);
 	const std::vector<ObjectSlot> slots;
 
@@ -646,11 +646,11 @@ Plan classified(const std::vector<Program>& programs, const Asked& asked) {
 	return classifyCell(query);
 }
 
-bool hasPatchFace(const Plan& plan) {
+static bool hasPatchFace(const Plan& plan) {
 	return plan.kind == CellKind::Surface && !plan.patched && runHeader(plan.run[0]).patches != 0;
 }
 
-void checkClassifySphere() {
+static void checkClassifySphere() {
 	const std::vector<Program> programs = { sphereProgram() };
 
 	const Asked asked = {
@@ -664,7 +664,7 @@ void checkClassifySphere() {
 	check(plan.kind == CellKind::Surface && !plan.patched && plan.leafKind == LeafKind::Held && header.count == 1 && faceKind(header, 0) == FaceKind::Quadric, "a cell on a sphere is one proven quadric face");
 }
 
-int unprovenFaces(const std::vector<Program>& programs, const Asked& asked) {
+static int unprovenFaces(const std::vector<Program>& programs, const Asked& asked) {
 	const CellCut cut = cutCell(allObjects(programs), asked.box);
 
 	const Cell cell = {
@@ -680,7 +680,7 @@ int unprovenFaces(const std::vector<Program>& programs, const Asked& asked) {
 	return unproven;
 }
 
-void checkClassifyBlend() {
+static void checkClassifyBlend() {
 	const SceneFile file = sceneOrExit(writeScene("blend", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -716,7 +716,7 @@ void checkClassifyBlend() {
 	check(patched > 0 && wrong == 0, "a smooth join keeps a patch face where its Taylor quadric is not proven");
 }
 
-void checkClassifyCrowded() {
+static void checkClassifyCrowded() {
 	const SceneFile file = sceneOrExit(writeScene("crowd", R"(
 		surface box(size) {
 			let q = abs(p) - size / 2;
@@ -743,7 +743,7 @@ void checkClassifyCrowded() {
 	check(floor.kind == CellKind::Surface && floor.patched && floor.leafKind == LeafKind::Floor, "a crowded cell at the depth cap is a floor leaf of one patch");
 }
 
-int foreignPaints(const std::vector<Program>& programs, const Box& box) {
+static int foreignPaints(const std::vector<Program>& programs, const Box& box) {
 	const CellPrograms cell = allObjects(programs);
 	const std::vector<ObjectSlot> slots;
 
@@ -774,7 +774,7 @@ int foreignPaints(const std::vector<Program>& programs, const Box& box) {
 	return foreign;
 }
 
-void checkOwnedPaint() {
+static void checkOwnedPaint() {
 	const SceneFile file = sceneOrExit(writeScene("dome", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -803,7 +803,7 @@ void checkOwnedPaint() {
 	check(foreign == 0, "a face one program gives alone, seen only in a sliver of its cell above a floor, wears that program's paint, not the floor's");
 }
 
-void checkPhantomFaces() {
+static void checkPhantomFaces() {
 	const SceneFile file = sceneOrExit(writeScene("phantom", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -874,7 +874,7 @@ void checkPhantomFaces() {
 	check(borders > 0 && missed == 0, "a ray inside a ball stops where it passes into a box set into the ball");
 }
 
-void checkPatchSkip() {
+static void checkPatchSkip() {
 	const SceneFile file = sceneOrExit(writeScene("facets", R"(
 		surface plane(normal, offset) {
 			return dot(p, normal) - offset;
@@ -900,7 +900,7 @@ void checkPatchSkip() {
 	check(narrow.kind == CellKind::Surface && narrow.patched && narrow.leafKind == LeafKind::Held, "a crowded cell under 16 tolerances wide keeps the patch that holds");
 }
 
-std::vector<float> sidedQuadric(std::mt19937& random, bool plane) {
+static std::vector<float> sidedQuadric(std::mt19937& random, bool plane) {
 	std::uniform_real_distribution<float> coefficient(-0.4f, 0.4f);
 	std::uniform_real_distribution<float> offset(-2, 2);
 	std::vector<float> f;
@@ -911,7 +911,7 @@ std::vector<float> sidedQuadric(std::mt19937& random, bool plane) {
 	return f;
 }
 
-std::vector<std::uint32_t> sidedRun(std::mt19937& random, std::uint32_t count) {
+static std::vector<std::uint32_t> sidedRun(std::mt19937& random, std::uint32_t count) {
 	RunHeader header = {
 		.count     = count,
 		.patches   = 0,
@@ -937,7 +937,7 @@ std::vector<std::uint32_t> sidedRun(std::mt19937& random, std::uint32_t count) {
 	return words;
 }
 
-std::vector<float> runFace(const std::vector<std::uint32_t>& run, std::uint32_t face) {
+static std::vector<float> runFace(const std::vector<std::uint32_t>& run, std::uint32_t face) {
 	const bool plane     = faceKind(runHeader(run[0]), face) == FaceKind::Plane;
 	const float* written = reinterpret_cast<const float*>(run.data() + faceOffsets(run.data())[face]);
 	std::vector<float> f(10, 0.0f);
@@ -945,7 +945,7 @@ std::vector<float> runFace(const std::vector<std::uint32_t>& run, std::uint32_t 
 	return f;
 }
 
-bool sampledInside(const std::vector<std::uint32_t>& run, const double* u) {
+static bool sampledInside(const std::vector<std::uint32_t>& run, const double* u) {
 	const std::uint32_t count = runHeader(run[0]).count;
 	std::uint32_t bits        = 0;
 	for (std::uint32_t face = 0; face < count; ++face) {
@@ -954,7 +954,7 @@ bool sampledInside(const std::vector<std::uint32_t>& run, const double* u) {
 	return count == 1 ? bits == 1 : ((run[1 + bits / 32] >> (bits % 32)) & 1u) != 0;
 }
 
-int surfacelessWrong(std::mt19937& random, const std::vector<std::uint32_t>& run) {
+static int surfacelessWrong(std::mt19937& random, const std::vector<std::uint32_t>& run) {
 	std::uniform_real_distribution<double> unit(0, 1);
 	const int side = surfacelessSide(run);
 	int wrong      = 0;
@@ -965,7 +965,7 @@ int surfacelessWrong(std::mt19937& random, const std::vector<std::uint32_t>& run
 	return wrong;
 }
 
-std::vector<std::uint32_t> onePlaneRun(float offset) {
+static std::vector<std::uint32_t> onePlaneRun(float offset) {
 	const RunHeader header = {
 		.count     = 1,
 		.patches   = 0,
@@ -978,7 +978,7 @@ std::vector<std::uint32_t> onePlaneRun(float offset) {
 	return { runHeaderWord(header), std::bit_cast<std::uint32_t>(0.0f), std::bit_cast<std::uint32_t>(0.0f), std::bit_cast<std::uint32_t>(1.0f), std::bit_cast<std::uint32_t>(offset) };
 }
 
-void checkSurfaceless() {
+static void checkSurfaceless() {
 	std::mt19937 random(11);
 	int proven[3] = { 0, 0, 0 };
 	int single    = 0;
@@ -996,7 +996,7 @@ void checkSurfaceless() {
 	check(surfacelessSide(onePlaneRun(-2)) == 2 && surfacelessSide(onePlaneRun(0.5)) == 1 && surfacelessSide(onePlaneRun(-0.5)) == 0, "a run of one face is filled where the face is negative, empty where positive, and unproven where it crosses");
 }
 
-bool sameSurface(const SurfaceLeaf& a, const SurfaceLeaf& b) {
+static bool sameSurface(const SurfaceLeaf& a, const SurfaceLeaf& b) {
 	return a.run == b.run && a.programs == b.programs && a.loosened == b.loosened && a.kind == b.kind;
 }
 
@@ -1005,21 +1005,21 @@ struct PackPair {
 	const Subtree& packed;
 };
 
-int nodeMismatches(const PackPair& pair, std::uint32_t cell, const PackedNode& node);
+static int nodeMismatches(const PackPair& pair, std::uint32_t cell, const PackedNode& node);
 
 struct NodeSlot {
 	const PackedNode& node;
 	int slot;
 };
 
-NodeSlot slotOf(const PackedNode& node, int slot) {
+static NodeSlot slotOf(const PackedNode& node, int slot) {
 	return NodeSlot {
 		.node = node,
 		.slot = slot,
 	};
 }
 
-int slotMismatches(const PackPair& pair, std::uint32_t cell, const NodeSlot& at) {
+static int slotMismatches(const PackPair& pair, std::uint32_t cell, const NodeSlot& at) {
 	const PackedNode& node = at.node;
 	const int slot         = at.slot;
 	const CellEntry& entry = pair.octree.cells[cell];
@@ -1037,7 +1037,7 @@ int slotMismatches(const PackPair& pair, std::uint32_t cell, const NodeSlot& at)
 	return 1;
 }
 
-int coarseMismatches(const PackPair& pair, std::uint32_t child, const NodeSlot& at) {
+static int coarseMismatches(const PackPair& pair, std::uint32_t child, const NodeSlot& at) {
 	const PackedNode& node = at.node;
 	const int octant       = at.slot;
 	const bool coarse      = ((node.coarse >> octant) & 1) != 0;
@@ -1055,7 +1055,7 @@ int coarseMismatches(const PackPair& pair, std::uint32_t child, const NodeSlot& 
 	return wrong;
 }
 
-int nodeMismatches(const PackPair& pair, std::uint32_t cell, const PackedNode& node) {
+static int nodeMismatches(const PackPair& pair, std::uint32_t cell, const PackedNode& node) {
 	int wrong = 0;
 	for (int octant = 0; octant < 8; ++octant) {
 		wrong += coarseMismatches(pair, pair.octree.cells[cell].payload + std::uint32_t(octant), slotOf(node, octant));
@@ -1066,7 +1066,7 @@ int nodeMismatches(const PackPair& pair, std::uint32_t cell, const PackedNode& n
 	return wrong;
 }
 
-void checkPackRoundTrip() {
+static void checkPackRoundTrip() {
 	const SceneFile file = sceneOrExit("scenes/chess-board.sdf");
 	const Region region  = sceneRegion(file.scene, file.shot, 4);
 	const Detail detail  = testDetail(file, region, defaultDetailMembers());
@@ -1096,7 +1096,7 @@ void checkPackRoundTrip() {
 	check(wrong == 0 && packed.surfaces.size() == octree.surfaces.size() && packed.solids.size() == octree.solids.size(), "a packed subtree holds every leaf of its octree at the slot its cell stands in");
 }
 
-void pushReference(const Tree& tree, const ProgramReference& reference, std::vector<std::uint32_t>& words) {
+static void pushReference(const Tree& tree, const ProgramReference& reference, std::vector<std::uint32_t>& words) {
 	words.push_back(std::uint32_t(reference.source));
 	words.push_back(referencedSlot(tree, reference));
 	if (reference.source != ProgramSource::Cut) {
@@ -1109,13 +1109,13 @@ void pushReference(const Tree& tree, const ProgramReference& reference, std::vec
 	words.insert(words.end(), tree.cutSteps.begin() + cut.first, tree.cutSteps.begin() + cut.first + 2 * (cut.ranges + cut.rerouted));
 }
 
-void pushList(const Tree& tree, std::uint32_t list, std::vector<std::uint32_t>& words) {
+static void pushList(const Tree& tree, std::uint32_t list, std::vector<std::uint32_t>& words) {
 	for (std::uint32_t k = 0; k < tree.lists[list].count; ++k) {
 		pushReference(tree, tree.references[tree.lists[list].first + k], words);
 	}
 }
 
-std::vector<std::uint32_t> leafWords(const Tree& tree, const PlacedLeaf& leaf) {
+static std::vector<std::uint32_t> leafWords(const Tree& tree, const PlacedLeaf& leaf) {
 	std::vector<std::uint32_t> words = { std::uint32_t(leaf.level), leaf.place[0], leaf.place[1], leaf.place[2], std::uint32_t(leaf.entry.kind) };
 	if (leaf.entry.kind == CellKind::Filled) {
 		pushList(tree, tree.solids[leaf.entry.payload].programs, words);
@@ -1130,7 +1130,7 @@ std::vector<std::uint32_t> leafWords(const Tree& tree, const PlacedLeaf& leaf) {
 	return words;
 }
 
-std::vector<std::vector<std::uint32_t>> sortedLeaves(const Tree& tree) {
+static std::vector<std::vector<std::uint32_t>> sortedLeaves(const Tree& tree) {
 	std::vector<std::vector<std::uint32_t>> leaves;
 	for (const PlacedLeaf& leaf : placedLeaves(tree)) {
 		leaves.push_back(leafWords(tree, leaf));
@@ -1139,11 +1139,11 @@ std::vector<std::vector<std::uint32_t>> sortedLeaves(const Tree& tree) {
 	return leaves;
 }
 
-bool sameTrees(const Tree& a, const Tree& b) {
+static bool sameTrees(const Tree& a, const Tree& b) {
 	return sortedLeaves(a) == sortedLeaves(b);
 }
 
-void checkDeterministic() {
+static void checkDeterministic() {
 	SceneFile file          = sceneOrExit("scenes/magic-cube.sdf");
 	file.shot.render.width  = 320;
 	file.shot.render.height = 200;
@@ -1153,7 +1153,7 @@ void checkDeterministic() {
 	check(one.tree.nodes.size() > 100 && sameTrees(one.tree, eight.tree), "a tree opened in full holds the same leaves to the bit on 1 and 8 threads");
 }
 
-Plan seamPlan(const std::vector<Program>& programs, const Box& box) {
+static Plan seamPlan(const std::vector<Program>& programs, const Box& box) {
 	const CellPrograms cell = allObjects(programs);
 	const std::vector<ObjectSlot> slots;
 
@@ -1170,12 +1170,12 @@ Plan seamPlan(const std::vector<Program>& programs, const Box& box) {
 	return classifyCell(query);
 }
 
-bool isSeamPair(const Plan& plan) {
+static bool isSeamPair(const Plan& plan) {
 	const RunHeader header = runHeader(plan.run.empty() ? 0 : plan.run[0]);
 	return plan.kind == CellKind::Surface && !plan.patched && plan.leafKind == LeafKind::Held && header.count == 2 && header.patches == 3 && plan.fitted.stray > 2e-4;
 }
 
-void checkSeamPair() {
+static void checkSeamPair() {
 	const Scene apart = sceneOrExit(writeScene("apart", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -1206,13 +1206,13 @@ void checkSeamPair() {
 	check(merged && shell, "a cell on the crease of a union of two objects, or of a cut inside one object, is a held pair of patches where one patch strays");
 }
 
-bool sameHit(const Hit& a, const Hit& b) {
+static bool sameHit(const Hit& a, const Hit& b) {
 	const bool where = a.distance == b.distance && a.point.x == b.point.x && a.point.y == b.point.y && a.point.z == b.point.z;
 	const bool what  = a.normal.x == b.normal.x && a.normal.y == b.normal.y && a.normal.z == b.normal.z && a.leaf == b.leaf;
 	return a.kind == b.kind && (a.kind == HitKind::Missed || (where && what && a.loosened == b.loosened && a.leafKind == b.leafKind));
 }
 
-Shared sharedHits(const SceneFile& file, const Tree& plain, const Tree& shared) {
+static Shared sharedHits(const SceneFile& file, const Tree& plain, const Tree& shared) {
 	const Lens lens = lensOf(file.shot.camera, file.shot.render);
 
 	const Geometry one = treeGeometry(file.scene, plain);
@@ -1235,7 +1235,7 @@ Shared sharedHits(const SceneFile& file, const Tree& plain, const Tree& shared) 
 	return tally;
 }
 
-Tree treeWith(const Passing& passing, const std::vector<PassMember>& passes) {
+static Tree treeWith(const Passing& passing, const std::vector<PassMember>& passes) {
 	const Passing asked = {
 		.scene  = passing.scene,
 		.detail = passing.detail,
@@ -1246,7 +1246,7 @@ Tree treeWith(const Passing& passing, const std::vector<PassMember>& passes) {
 	return passedTree(asked);
 }
 
-void checkSharedPasses() {
+static void checkSharedPasses() {
 	SceneFile file          = sceneOrExit("scenes/magic-cube.sdf");
 	file.shot.render.width  = 640;
 	file.shot.render.height = 400;
@@ -1272,7 +1272,7 @@ void checkSharedPasses() {
 	check(tally.hits > 10000 && tally.differ == 0 && shared < 0.75 * whole, "shared coefficients keep every hit to the bit in less memory");
 }
 
-void checkCutPass() {
+static void checkCutPass() {
 	SceneFile file          = sceneOrExit("scenes/chess-board.sdf");
 	file.shot.render.width  = 320;
 	file.shot.render.height = 200;
@@ -1296,7 +1296,7 @@ void checkCutPass() {
 	check(tally.hits > 10000 && tally.differ == 0 && !cuts.cuts.empty(), "cut programs keep every hit of the whole programs to the bit");
 }
 
-SceneFile hiddenBumpScene() {
+static SceneFile hiddenBumpScene() {
 	return sceneOrExit(writeScene("bump", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -1312,13 +1312,13 @@ SceneFile hiddenBumpScene() {
 	)"));
 }
 
-Detail leastDetail(const SceneFile& file, const Region& region) {
+static Detail leastDetail(const SceneFile& file, const Region& region) {
 	Detail detail = testDetail(file, region, {});
 	detail.least  = 1e-3;
 	return detail;
 }
 
-CellKind plannedKind(const Scene& scene, const Detail& detail) {
+static CellKind plannedKind(const Scene& scene, const Detail& detail) {
 	const Region region = {
 		.lower = { 0, 0, 0 },
 		.size  = { 0.5, 0.5, 0.5 },
@@ -1339,7 +1339,7 @@ CellKind plannedKind(const Scene& scene, const Detail& detail) {
 	return planCell(context, rootSprout(context, region)).kind;
 }
 
-void checkSplitHidden() {
+static void checkSplitHidden() {
 	const SceneFile file = hiddenBumpScene();
 
 	const Region unit = {
@@ -1355,7 +1355,7 @@ void checkSplitHidden() {
 	check(off == CellKind::Surface && on == CellKind::Branch, "a patch that holds a plane but misses a small sphere between its points splits where split_hidden_primitives is on");
 }
 
-Ray betweenSpots(const Spot& from, const Spot& to, bool sharp) {
+static Ray betweenSpots(const Spot& from, const Spot& to, bool sharp) {
 	const math::Vector origin = { from[0], from[1], from[2] };
 	const math::Vector target = { to[0], to[1], to[2] };
 	return Ray {
@@ -1368,7 +1368,7 @@ Ray betweenSpots(const Spot& from, const Spot& to, bool sharp) {
 	};
 }
 
-std::vector<Ray> lazyRays(const SceneFile& file, const Region& region, bool sharp) {
+static std::vector<Ray> lazyRays(const SceneFile& file, const Region& region, bool sharp) {
 	const Lens lens = lensOf(file.shot.camera, file.shot.render);
 	Sampler sampler = samplerFor({}, 0);
 	std::uniform_real_distribution<double> unit(0, 1);
@@ -1382,7 +1382,7 @@ std::vector<Ray> lazyRays(const SceneFile& file, const Region& region, bool shar
 	return rays;
 }
 
-std::vector<Hit> hitsOf(const Geometry& geometry, const std::vector<Ray>& rays) {
+static std::vector<Hit> hitsOf(const Geometry& geometry, const std::vector<Ray>& rays) {
 	std::vector<Hit> hits;
 	for (const Ray& ray : rays) {
 		hits.push_back(intersect(geometry, ray));
@@ -1390,7 +1390,7 @@ std::vector<Hit> hitsOf(const Geometry& geometry, const std::vector<Ray>& rays) 
 	return hits;
 }
 
-Shared differingHits(const std::vector<Hit>& a, const std::vector<Hit>& b) {
+static Shared differingHits(const std::vector<Hit>& a, const std::vector<Hit>& b) {
 	Shared tally = {
 		.differ = 0,
 		.hits   = 0,
@@ -1411,14 +1411,14 @@ struct LazyCase {
 	std::vector<PassMember> passes;
 };
 
-SceneFile smallScene(const char* path) {
+static SceneFile smallScene(const char* path) {
 	SceneFile file          = sceneOrExit(path);
 	file.shot.render.width  = 320;
 	file.shot.render.height = 200;
 	return file;
 }
 
-LazyCase lazyCase(const SceneFile& file) {
+static LazyCase lazyCase(const SceneFile& file) {
 	const ObjectBoxes boxes = objectBoxes(file.scene, 4);
 	const Region region     = boxedRegion(boxes.boxes, file.shot);
 	return LazyCase {
@@ -1430,7 +1430,7 @@ LazyCase lazyCase(const SceneFile& file) {
 	};
 }
 
-LazyInput lazyInput(const LazyCase& made) {
+static LazyInput lazyInput(const LazyCase& made) {
 	return LazyInput {
 		.scene     = made.file.scene,
 		.detail    = made.detail,
@@ -1448,7 +1448,7 @@ LazyInput lazyInput(const LazyCase& made) {
 	};
 }
 
-math::Vector gridPoint(const Box& box, int k) {
+static math::Vector gridPoint(const Box& box, int k) {
 	const int index[3] = { k % 16, k / 16 % 16, k / 256 };
 	double at[3]       = { 0, 0, 0 };
 	for (int axis = 0; axis < 3; ++axis) {
@@ -1458,11 +1458,11 @@ math::Vector gridPoint(const Box& box, int k) {
 	return { at[0], at[1], at[2] };
 }
 
-bool insideBox(const Box& box, const math::Vector& p) {
+static bool insideBox(const Box& box, const math::Vector& p) {
 	return box.axes[0].lower <= p.x && p.x <= box.axes[0].upper && box.axes[1].lower <= p.y && p.y <= box.axes[1].upper && box.axes[2].lower <= p.z && p.z <= box.axes[2].upper;
 }
 
-std::size_t pointsOutside(const Program& program, const Box& box) {
+static std::size_t pointsOutside(const Program& program, const Box& box) {
 	std::size_t outside = 0;
 	for (int k = 0; k < 4096; ++k) {
 		const math::Vector p = gridPoint(box, k);
@@ -1471,7 +1471,7 @@ std::size_t pointsOutside(const Program& program, const Box& box) {
 	return outside;
 }
 
-const char* blobScenePath() {
+static const char* blobScenePath() {
 	return writeScene("blob", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -1490,7 +1490,7 @@ const char* blobScenePath() {
 	)");
 }
 
-void checkObjectBoxes() {
+static void checkObjectBoxes() {
 	std::size_t outside = 0;
 	std::size_t open    = 0;
 	std::size_t objects = 0;
@@ -1509,7 +1509,7 @@ void checkObjectBoxes() {
 	check(open <= 1, "only the ground's half-space is unbounded");
 }
 
-void checkFarBoxes() {
+static void checkFarBoxes() {
 	const SceneFile file    = sceneOrExit(writeScene("far_boxes", R"(
 		surface plane(normal, offset) {
 			return dot(p, normal) - offset;
@@ -1539,7 +1539,7 @@ void checkFarBoxes() {
 	check(across.lower <= -6100 && across.lower > -6200 && across.upper >= 6100 && across.upper < 6200, "a ring beyond the first search cube is bounded closely");
 }
 
-void checkLazyHits() {
+static void checkLazyHits() {
 	const SceneFile file        = smallScene("scenes/chess-board.sdf");
 	const LazyCase made         = lazyCase(file);
 	const std::vector<Ray> rays = lazyRays(made.file, made.region, true);
@@ -1553,7 +1553,7 @@ void checkLazyHits() {
 	check(grown > 100 && grown < every, "a tree builds only the nodes its rays enter");
 }
 
-std::vector<std::vector<Hit>> hitsOnThreads(const Geometry& geometry, const std::vector<std::vector<Ray>>& rays) {
+static std::vector<std::vector<Hit>> hitsOnThreads(const Geometry& geometry, const std::vector<std::vector<Ray>>& rays) {
 	std::vector<std::vector<Hit>> hits(rays.size());
 	std::vector<std::thread> threads;
 	for (std::size_t k = 0; k < rays.size(); ++k) {
@@ -1567,7 +1567,7 @@ std::vector<std::vector<Hit>> hitsOnThreads(const Geometry& geometry, const std:
 	return hits;
 }
 
-void checkLazyThreads() {
+static void checkLazyThreads() {
 	const SceneFile file         = smallScene("scenes/chess-board.sdf");
 	const LazyCase made          = lazyCase(file);
 	const std::vector<Ray> sharp = lazyRays(made.file, made.region, true);
@@ -1587,7 +1587,7 @@ void checkLazyThreads() {
 	check(after == 0, "sharp rays get the same hits after sharp and other rays grew the tree together");
 }
 
-const char* asideScenePath() {
+static const char* asideScenePath() {
 	return writeScene("aside", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -1610,11 +1610,11 @@ const char* asideScenePath() {
 	)");
 }
 
-SceneFile asideScene() {
+static SceneFile asideScene() {
 	return sceneOrExit(asideScenePath());
 }
 
-bool sameBuilt(const Tree& before, const Tree& after) {
+static bool sameBuilt(const Tree& before, const Tree& after) {
 	bool same = std::equal(before.surfaces.begin(), before.surfaces.end(), after.surfaces.begin(), sameSurface) && std::equal(before.runs.begin(), before.runs.end(), after.runs.begin());
 	for (std::size_t k = 0; k < before.nodes.size(); ++k) {
 		const PackedNode& a = before.nodes[k];
@@ -1624,7 +1624,7 @@ bool sameBuilt(const Tree& before, const Tree& after) {
 	return same;
 }
 
-Tree heldCopy(const Tree& tree) {
+static Tree heldCopy(const Tree& tree) {
 	return Tree {
 		.region     = tree.region,
 		.root       = tree.root,
@@ -1641,7 +1641,7 @@ Tree heldCopy(const Tree& tree) {
 	};
 }
 
-void checkSharpRefines() {
+static void checkSharpRefines() {
 	SceneFile file                       = asideScene();
 	file.shot.render.width               = 320;
 	file.shot.render.height              = 200;
@@ -1681,7 +1681,7 @@ void checkSharpRefines() {
 	check(forwarded && sameBuilt(before, tree) && sameHit(again, fine), "the loose node is left as it was and forwards to the finer one");
 }
 
-void checkNearPixel() {
+static void checkNearPixel() {
 	const SceneFile file                 = sceneOrExit(writeScene("near_pixel", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -1732,7 +1732,7 @@ void checkNearPixel() {
 	check(hit.kind != HitKind::Missed && hit.loosened <= 2 * pixel && hit.loosened < 1e-5 * side, "an object near the eye in a big region gets leaves at a pixel's tolerance, not the region's");
 }
 
-SceneFile fieldScene(double place, bool added) {
+static SceneFile fieldScene(double place, bool added) {
 	const std::string head  = R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -1763,11 +1763,11 @@ SceneFile fieldScene(double place, bool added) {
 	return smallScene(writeScene("field", text.c_str()));
 }
 
-bool closeHit(const Hit& a, const Hit& b) {
+static bool closeHit(const Hit& a, const Hit& b) {
 	return a.kind == b.kind && (a.kind == HitKind::Missed || (a.leaf == b.leaf && std::abs(a.distance - b.distance) <= 4 * std::max(a.loosened, b.loosened) + 1e-3));
 }
 
-std::size_t apartHits(const std::vector<Hit>& a, const std::vector<Hit>& b) {
+static std::size_t apartHits(const std::vector<Hit>& a, const std::vector<Hit>& b) {
 	std::size_t apart = 0;
 	for (std::size_t k = 0; k < a.size(); ++k) {
 		apart += closeHit(a[k], b[k]) ? 0 : 1;
@@ -1781,7 +1781,7 @@ struct Followed {
 	std::size_t hits;
 };
 
-Followed followedHits(Tree& kept, SceneFile& file, const SceneFile& next, const std::vector<Ray>& rays) {
+static Followed followedHits(Tree& kept, SceneFile& file, const SceneFile& next, const std::vector<Ray>& rays) {
 	file.scene = next.scene;
 	followScene(kept, objectKeys(file.scene));
 
@@ -1804,7 +1804,7 @@ Followed followedHits(Tree& kept, SceneFile& file, const SceneFile& next, const 
 	};
 }
 
-void checkKeptTree() {
+static void checkKeptTree() {
 	SceneFile file              = fieldScene(-3, false);
 	const LazyCase made         = lazyCase(file);
 	const std::vector<Ray> rays = lazyRays(file, made.region, true);
@@ -1826,13 +1826,13 @@ void checkKeptTree() {
 	check(kept.growth->reset == last && again.apart == 0 && again.differ == removed.differ, "a scene loaded again with the same shapes drops no node");
 }
 
-bool anyForwarded(const Tree& tree) {
+static bool anyForwarded(const Tree& tree) {
 	return std::any_of(tree.nodes.begin(), tree.nodes.end(), [](const PackedNode& node) {
 		return NodeState(node.state) == NodeState::Forwarded;
 	});
 }
 
-void checkCollapse() {
+static void checkCollapse() {
 	const SceneFile file                 = smallScene(asideScenePath());
 	const ObjectBoxes boxes              = objectBoxes(file.scene, 4);
 	const Region region                  = boxedRegion(boxes.boxes, file.shot);
@@ -1867,7 +1867,7 @@ void checkCollapse() {
 	check(sameHit(intersect(geometry, sharp), fine) && sameHit(intersect(geometry, blunt), fine), "sharp and other rays meet the finer leaf after the forward was folded");
 }
 
-float widestHeld(const std::vector<Hit>& hits) {
+static float widestHeld(const std::vector<Hit>& hits) {
 	float widest = 0;
 	for (const Hit& hit : hits) {
 		widest = hit.kind == HitKind::Missed ? widest : std::max(widest, float(hit.loosened));
@@ -1875,7 +1875,7 @@ float widestHeld(const std::vector<Hit>& hits) {
 	return widest;
 }
 
-void checkFlownCamera() {
+static void checkFlownCamera() {
 	const SceneFile file        = fieldScene(-3, false);
 	const LazyCase made         = lazyCase(file);
 	const std::vector<Ray> rays = lazyRays(file, made.region, true);
@@ -1894,7 +1894,7 @@ void checkFlownCamera() {
 	check(reset > 0 && widestHeld(back) <= 2 * widestHeld(near) && differingHits(near, back).differ == 0, "a camera that moves drops the nodes held more than twice as loosely as its view asks, and they are built again to it");
 }
 
-std::vector<Ray> everyOtherRay(const std::vector<Ray>& rays, std::size_t first) {
+static std::vector<Ray> everyOtherRay(const std::vector<Ray>& rays, std::size_t first) {
 	std::vector<Ray> taken;
 	for (std::size_t k = first; k < rays.size(); k += 2) {
 		taken.push_back(rays[k]);
@@ -1910,7 +1910,7 @@ struct Forgetting {
 	std::uint64_t forgotten;
 };
 
-Forgetting forgottenCycle(Tree& tree, const SceneFile& file, const std::vector<Ray>& rays) {
+static Forgetting forgottenCycle(Tree& tree, const SceneFile& file, const std::vector<Ray>& rays) {
 	const Geometry geometry       = treeGeometry(file.scene, tree);
 	const std::vector<Ray> camera = everyOtherRay(rays, 0);
 	hitsOf(geometry, rays);
@@ -1929,7 +1929,7 @@ Forgetting forgottenCycle(Tree& tree, const SceneFile& file, const std::vector<R
 	};
 }
 
-void checkForgetting() {
+static void checkForgetting() {
 	const SceneFile file        = smallScene("scenes/chess-board.sdf");
 	const LazyCase made         = lazyCase(file);
 	const std::vector<Ray> rays = lazyRays(made.file, made.region, true);
@@ -1947,7 +1947,7 @@ void checkForgetting() {
 	check(again.forgotten > first.forgotten && again.nodes <= first.nodes && again.runs <= first.runs, "nodes built again write into the spans forgotten ones gave back");
 }
 
-Region partRegion(const Region& whole) {
+static Region partRegion(const Region& whole) {
 	Region part = whole;
 	for (int axis = 0; axis < 3; ++axis) {
 		part.lower[axis] = whole.lower[axis] + 0.35 * whole.size[axis];
@@ -1956,7 +1956,7 @@ Region partRegion(const Region& whole) {
 	return part;
 }
 
-std::size_t farHits(const std::vector<Hit>& a, const std::vector<Hit>& b) {
+static std::size_t farHits(const std::vector<Hit>& a, const std::vector<Hit>& b) {
 	std::size_t far = 0;
 	for (std::size_t k = 0; k < a.size(); ++k) {
 		const bool met  = (a[k].kind == HitKind::Missed) == (b[k].kind == HitKind::Missed);
@@ -1966,7 +1966,7 @@ std::size_t farHits(const std::vector<Hit>& a, const std::vector<Hit>& b) {
 	return far;
 }
 
-bool keptNodes(const Tree& before, const Tree& after, std::uint32_t moved) {
+static bool keptNodes(const Tree& before, const Tree& after, std::uint32_t moved) {
 	bool same = std::equal(before.surfaces.begin(), before.surfaces.end(), after.surfaces.begin(), sameSurface) && std::equal(before.runs.begin(), before.runs.end(), after.runs.begin());
 	for (std::uint32_t k = 0; k < before.nodes.size(); ++k) {
 		const PackedNode& a = before.nodes[k];
@@ -1976,7 +1976,7 @@ bool keptNodes(const Tree& before, const Tree& after, std::uint32_t moved) {
 	return same;
 }
 
-std::uint32_t formerRootAt(const Tree& tree) {
+static std::uint32_t formerRootAt(const Tree& tree) {
 	const std::uint32_t root = tree.root.payload;
 	for (int slot = 0; slot < 64; ++slot) {
 		const std::uint32_t child = slotPayload(tree.nodes[root], slot);
@@ -1987,7 +1987,7 @@ std::uint32_t formerRootAt(const Tree& tree) {
 	return noNode;
 }
 
-void checkGrownRegion() {
+static void checkGrownRegion() {
 	const SceneFile file        = smallScene("scenes/chess-board.sdf");
 	const LazyCase whole        = lazyCase(file);
 	LazyInput input             = lazyInput(whole);
@@ -2014,7 +2014,7 @@ void checkGrownRegion() {
 	check(apart == 0, "a grown region's hits are a fresh tree's over the whole scene within the tolerance, a cell inside an object kept whole or as a surface leaf");
 }
 
-void checkGrownFollow() {
+static void checkGrownFollow() {
 	SceneFile file      = fieldScene(-3, false);
 	const LazyCase made = lazyCase(file);
 	Tree kept           = lazyTree(lazyInput(made));
@@ -2043,7 +2043,7 @@ void checkGrownFollow() {
 	check(tally.hits > 3000 && apart == 0, "a kept tree that followed a sphere out of its region and grew gives the hits of a tree made with the change and grown alike within the tolerance: the cells the sphere split stay split");
 }
 
-SceneFile reachScene() {
+static SceneFile reachScene() {
 	return smallScene(writeScene("reach", R"(
 		render {
 			far = 20;
@@ -2071,12 +2071,12 @@ SceneFile reachScene() {
 	)"));
 }
 
-double hitDistance(const Geometry& geometry, const Spot& from, const Spot& to) {
+static double hitDistance(const Geometry& geometry, const Spot& from, const Spot& to) {
 	const Hit hit = intersect(geometry, betweenSpots(from, to, true));
 	return hit.kind == HitKind::Missed ? -1 : hit.distance;
 }
 
-void checkReachSphere() {
+static void checkReachSphere() {
 	const SceneFile file   = reachScene();
 	const LazyCase made    = lazyCase(file);
 	Tree uncut             = lazyTree(lazyInput(made));
@@ -2110,7 +2110,7 @@ void checkReachSphere() {
 	check(tally.hits > 3000 && apart == 0, "a kept tree whose reach moved gives the hits of a fresh tree made at the new reach");
 }
 
-void checkReachTiles() {
+static void checkReachTiles() {
 	const SceneFile file                 = smallScene(writeScene("reach_tiles", R"(
 		render {
 			far = 30;
@@ -2165,7 +2165,7 @@ void checkReachTiles() {
 	check(beyond < 0, "a tile's ball beyond far from the eye is not met");
 }
 
-void checkReachedTiles() {
+static void checkReachedTiles() {
 	const SceneFile file                 = smallScene(writeScene("reached_tiles", R"(
 		render {
 			far = 25;
@@ -2220,7 +2220,7 @@ void checkReachedTiles() {
 	check(above < 0 && std::abs(reached - (6 - std::sqrt(0.75))) < 1e-2, "a node that ran its tiles under the old reach runs the tiles the moved reach meets anew");
 }
 
-SceneFile shownTileScene(double time, const std::string& condition) {
+static SceneFile shownTileScene(double time, const std::string& condition) {
 	const std::string text  = R"(
 		let SHOWN = 1 - time;
 
@@ -2257,7 +2257,7 @@ SceneFile shownTileScene(double time, const std::string& condition) {
 	return file;
 }
 
-std::size_t freedSlotLeaves(const Tree& tree) {
+static std::size_t freedSlotLeaves(const Tree& tree) {
 	std::size_t named = 0;
 	for (const PlacedLeaf& leaf : placedLeaves(tree)) {
 		const std::uint32_t list = leaf.entry.kind == CellKind::Surface ? tree.surfaces[leaf.entry.payload].programs : tree.solids[leaf.entry.payload].programs;
@@ -2268,7 +2268,7 @@ std::size_t freedSlotLeaves(const Tree& tree) {
 	return named;
 }
 
-void checkFollowedTiles(const std::string& condition) {
+static void checkFollowedTiles(const std::string& condition) {
 	SceneFile file                       = shownTileScene(0, condition);
 	const ObjectBoxes boxes              = objectBoxes(file.scene, 1);
 	const Region region                  = boxedRegion(heldBoxes(boxes.boxes, file.scene), file.shot);
@@ -2303,7 +2303,7 @@ void checkFollowedTiles(const std::string& condition) {
 	check(shown > 0 && named == 0 && hidden < 0, "a tile that runs again without an object drops the nodes below the tile level that held it, though the nodes above list no tile object");
 }
 
-std::vector<std::string> gridShapes() {
+static std::vector<std::string> gridShapes() {
 	std::vector<std::string> shapes = { "at([0, 0, -0.5]) box([64, 64, 1]);" };
 	for (int k = 0; k < 36; ++k) {
 		shapes.push_back("at([" + std::to_string(8 * (k % 6) - 20) + ", " + std::to_string(8 * (k / 6) - 20) + ", 1]) sphere(" + std::to_string(1 + 0.25 * (k % 2)) + ");");
@@ -2311,7 +2311,7 @@ std::vector<std::string> gridShapes() {
 	return shapes;
 }
 
-SceneFile gridScene(const std::vector<std::string>& shapes) {
+static SceneFile gridScene(const std::vector<std::string>& shapes) {
 	std::string text = R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -2334,19 +2334,19 @@ SceneFile gridScene(const std::vector<std::string>& shapes) {
 	return smallScene(writeScene("grid", text.c_str()));
 }
 
-std::vector<std::string> withoutShape(const std::vector<std::string>& shapes, std::size_t dropped) {
+static std::vector<std::string> withoutShape(const std::vector<std::string>& shapes, std::size_t dropped) {
 	std::vector<std::string> kept = shapes;
 	kept.erase(kept.begin() + std::ptrdiff_t(dropped));
 	return kept;
 }
 
-std::vector<std::string> shapeLast(const std::vector<std::string>& shapes, std::size_t moved) {
+static std::vector<std::string> shapeLast(const std::vector<std::string>& shapes, std::size_t moved) {
 	std::vector<std::string> last = withoutShape(shapes, moved);
 	last.push_back(shapes[moved]);
 	return last;
 }
 
-bool sameLeafPlace(const Scene& a, std::uint32_t one, const Scene& b, std::uint32_t other) {
+static bool sameLeafPlace(const Scene& a, std::uint32_t one, const Scene& b, std::uint32_t other) {
 	if (one == noLeaf || other == noLeaf) {
 		return one == other;
 	}
@@ -2355,7 +2355,7 @@ bool sameLeafPlace(const Scene& a, std::uint32_t one, const Scene& b, std::uint3
 	return p[0] == q[0] && p[1] == q[1] && p[2] == q[2];
 }
 
-std::size_t movedHits(const std::vector<Hit>& before, const Scene& was, const std::vector<Hit>& after, const Scene& is) {
+static std::size_t movedHits(const std::vector<Hit>& before, const Scene& was, const std::vector<Hit>& after, const Scene& is) {
 	std::size_t differ = 0;
 	for (std::size_t k = 0; k < before.size(); ++k) {
 		Hit named         = after[k];
@@ -2367,7 +2367,7 @@ std::size_t movedHits(const std::vector<Hit>& before, const Scene& was, const st
 	return differ;
 }
 
-std::vector<std::uint32_t> builtBelow(const Tree& tree, std::uint32_t node) {
+static std::vector<std::uint32_t> builtBelow(const Tree& tree, std::uint32_t node) {
 	const NodeState state = NodeState(tree.nodes[node].state);
 	if (state != NodeState::Loose && state != NodeState::Fine) {
 		return {};
@@ -2381,23 +2381,7 @@ std::vector<std::uint32_t> builtBelow(const Tree& tree, std::uint32_t node) {
 	return built;
 }
 
-std::vector<std::uint32_t> builtAway(const Tree& tree, const Box& box) {
-	std::vector<std::uint32_t> away;
-	for (const std::uint32_t node : builtBelow(tree, tree.root.payload)) {
-		if (!boxesMeet(nodeBox(tree, node), box)) {
-			away.push_back(node);
-		}
-	}
-	return away;
-}
-
-bool stillBuilt(const Tree& tree, const std::vector<std::uint32_t>& nodes) {
-	return std::all_of(nodes.begin(), nodes.end(), [&](std::uint32_t node) {
-		return NodeState(tree.nodes[node].state) == NodeState::Loose || NodeState(tree.nodes[node].state) == NodeState::Fine;
-	});
-}
-
-void checkReorderedScene() {
+static void checkReorderedScene() {
 	std::vector<std::string> shapes = gridShapes();
 	SceneFile file                  = gridScene(shapes);
 	const Scene was                 = file.scene;
@@ -2417,7 +2401,7 @@ void checkReorderedScene() {
 	check(differ == 0, "a scene that lists its objects in another order gives every ray the hit it had, bit for bit");
 }
 
-std::uint64_t removalResets(const std::vector<std::string>& shapes, std::size_t dropped, const std::vector<Ray>& rays) {
+static std::uint64_t removalResets(const std::vector<std::string>& shapes, std::size_t dropped, const std::vector<Ray>& rays) {
 	SceneFile file      = gridScene(shapes);
 	const LazyCase made = lazyCase(file);
 	Tree kept           = lazyTree(lazyInput(made));
@@ -2427,7 +2411,7 @@ std::uint64_t removalResets(const std::vector<std::string>& shapes, std::size_t 
 	return kept.growth->reset;
 }
 
-void checkRemovedSlot() {
+static void checkRemovedSlot() {
 	const std::vector<std::string> shapes = gridShapes();
 	SceneFile file                        = gridScene(shapes);
 	const LazyCase made                   = lazyCase(file);
@@ -2449,7 +2433,7 @@ void checkRemovedSlot() {
 	check(taken, "an object added later takes the freed slot");
 }
 
-LazyCase tiledCase(const SceneFile& file) {
+static LazyCase tiledCase(const SceneFile& file) {
 	const ObjectBoxes boxes = objectBoxes(file.scene, 1);
 	const Region region     = boxedRegion(heldBoxes(boxes.boxes, file.scene), file.shot);
 	return LazyCase {
@@ -2461,11 +2445,11 @@ LazyCase tiledCase(const SceneFile& file) {
 	};
 }
 
-std::string boundedTileText(const std::string& far, const std::string& grid) {
+static std::string boundedTileText(const std::string& far, const std::string& grid) {
 	return "render {\n\tfar = " + far + ";\n}\n\ncamera {\n\teye    = [0, 0, 3];\n\ttarget = [1000, 0, 3];\n\tfov    = 0.6;\n}\n\nsurface ball(r) {\n\treturn length(p) - r;\n}\n\ntiles(" + grid + ") {\n\tat([5, 5, 1]) ball(1);\n}\n";
 }
 
-bool heldWithin(const Tree& tree, const TileBlock& block) {
+static bool heldWithin(const Tree& tree, const TileBlock& block) {
 	for (const auto& [place, number] : tree.growth->tiles.numbers) {
 		for (int axis = 0; axis < 3; ++axis) {
 			if (place[std::size_t(axis + 1)] < block.from[axis] || place[std::size_t(axis + 1)] > block.to[axis]) {
@@ -2476,7 +2460,7 @@ bool heldWithin(const Tree& tree, const TileBlock& block) {
 	return true;
 }
 
-void checkBoundedTiles() {
+static void checkBoundedTiles() {
 	const SceneFile file = smallScene(writeScene("bounded_reach", boundedTileText("100", "step = [10, 10, 10], from = [0, -1, 0], to = [2, 0, 0]").c_str()));
 	const LazyCase made  = tiledCase(file);
 	Tree tree            = lazyTree(lazyInput(made));
@@ -2495,7 +2479,7 @@ void checkBoundedTiles() {
 	check(sameTileSteps(tree.growth->tiles, file.scene) && !sameTileSteps(tree.growth->tiles, moved.scene), "other bounds make the tree again");
 }
 
-std::vector<Ray> skyRays() {
+static std::vector<Ray> skyRays() {
 	std::vector<Ray> rays;
 	for (int k = 0; k < 200; ++k) {
 		const double turn = 0.0314 * k;
@@ -2505,7 +2489,7 @@ std::vector<Ray> skyRays() {
 	return rays;
 }
 
-std::uint64_t skyNodes(const char* name, const std::string& grid) {
+static std::uint64_t skyNodes(const char* name, const std::string& grid) {
 	const SceneFile file = smallScene(writeScene(name, boundedTileText("1000", grid).c_str()));
 	const LazyCase made  = tiledCase(file);
 	Tree tree            = lazyTree(lazyInput(made));
@@ -2514,14 +2498,14 @@ std::uint64_t skyNodes(const char* name, const std::string& grid) {
 	return tree.growth->opened;
 }
 
-void checkBoundedSky() {
+static void checkBoundedSky() {
 	const std::uint64_t open    = skyNodes("open_sky", "step = [4, 4, 100]");
 	const std::uint64_t bounded = skyNodes("bounded_sky", "step = [4, 4, 100], from = [-2, -2, 0], to = [1, 1, 0]");
 	std::printf("bounded sky: 200 rays into the sky over tiles 4 m wide with far 1000 open %llu nodes without bounds and %llu with the tiles bounded to 16 m x 16 m x 100 m\n", (unsigned long long)open, (unsigned long long)bounded);
 	check(bounded * 20 < open, "cells outside a tiles block's bounds are not split down to the tiles, however far the reach");
 }
 
-std::string cappedTileText(const std::string& bound, const std::string& top) {
+static std::string cappedTileText(const std::string& bound, const std::string& top) {
 	return "let TOP = " + top + ";\n\nrender {\n\tfar = 1000;\n}\n\ncamera {\n\teye    = [0, 0, 3];\n\ttarget = [1000, 0, 3];\n\tfov    = 0.6;\n}\n\nsurface ball(r) {\n\treturn length(p) - r;\n}\n\ntiles(step = [4, 4, 100], from = [-50, -50, 0], to = [49, 49, 0]" + bound + ") {\n\tat([2, 2, 1]) ball(0.5);\n}\n";
 }
 
@@ -2531,7 +2515,7 @@ struct SkyWork {
 	double hit;
 };
 
-SkyWork skyWork(const char* name, const std::string& bound) {
+static SkyWork skyWork(const char* name, const std::string& bound) {
 	const SceneFile file = smallScene(writeScene(name, cappedTileText(bound, "2").c_str()));
 	const LazyCase made  = tiledCase(file);
 	Tree tree            = lazyTree(lazyInput(made));
@@ -2546,7 +2530,7 @@ SkyWork skyWork(const char* name, const std::string& bound) {
 	};
 }
 
-void checkTileHeights() {
+static void checkTileHeights() {
 	const SkyWork open   = skyWork("open_heights", "");
 	const SkyWork capped = skyWork("capped_heights", ", bound = [0, TOP]");
 	const SkyWork empty  = skyWork("empty_heights", ", bound = [0, select(tile.x == 1, -1, TOP)]");
@@ -2555,7 +2539,7 @@ void checkTileHeights() {
 	check(std::abs(open.hit - 8.5) < 1e-2 && std::abs(capped.hit - 8.5) < 1e-2 && empty.hit < 0, "a tile within its bound makes its shapes, and a tile whose low lies above its high is empty");
 }
 
-void checkOutsideBound() {
+static void checkOutsideBound() {
 	const std::string path = writeScene("outside_bound", cappedTileText(", bound = [0, TOP]", "1.2").c_str());
 	SceneFile file         = smallScene(path.c_str());
 	const LazyCase made    = tiledCase(file);
@@ -2576,7 +2560,7 @@ void checkOutsideBound() {
 	check(same && !keptTileBounds(tree), "a bound worked out again from another text keeps the tree where it comes out the same, and not where it changed");
 }
 
-SceneFile blinkingTileScene(double time) {
+static SceneFile blinkingTileScene(double time) {
 	const char* text        = R"(
 		render {
 			far = 30;
@@ -2606,7 +2590,7 @@ SceneFile blinkingTileScene(double time) {
 	return file;
 }
 
-std::vector<std::uint32_t> retiredSlots(const HeldTiles& tiles) {
+static std::vector<std::uint32_t> retiredSlots(const HeldTiles& tiles) {
 	std::vector<std::uint32_t> slots;
 	for (const RetiredShapes& retired : tiles.retired) {
 		slots.insert(slots.end(), retired.slots.begin(), retired.slots.end());
@@ -2614,7 +2598,7 @@ std::vector<std::uint32_t> retiredSlots(const HeldTiles& tiles) {
 	return slots;
 }
 
-std::size_t retakenSlots(const HeldTiles& tiles, const std::vector<std::uint32_t>& retired) {
+static std::size_t retakenSlots(const HeldTiles& tiles, const std::vector<std::uint32_t>& retired) {
 	std::size_t taken = 0;
 	for (const std::unique_ptr<HeldTile>& tile : tiles.tiles) {
 		for (std::size_t k = 0; tile && k < tile->slots.size(); ++k) {
@@ -2624,14 +2608,14 @@ std::size_t retakenSlots(const HeldTiles& tiles, const std::vector<std::uint32_t
 	return taken;
 }
 
-void blinkedTo(Tree& tree, SceneFile& file, double time) {
+static void blinkedTo(Tree& tree, SceneFile& file, double time) {
 	SceneFile next = blinkingTileScene(time);
 	carriedTiles(file.scene, next.scene);
 	file.scene = next.scene;
 	followScene(tree, objectKeys(file.scene));
 }
 
-void checkKeptStaleTiles() {
+static void checkKeptStaleTiles() {
 	SceneFile file          = blinkingTileScene(0);
 	const LazyCase made     = tiledCase(file);
 	LazyInput input         = lazyInput(made);
@@ -2651,7 +2635,7 @@ void checkKeptStaleTiles() {
 	check(std::abs(shown - (std::sqrt(50.0) - 1)) < 0.01 && std::abs(grown - (std::sqrt(50.0) - 1.5)) < 0.01, "a node a tile's change touches stands loose while stale nodes are kept, and a ray builds it again with the tile's new object");
 }
 
-SceneFile walkedTileScene(int frame) {
+static SceneFile walkedTileScene(int frame) {
 	const std::string text = "let LOD = " + std::to_string(frame / 3 % 2) + ";\n\nrender {\n\tfar = 30;\n}\n\ncamera {\n\teye    = [" + std::to_string(6 * frame) + R"(, 0, 3];
 	target = [1000, 0, 3];
 	fov    = 0.6;
@@ -2671,7 +2655,7 @@ tiles(step = [10, 10, 10]) {
 	return smallScene(writeScene("walked_tiles", text.c_str()));
 }
 
-std::size_t tileRecordsBytes(const HeldTiles& tiles) {
+static std::size_t tileRecordsBytes(const HeldTiles& tiles) {
 	std::size_t bytes = 0;
 	for (const std::unique_ptr<HeldTile>& tile : tiles.tiles) {
 		bytes += tile ? tile->bytes + tileRecordBytes : 0;
@@ -2679,7 +2663,7 @@ std::size_t tileRecordsBytes(const HeldTiles& tiles) {
 	return bytes;
 }
 
-std::vector<Ray> walkedRays(const SceneFile& file) {
+static std::vector<Ray> walkedRays(const SceneFile& file) {
 	const Lens lens = lensOf(file.shot.camera, file.shot.render);
 	std::vector<Ray> rays;
 	for (int k = 0; k < 400; ++k) {
@@ -2688,7 +2672,7 @@ std::vector<Ray> walkedRays(const SceneFile& file) {
 	return rays;
 }
 
-void checkWalkedTiles() {
+static void checkWalkedTiles() {
 	SceneFile file      = walkedTileScene(0);
 	const LazyCase made = tiledCase(file);
 	LazyInput input     = lazyInput(made);
@@ -2720,7 +2704,7 @@ void checkWalkedTiles() {
 	check(late <= early + early / 4 && lateHeld <= earlyHeld + earlyHeld / 4, "the tiles and bytes a tree holds stay flat while its reach walks on and its tiles run again");
 }
 
-std::string eyeTileText(const std::string& eye) {
+static std::string eyeTileText(const std::string& eye) {
 	return "render {\n\tfar = 300;\n}\n\ncamera {\n\teye    = " + eye + R"(;
 	target = [1000, 5, 3];
 	fov    = 0.6;
@@ -2747,14 +2731,14 @@ tiles(step = [10, 10, 10], from = [0, 0, 0], to = [19, 0, 0]) {
 )";
 }
 
-void heldEveryTile(Tree& tree, const SceneFile& file) {
+static void heldEveryTile(Tree& tree, const SceneFile& file) {
 	const Geometry geometry = treeGeometry(file.scene, tree);
 	for (int i = 0; i < 20; ++i) {
 		hitDistance(geometry, { 10.0 * i + 5, -5, 0.5 }, { 10.0 * i + 5, 5, 0.5 });
 	}
 }
 
-std::uint64_t flownRuns(Tree& tree, const Shot& shot, double x) {
+static std::uint64_t flownRuns(Tree& tree, const Shot& shot, double x) {
 	const std::uint64_t before = tree.growth->tiles.evaluated;
 	Shot flown                 = shot;
 	flown.camera.eye           = { x, 5, 3 };
@@ -2762,11 +2746,11 @@ std::uint64_t flownRuns(Tree& tree, const Shot& shot, double x) {
 	return tree.growth->tiles.evaluated - before;
 }
 
-std::vector<std::uint64_t> firstTileKeys(const Tree& tree) {
+static std::vector<std::uint64_t> firstTileKeys(const Tree& tree) {
 	return tree.growth->tiles.tiles[tree.growth->tiles.numbers.at({ 0, 0, 0, 0 })]->keys;
 }
 
-void checkFlownEye() {
+static void checkFlownEye() {
 	SceneFile file      = smallScene(writeScene("flown_eye", eyeTileText("[5, 5, 3]").c_str()));
 	const LazyCase made = tiledCase(file);
 	Tree tree           = lazyTree(lazyInput(made));
@@ -2788,7 +2772,7 @@ void checkFlownEye() {
 	check(std::abs(near - (10 - 0.55)) < 1e-2 && std::abs(moved - (10 - 0.65)) < 1e-2 && changed && firstTileKeys(tree) == original, "a tile run again sees the moved eye, its shapes replace the old ones, and the same eye gives the same tile");
 }
 
-void checkFlownBand() {
+static void checkFlownBand() {
 	const std::string text = R"(render {
 	far = 300;
 }
@@ -2820,7 +2804,7 @@ tiles(step = [10, 10, 10], from = [0, 0, 0], to = [19, 0, 0]) {
 	check(first == 20 && inside == 0 && moved == 4 && back == 4, "a flown camera runs again only the tiles whose band changed, not every tile that read the eye's cell");
 }
 
-std::uint64_t clipRuns(SceneFile& file, BuiltGeometry& built, double time) {
+static std::uint64_t clipRuns(SceneFile& file, BuiltGeometry& built, double time) {
 	const std::uint64_t before = built.tree.growth->tiles.evaluated;
 	SceneFile next             = sceneAtOrExit(writeScene("clip_eye", eyeTileText("[5 + 20 * time, 5, 3]").c_str()), time);
 	carriedTiles(file.scene, next.scene);
@@ -2834,7 +2818,7 @@ std::uint64_t clipRuns(SceneFile& file, BuiltGeometry& built, double time) {
 	return built.tree.growth->tiles.evaluated - before;
 }
 
-void checkClipEye() {
+static void checkClipEye() {
 	SceneFile file      = smallScene(writeScene("clip_eye", eyeTileText("[5 + 20 * time, 5, 3]").c_str()));
 	const LazyCase made = tiledCase(file);
 	BuiltGeometry built = {
@@ -2877,7 +2861,7 @@ tiles(step = [10, 10, 10], from = [60, 1, 0], to = [79, 1, 0]) {
 }
 )";
 
-Box boxAlong(double x) {
+static Box boxAlong(double x) {
 	Box box     = {};
 	box.axes[0] = { x, x + 10 };
 	box.axes[1] = { 27, 37 };
@@ -2885,7 +2869,7 @@ Box boxAlong(double x) {
 	return box;
 }
 
-void checkTileLevel() {
+static void checkTileLevel() {
 	SceneFile file   = smallScene(writeScene("tile_level", toleranceTileText));
 	Tree tree        = lazyTree(lazyInput(tiledCase(file)));
 	HeldTiles& tiles = tree.growth->tiles;
@@ -2902,7 +2886,7 @@ void checkTileLevel() {
 	check(kept == -2 && finer == -1 && coarse == -1, "a tile goes finer at a power of two and coarser only 15 % past the next");
 }
 
-void heldToleranceTiles(Tree& tree, const SceneFile& file) {
+static void heldToleranceTiles(Tree& tree, const SceneFile& file) {
 	const Geometry geometry = treeGeometry(file.scene, tree);
 	for (int i = 60; i < 80; ++i) {
 		hitDistance(geometry, { 10.0 * i + 5, -5, 1 }, { 10.0 * i + 5, 5, 1 });
@@ -2910,7 +2894,7 @@ void heldToleranceTiles(Tree& tree, const SceneFile& file) {
 	}
 }
 
-std::size_t plainLevelsApart(HeldTiles& tiles, const math::Vector& a, const math::Vector& b) {
+static std::size_t plainLevelsApart(HeldTiles& tiles, const math::Vector& a, const math::Vector& b) {
 	const math::Vector eye = tiles.eye;
 	std::size_t apart      = 0;
 	for (int i = 60; i < 80; ++i) {
@@ -2927,7 +2911,7 @@ std::size_t plainLevelsApart(HeldTiles& tiles, const math::Vector& a, const math
 	return apart;
 }
 
-std::uint64_t turnedRuns(Tree& tree, const Shot& shot) {
+static std::uint64_t turnedRuns(Tree& tree, const Shot& shot) {
 	const std::uint64_t before = tree.growth->tiles.evaluated;
 	Shot turned                = shot;
 	turned.camera.target       = { -1000, 300, 3 };
@@ -2935,7 +2919,7 @@ std::uint64_t turnedRuns(Tree& tree, const Shot& shot) {
 	return tree.growth->tiles.evaluated - before;
 }
 
-void checkFlownTolerance() {
+static void checkFlownTolerance() {
 	SceneFile file = smallScene(writeScene("flown_tolerance", toleranceTileText));
 	Tree tree      = lazyTree(lazyInput(tiledCase(file)));
 	moveReach(tree, shotReach(file.shot));
@@ -2957,7 +2941,7 @@ void checkFlownTolerance() {
 	check(closer > 0 && closer <= 20 && again == 0 && nearer < radius, "a camera flying closer runs again only tiles that read their tolerance and whose level changed, at the finer level");
 }
 
-bool tileStepsRefused(const char* name, const char* step) {
+static bool tileStepsRefused(const char* name, const char* step) {
 	const std::string text               = std::string("surface ball(r) {\n\treturn length(p) - r;\n}\n\ntiles(step = ") + step + ") {\n\tif tile.z == 0 {\n\t\tat([0.5, 0.5, 0.5]) ball(0.2);\n\t}\n}\n";
 	const SceneFile file                 = sceneOrExit(writeScene(name, text.c_str()));
 	const ObjectBoxes boxes              = objectBoxes(file.scene, 1);
@@ -2985,7 +2969,7 @@ bool tileStepsRefused(const char* name, const char* step) {
 	return tree.growth->tiles.refused && detail.least > 0;
 }
 
-void checkTileSteps() {
+static void checkTileSteps() {
 	check(tileStepsRefused("narrow_tiles", "0.001"), "a tile's step below 16 least tolerances is refused, and forgiving tiles then run none");
 	check(!tileStepsRefused("wide_tiles", "100"), "a tile's step of many least tolerances is taken");
 }

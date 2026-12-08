@@ -1131,20 +1131,6 @@ std::vector<std::uint32_t> unionParts(const Scene& scene);
 Step binaryStep(Opcode opcode, std::uint32_t a, std::uint32_t b);
 
 /**
- * Compile one object's CSG into one program over world space.
- *
- * Each leaf is inlined with its placement, hard joins become minima and
- * maxima, and smooth joins one smooth minimum. Every step carries the
- * leaf it came from; a join carries its left operand's. A program of
- * more than mostProgramSteps steps before its unread steps are dropped
- * comes back that long and is not to be run: the load refuses it.
- *
- * @param scene The scene.
- * @param object The object, as an index into Scene::objects.
- */
-Program objectProgram(const Scene& scene, std::uint32_t object);
-
-/**
  * Compile one leaf alone, with its placement and stretch, into a
  * program over world space whose steps all carry the leaf; a tile's
  * leaf is compiled from its tile's geometry (sceneLeaf()).

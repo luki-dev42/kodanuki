@@ -25,7 +25,7 @@ struct Swatch {
 	double furnaceGrazing;
 };
 
-Material swatchMaterial(const Swatch& swatch) {
+static Material swatchMaterial(const Swatch& swatch) {
 	const Albedo white = {
 		.stops     = { 1, 1, 1 },
 		.program   = -1,
@@ -51,7 +51,7 @@ Material swatchMaterial(const Swatch& swatch) {
 	};
 }
 
-Bsdf swatchBsdf(const Swatch& swatch, const math::Vector& normal) {
+static Bsdf swatchBsdf(const Swatch& swatch, const math::Vector& normal) {
 	const bool glass    = swatch.kind == MaterialKind::Glass;
 	const double within = swatch.inside ? 1.5 : 1;
 	const double beyond = glass && !swatch.inside ? 1.5 : 1;
@@ -71,13 +71,13 @@ Bsdf swatchBsdf(const Swatch& swatch, const math::Vector& normal) {
 	};
 }
 
-math::Vector leaningFrom(const math::Vector& normal, double cosine) {
+static math::Vector leaningFrom(const math::Vector& normal, double cosine) {
 	const math::Basis basis = math::basisAround(normal);
 	const math::Vector lean = { std::sqrt(1 - cosine * cosine), 0, cosine };
 	return math::toWorld(basis, lean);
 }
 
-LobeNumbers lobeNumbers(std::mt19937& random) {
+static LobeNumbers lobeNumbers(std::mt19937& random) {
 	std::uniform_real_distribution<double> unit(0, 1);
 	const math::UnitPair pair = { unit(random), unit(random) };
 	return LobeNumbers {
@@ -102,11 +102,11 @@ struct Survey {
 	double reciprocity;
 };
 
-double relativeGap(double a, double b) {
+static double relativeGap(double a, double b) {
 	return std::abs(a - b) / std::max({ std::abs(a), std::abs(b), 1e-9 });
 }
 
-Scatter drawnScatter(const Swatched& probe, std::mt19937& random, const Wavelengths& wavelengths) {
+static Scatter drawnScatter(const Swatched& probe, std::mt19937& random, const Wavelengths& wavelengths) {
 	const BsdfDraw draw = {
 		.outgoing    = probe.outgoing,
 		.travel      = Travel::FromEye,
@@ -117,7 +117,7 @@ Scatter drawnScatter(const Swatched& probe, std::mt19937& random, const Waveleng
 	return sampleBsdf(probe.materials, probe.bsdf, draw);
 }
 
-Survey surveyed(const Swatched& probe) {
+static Survey surveyed(const Swatched& probe) {
 	std::mt19937 random(11);
 	const Wavelengths wavelengths = sampledWavelengths(0.4);
 	Survey survey                 = { 0, 0, 0, 0, 0, 0 };
@@ -144,7 +144,7 @@ Survey surveyed(const Swatched& probe) {
 	return survey;
 }
 
-double densityAt(const Swatched& probe, const math::Vector& incoming, const Wavelengths& wavelengths) {
+static double densityAt(const Swatched& probe, const math::Vector& incoming, const Wavelengths& wavelengths) {
 	const BsdfPair asked = {
 		.outgoing    = probe.outgoing,
 		.incoming    = incoming,
@@ -154,7 +154,7 @@ double densityAt(const Swatched& probe, const math::Vector& incoming, const Wave
 	return bsdfDensity(probe.materials, probe.bsdf, asked);
 }
 
-double densityIntegral(const Swatched& probe) {
+static double densityIntegral(const Swatched& probe) {
 	std::mt19937 random(9);
 	std::uniform_real_distribution<double> unit(0, 1);
 	const Wavelengths wavelengths = sampledWavelengths(0.4);
@@ -174,7 +174,7 @@ double densityIntegral(const Swatched& probe) {
 	return total;
 }
 
-double reciprocityGap(const Swatched& probe) {
+static double reciprocityGap(const Swatched& probe) {
 	std::mt19937 random(5);
 	std::uniform_real_distribution<double> unit(0, 1);
 	const Wavelengths wavelengths = sampledWavelengths(0.4);
@@ -202,7 +202,7 @@ double reciprocityGap(const Swatched& probe) {
 	return worst;
 }
 
-void checkSwatch(const Swatch& swatch, double cosine) {
+static void checkSwatch(const Swatch& swatch, double cosine) {
 	const Materials materials = {
 		.finishes = { finishOf(swatchMaterial(swatch), SmoothGlass::Lobe) },
 		.passable = passable(swatchMaterial(swatch)),
@@ -234,7 +234,7 @@ struct ExactSurvey {
 	double density;
 };
 
-ExactSurvey exactSurvey(const Swatched& probe) {
+static ExactSurvey exactSurvey(const Swatched& probe) {
 	std::mt19937 random(13);
 	const Wavelengths wavelengths = sampledWavelengths(0.4);
 	ExactSurvey survey            = { 0, 0, 0 };
@@ -257,7 +257,7 @@ ExactSurvey exactSurvey(const Swatched& probe) {
 	return survey;
 }
 
-void checkExactGlass(bool inside, double cosine) {
+static void checkExactGlass(bool inside, double cosine) {
 	const Swatch swatch = { "exact glass", MaterialKind::Glass, 0, inside, 1, 1 };
 
 	const Materials materials = {
@@ -282,7 +282,7 @@ void checkExactGlass(bool inside, double cosine) {
 	check(survey.density == 0, "an exact glass draws with density 0 and answers 0 to every pair asked");
 }
 
-void checkAbsorption() {
+static void checkAbsorption() {
 	const Absorption absorption = {
 		.coefficients = { { 0.5, 0.5, 0.5 }, { 1.0, 0.3, 0.1 } },
 	};
@@ -312,7 +312,7 @@ void checkAbsorption() {
 	check(mean.red < mean.green && mean.green < mean.blue, "a glass that absorbs red most keeps blue most");
 }
 
-void checkFilm() {
+static void checkFilm() {
 	const Film bare = {
 		.thickness = 1e-9,
 		.index     = 1.33,
@@ -349,7 +349,7 @@ void checkFilm() {
 	check(std::abs(filmReflectance(soap, blue) - filmReflectance(soap, red)) > 0.01, "a soap film reflects blue and red differently");
 }
 
-double phaseIntegral(const Materials& materials, const Bsdf& bsdf, const Wavelengths& wavelengths) {
+static double phaseIntegral(const Materials& materials, const Bsdf& bsdf, const Wavelengths& wavelengths) {
 	const int rows = 400;
 	double total   = 0;
 	double gap     = 0;
@@ -389,7 +389,7 @@ double phaseIntegral(const Materials& materials, const Bsdf& bsdf, const Wavelen
 	return total / (rows * rows);
 }
 
-void checkPhase() {
+static void checkPhase() {
 	const Wavelengths wavelengths = spreadWavelengths(0.3);
 	for (const double lean : { 0.0, 0.3, -0.6 }) {
 		const Materials materials = {
@@ -468,7 +468,7 @@ struct CoatedHit {
 	std::uint32_t leaf;
 };
 
-Hit coatHit(std::uint32_t leaf, const math::Vector& point, const math::Vector& normal) {
+static Hit coatHit(std::uint32_t leaf, const math::Vector& point, const math::Vector& normal) {
 	return Hit {
 		.kind     = HitKind::Surface,
 		.distance = 1,
@@ -488,7 +488,7 @@ struct CoatedPair {
 	Shaded worn;
 };
 
-CoatedPair coatedAt(const CoatedHit& coated, const math::Vector& point) {
+static CoatedPair coatedAt(const CoatedHit& coated, const math::Vector& point) {
 	const math::Vector centre  = { coated.scene.leaves[coated.leaf].placement.origin[0], 0, 0 };
 	const math::Vector normal  = math::normalized(point - centre);
 	const math::Vector heading = -normal;
@@ -525,13 +525,13 @@ CoatedPair coatedAt(const CoatedHit& coated, const math::Vector& point) {
 	};
 }
 
-bool sameShading(const Shaded& a, const Shaded& b) {
+static bool sameShading(const Shaded& a, const Shaded& b) {
 	const bool albedo = a.bsdf.albedo.red == b.bsdf.albedo.red && a.bsdf.albedo.green == b.bsdf.albedo.green && a.bsdf.albedo.blue == b.bsdf.albedo.blue;
 	const bool normal = a.bsdf.normal.x == b.bsdf.normal.x && a.bsdf.normal.y == b.bsdf.normal.y && a.bsdf.normal.z == b.bsdf.normal.z;
 	return albedo && normal && a.bsdf.material == b.bsdf.material;
 }
 
-void checkCoatRungs(const SceneFile& file, const CoatLadders& ladders, const Materials& materials) {
+static void checkCoatRungs(const SceneFile& file, const CoatLadders& ladders, const Materials& materials) {
 	const std::uint32_t red = file.scene.leaves[0].material;
 	bool same               = ladders.ladders[red] != noMaterial;
 	for (int step = 0; same && step <= roughnessSteps; ++step) {
@@ -544,7 +544,7 @@ void checkCoatRungs(const SceneFile& file, const CoatLadders& ladders, const Mat
 	check(same, "a ladder's rung k is the material's finish at roughness k/16");
 }
 
-void checkCoatDither(const CoatLadders& ladders, std::uint32_t material) {
+static void checkCoatDither(const CoatLadders& ladders, std::uint32_t material) {
 	std::mt19937 random(7);
 	std::uniform_real_distribution<double> place(-5, 5);
 	const int points = 10000;
@@ -558,7 +558,7 @@ void checkCoatDither(const CoatLadders& ladders, std::uint32_t material) {
 	check(std::abs(share - (0.53 * 16 - 8)) < 0.02, "the rung dither picks the upper rung at the share the roughness lies past the lower");
 }
 
-void checkCoatLadders(const SceneFile& file, const CoatLadders& ladders, const Materials& materials) {
+static void checkCoatLadders(const SceneFile& file, const CoatLadders& ladders, const Materials& materials) {
 	if (!coatsRoughen) {
 		check(ladders.rungs.empty() && ladders.laddered.empty(), "a build with the coats off climbs no ladders");
 		return;
@@ -567,13 +567,13 @@ void checkCoatLadders(const SceneFile& file, const CoatLadders& ladders, const M
 	checkCoatDither(ladders, file.scene.leaves[0].material);
 }
 
-CoatedPair coatedLeaf(const CoatedHit& coated, std::uint32_t leaf, const math::Vector& point) {
+static CoatedPair coatedLeaf(const CoatedHit& coated, std::uint32_t leaf, const math::Vector& point) {
 	CoatedHit hit = coated;
 	hit.leaf      = leaf;
 	return coatedAt(hit, point);
 }
 
-void checkCoats() {
+static void checkCoats() {
 	const SceneFile file      = sceneOrExit(writeScene("coats", coatedText));
 	const CoatLadders ladders = coatLaddersOf(file.looks, std::uint32_t(file.looks.materials.size()));
 	const Materials materials = withRungs(ladders, materialsOf(file.looks, SmoothGlass::Exact), SmoothGlass::Exact);

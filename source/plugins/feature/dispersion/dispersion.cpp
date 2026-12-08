@@ -41,12 +41,12 @@ Sides filmedSides(const Dispersion& dispersion, const DispersedQuery& query) {
 	return sides;
 }
 
-double cauchyIndex(const Dispersion& dispersion, std::uint32_t material, double nanometres) {
+static double cauchyIndex(const Dispersion& dispersion, std::uint32_t material, double nanometres) {
 	const double micrometres = nanometres * 1e-3;
 	return dispersion.settled[material] + dispersion.spread[material] / (micrometres * micrometres);
 }
 
-Spectrum4 laneIndicesOf(const Dispersion& dispersion, std::uint32_t material, const Wavelengths& wavelengths) {
+static Spectrum4 laneIndicesOf(const Dispersion& dispersion, std::uint32_t material, const Wavelengths& wavelengths) {
 	Spectrum4 indices = flatSpectrum(1);
 	if (material == noMaterial) {
 		return indices;

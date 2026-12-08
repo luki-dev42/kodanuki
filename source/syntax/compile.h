@@ -47,21 +47,6 @@ void pushArguments(Evaluator& evaluator, const std::vector<Value>& arguments);
 std::uint32_t slotOf(Evaluator& evaluator, const Value& value);
 
 /**
- * Append a step to the program being compiled and return its register.
- *
- * @param compiler The function being compiled (rule 46).
- * @param step The step.
- */
-std::uint32_t pushStep(Compiler& compiler, const Step& step);
-
-/**
- * Return a number held in a register of the function being compiled.
- *
- * @param slot The register.
- */
-Value slotValue(std::uint32_t slot);
-
-/**
  * Append a step of an operation to the surface being compiled and return
  * its register as a number.
  *

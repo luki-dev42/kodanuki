@@ -91,12 +91,10 @@ Vertex blankVertex() {
 
 Path freshPath(const PathNumbers& numbers, const Wavelengths& wavelengths) {
 	const Weighing weighing = {
-		.join        = 0,
-		.connections = 0,
-		.cut         = 0,
-		.drawn       = 0,
-		.relays      = false,
-		.aimed       = Aimed::Camera,
+		.join   = 0,
+		.drawn  = 0,
+		.relays = false,
+		.aimed  = Aimed::Camera,
 	};
 
 	return Path {

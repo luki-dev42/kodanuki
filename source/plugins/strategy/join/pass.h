@@ -57,8 +57,8 @@ struct CarriedLight {
  * join share times the most samples times the pixels. Under a fixed
  * count, or a tolerance of zero, every round is traced. Under the
  * confidence interval the pass stops after the first round that leaves
- * the light settled. A round is the light pass (lightPass()) run over
- * its chunks by onWorkers(): workers take chunks off one counter, and
+ * the light settled. A round runs the light pass over its chunks by
+ * onWorkers(): workers take chunks off one counter, and
  * each chunk's splats are folded into the sums in chunk order as soon
  * as the chunks before it are, so the sums are the same on any thread
  * count and with any Execution plugin. Nothing is traced where Join is
@@ -69,19 +69,6 @@ struct CarriedLight {
  * (Renderer.drawing.stopping), the Execution plugin and the threads.
  */
 CarriedLight carriedLight(Renderer& renderer);
-
-/**
- * Return the light pass: a tile is a chunk of chunkPaths light paths,
- * its column the chunk's place in the whole pass.
- *
- * `launch` starts the chunk's next path in each free slot by
- * lightPathRestarted(), so the slot is Leading and the transport's
- * step walks the light path as it walks an eye walk's lead. `fold`
- * keeps each ended path's landing by its index in the chunk. A placed
- * chunk hands its splats over by path index, each path's in the order
- * of its surfaces.
- */
-Pass lightPass();
 
 /**
  * Return whether the light pass has brought every pixel it reached to
@@ -114,11 +101,6 @@ Colour carriedMean(const CarriedLight& light, std::size_t pixel);
  * @param pixel The pixel, by rows from the top left.
  */
 Colour carriedSpread(const CarriedLight& light, std::size_t pixel);
-
-/**
- * Return a pass that brought nothing.
- */
-CarriedLight noCarriedLight();
 
 /**
  * Return what the light pass brought, which the plugin keeps among the

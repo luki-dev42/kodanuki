@@ -25,7 +25,7 @@ struct Totals {
 	double seconds;
 };
 
-void addFaces(Totals& totals, const Faces& faces) {
+static void addFaces(Totals& totals, const Faces& faces) {
 	totals.cells += 1;
 	totals.candidates += faces.candidates;
 	totals.crowded += faces.crowded ? 1 : 0;
@@ -44,7 +44,7 @@ void addFaces(Totals& totals, const Faces& faces) {
 	totals.leaves += all ? 1 : 0;
 }
 
-std::vector<Program> surfacePrograms(const std::vector<Program>& parents, const Box& box) {
+static std::vector<Program> surfacePrograms(const std::vector<Program>& parents, const Box& box) {
 	std::vector<Program> cut;
 	for (const Program& parent : parents) {
 		cut.push_back(cutProgram(parent, box).program);
@@ -52,7 +52,7 @@ std::vector<Program> surfacePrograms(const std::vector<Program>& parents, const 
 	return cut;
 }
 
-std::vector<std::shared_ptr<const Program>> sharedPrograms(const std::vector<Program>& programs) {
+static std::vector<std::shared_ptr<const Program>> sharedPrograms(const std::vector<Program>& programs) {
 	std::vector<std::shared_ptr<const Program>> shared;
 	for (const Program& program : programs) {
 		shared.push_back(std::make_shared<const Program>(program));
@@ -60,7 +60,7 @@ std::vector<std::shared_ptr<const Program>> sharedPrograms(const std::vector<Pro
 	return shared;
 }
 
-void cellChain(std::vector<Totals>& totals, const std::vector<Program>& programs, const Spot& p) {
+static void cellChain(std::vector<Totals>& totals, const std::vector<Program>& programs, const Spot& p) {
 	const double sizes[3]   = { 0.25, 0.0625, 0.015625 };
 	std::vector<Program> at = programs;
 	for (int k = 0; k < 3; ++k) {
@@ -81,7 +81,7 @@ void cellChain(std::vector<Totals>& totals, const std::vector<Program>& programs
 	}
 }
 
-void printLevel(const Totals& t, double size) {
+static void printLevel(const Totals& t, double size) {
 	const double cells   = double(t.cells);
 	const double counted = double(t.counted);
 	std::printf("cell %-9g: candidates %5.2f, faces after depends %5.2f, crowded %5.1f%%, over 5 faces %5.1f%%, leaf-ready (<=5, all proven at 0.001) %5.1f%%, faces proven %5.1f%%, mean proven bound %.2e, %.2f ms per cell\n", size, double(t.candidates) / cells, double(t.faces) / counted, 100 * double(t.crowded) / cells, 100 * double(t.many) / cells, 100 * double(t.leaves) / cells, 100 * double(t.proven) / double(t.faces), t.bounds / double(t.proven), 1000 * t.seconds / cells);

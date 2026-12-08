@@ -17,7 +17,7 @@ const PixelBox galleryGlass = {
 	.height = 63,
 };
 
-Difference stillChange(const std::string& path) {
+static Difference stillChange(const std::string& path) {
 	ShownScene shown = shownScene(path, {});
 	Image last       = drawnFrames(shown, std::nullopt, settledFrames);
 	Difference most  = {
@@ -36,13 +36,13 @@ Difference stillChange(const std::string& path) {
 	return most;
 }
 
-void checkStillFrames(const std::string& path) {
+static void checkStillFrames(const std::string& path) {
 	const Difference change = stillChange(path);
 	expect(change.largest <= 6, path + ": a settled frame changes by at most 6 levels");
 	expect(change.changed <= 8, path + ": a settled frame changes at most 8 pixels by more than 2 levels");
 }
 
-void checkReturnedView(const std::string& path) {
+static void checkReturnedView(const std::string& path) {
 	ShownScene shown    = shownScene(path, { "--upscale", "off" });
 	const Camera camera = sceneCamera(shown);
 	Camera moved        = camera;
@@ -57,7 +57,7 @@ void checkReturnedView(const std::string& path) {
 	expect(change.largest <= 1, path + ": a view flown away and back shows the same frame");
 }
 
-double meanLevels(const Image& a, const Image& b, const PixelBox& box) {
+static double meanLevels(const Image& a, const Image& b, const PixelBox& box) {
 	double sum = 0;
 	for (int y = box.top; y < box.top + box.height; ++y) {
 		for (int x = box.left; x < box.left + box.width; ++x) {
@@ -70,7 +70,7 @@ double meanLevels(const Image& a, const Image& b, const PixelBox& box) {
 	return sum / (3.0 * box.width * box.height);
 }
 
-void checkEarlyGlass() {
+static void checkEarlyGlass() {
 	ShownScene shown  = shownScene("scenes/gallery.sdf", {});
 	const Image early = drawnFrames(shown, std::nullopt, earlyFrames);
 	const Image late  = drawnFrames(shown, std::nullopt, settledFrames - earlyFrames);

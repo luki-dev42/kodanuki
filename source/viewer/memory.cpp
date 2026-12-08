@@ -5,7 +5,7 @@
 
 namespace kodanuki::viewer {
 
-std::uint32_t memoryType(const Device& device, const VkMemoryRequirements& needs, VkMemoryPropertyFlags wanted) {
+static std::uint32_t memoryType(const Device& device, const VkMemoryRequirements& needs, VkMemoryPropertyFlags wanted) {
 	VkPhysicalDeviceMemoryProperties properties;
 	vkGetPhysicalDeviceMemoryProperties(device.physical, &properties);
 	for (std::uint32_t type = 0; type < properties.memoryTypeCount; ++type) {
@@ -18,7 +18,7 @@ std::uint32_t memoryType(const Device& device, const VkMemoryRequirements& needs
 	std::exit(1);
 }
 
-VkDeviceMemory allocatedMemory(const Device& device, const VkMemoryRequirements& needs, VkMemoryPropertyFlags wanted) {
+static VkDeviceMemory allocatedMemory(const Device& device, const VkMemoryRequirements& needs, VkMemoryPropertyFlags wanted) {
 	const VkMemoryAllocateInfo info = {
 		.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
 		.pNext           = nullptr,
@@ -30,7 +30,7 @@ VkDeviceMemory allocatedMemory(const Device& device, const VkMemoryRequirements&
 	return memory;
 }
 
-VkBuffer createdBuffer(const Device& device, VkDeviceSize size, VkBufferUsageFlags usage) {
+static VkBuffer createdBuffer(const Device& device, VkDeviceSize size, VkBufferUsageFlags usage) {
 	const VkBufferCreateInfo info = {
 		.sType                 = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
 		.pNext                 = nullptr,
@@ -81,7 +81,7 @@ void destroyBuffer(const Device& device, const Buffer& buffer) {
 	vkFreeMemory(device.logical, buffer.memory, nullptr);
 }
 
-VkImageSubresourceRange colourRange() {
+static VkImageSubresourceRange colourRange() {
 	return VkImageSubresourceRange {
 		.aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT,
 		.baseMipLevel   = 0,
@@ -100,7 +100,7 @@ VkImageSubresourceLayers colourLayers() {
 	};
 }
 
-VkImage createdImage(const Device& device, const ImageShape& shape) {
+static VkImage createdImage(const Device& device, const ImageShape& shape) {
 	const VkImageCreateInfo info = {
 		.sType                 = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
 		.pNext                 = nullptr,
@@ -123,7 +123,7 @@ VkImage createdImage(const Device& device, const ImageShape& shape) {
 	return image;
 }
 
-VkComponentMapping identityComponents() {
+static VkComponentMapping identityComponents() {
 	return VkComponentMapping {
 		.r = VK_COMPONENT_SWIZZLE_IDENTITY,
 		.g = VK_COMPONENT_SWIZZLE_IDENTITY,
@@ -132,7 +132,7 @@ VkComponentMapping identityComponents() {
 	};
 }
 
-VkImageView createdView(const Device& device, VkImage image, VkFormat format) {
+static VkImageView createdView(const Device& device, VkImage image, VkFormat format) {
 	const VkImageViewCreateInfo info = {
 		.sType            = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
 		.pNext            = nullptr,
@@ -164,7 +164,7 @@ void recordLayoutChange(VkCommandBuffer commands, const LayoutChange& change) {
 	vkCmdPipelineBarrier(commands, change.before.stages, change.after.stages, 0, 0, nullptr, 0, nullptr, 1, &barrier);
 }
 
-void moveToGeneral(const Device& device, VkImage image) {
+static void moveToGeneral(const Device& device, VkImage image) {
 	const LayoutChange change = {
 		.image  = image,
 		.from   = VK_IMAGE_LAYOUT_UNDEFINED,

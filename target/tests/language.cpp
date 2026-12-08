@@ -25,7 +25,7 @@
 
 namespace kodanuki {
 
-double distanceAt(const Scene& scene, const std::array<double, 3>& p) {
+static double distanceAt(const Scene& scene, const std::array<double, 3>& p) {
 	std::vector<double> registers;
 	return sceneDistance(scene, {
 									.p         = { p[0], p[1], p[2] },
@@ -33,7 +33,7 @@ double distanceAt(const Scene& scene, const std::array<double, 3>& p) {
 								});
 }
 
-void checkCompiledFn() {
+static void checkCompiledFn() {
 	const Scene scene = sceneOrExit(writeScene("surface", R"(
 		surface f(k) {
 			let s = 0;
@@ -70,7 +70,7 @@ void checkCompiledFn() {
 	checkNear(single);
 }
 
-void checkBlocks() {
+static void checkBlocks() {
 	const Scene scene = sceneOrExit(writeScene("blocks", R"(
 		function h(b) {
 			let a = b + 1;
@@ -118,7 +118,7 @@ void checkBlocks() {
 	checkNear(kept);
 }
 
-void checkPlacement() {
+static void checkPlacement() {
 	const Scene scene = sceneOrExit(writeScene("place", R"(
 		surface ball(r) {
 			return length(p) - r;
@@ -165,7 +165,7 @@ void checkPlacement() {
 	checkNear(loopBall);
 }
 
-void checkJoins() {
+static void checkJoins() {
 	const Scene scene = sceneOrExit(writeScene("joins", R"(
 		surface ball(r) {
 			return length(p) - r;
@@ -203,7 +203,7 @@ void checkJoins() {
 	checkNear(blended);
 }
 
-void checkRepeat() {
+static void checkRepeat() {
 	const Scene scene = sceneOrExit(writeScene("repeat", R"(
 		surface ball(r) {
 			return length(p) - r;
@@ -253,7 +253,7 @@ void checkRepeat() {
 	checkNear(copy);
 }
 
-void checkUnionParts() {
+static void checkUnionParts() {
 	const Scene scene = sceneOrExit(writeScene("unions", R"(
 		surface ball(r) {
 			return length(p) - r;
@@ -289,7 +289,7 @@ void checkUnionParts() {
 	checkNear(part);
 }
 
-void checkRules() {
+static void checkRules() {
 	const SceneFile file           = sceneOrExit(writeScene("rules", R"(
 		surface ball(r) {
 			return length(p) - r;
@@ -324,7 +324,7 @@ void checkRules() {
 	check(file.scene.leaves[2].rules == causticless && file.scene.leaves[2].groups == 3, "groups nest");
 }
 
-void checkAbsoluteImport() {
+static void checkAbsoluteImport() {
 	const std::string imported = writeScene("imported", R"(
 		surface ball(r) {
 			return length(p) - r;
@@ -337,7 +337,7 @@ void checkAbsoluteImport() {
 	check(importer.starts_with('/') && scene.leaves.size() == 1, "an import by absolute path is read from that path, also from a scene given by an absolute path");
 }
 
-void checkRenderCaps() {
+static void checkRenderCaps() {
 	const SceneFile capped       = sceneOrExit(writeScene("capped", R"(
 		surface ball(r) {
 			return length(p) - r;
@@ -353,7 +353,7 @@ void checkRenderCaps() {
 	check(common.maximumDepth == 10 && common.maximumCollisions == 256, "the caps default to 10 surfaces and 256 collisions");
 }
 
-void checkLoadErrors() {
+static void checkLoadErrors() {
 	const std::string unended = writeScene("unended", "surface ball(r) {\n\treturn length(p) - r;\n}\n\nball(1)\n");
 	const LoadedScene parsed  = loadScene(unended, 0);
 	check(parsed.error == unended + ":6:1: expected ';'" && parsed.file.scene.objects.empty(), "a parse error comes back as a value with its location");
@@ -372,16 +372,16 @@ void checkLoadErrors() {
 	check(loadScene(fine, 0).error.empty(), "a load after a failed one starts clean");
 }
 
-std::string ballText(const std::string& body) {
+static std::string ballText(const std::string& body) {
 	return "surface ball(r) {\n\treturn length(p) - r;\n}\n\n" + body;
 }
 
-double placedX(const std::string& name, const std::string& stops, const std::string& at) {
+static double placedX(const std::string& name, const std::string& stops, const std::string& at) {
 	const std::string text = ballText("let s = " + stops + ";\nat([" + at + ", 0, 0]) ball(1);\n");
 	return sceneOrExit(writeScene(name.c_str(), text.c_str())).scene.leaves[0].placement.origin[0];
 }
 
-void checkTime() {
+static void checkTime() {
 	const std::string timed = writeScene("timed", ballText("at([time, 0, 0]) ball(1);\n").c_str());
 	const SceneFile still   = sceneOrExit(timed);
 	const SceneFile moved   = sceneAtOrExit(timed, 2.5);
@@ -392,7 +392,7 @@ void checkTime() {
 	check(loadScene(changed, 0).error == changed + ":5:1: time belongs to the clip and cannot be changed", "let time is an error");
 }
 
-void checkClip() {
+static void checkClip() {
 	const SceneFile clipped = sceneOrExit(writeScene("clipped", ballText("clip {\n\tduration = 12.8;\n\trate     = 24;\n\tcuts     = [4.8, 8.8];\n}\n\nclip {\n\tball(1);\n\tat([0.5, 0, 0]) ball(1);\n}\n").c_str()));
 	const Clip& clip        = clipped.shot.clip;
 	check(clip.duration == 12.8 && clip.rate == 24 && clip.cuts == std::vector<double> { 4.8, 8.8 } && clipFrames(clip) == 307, "a clip block holds its duration, rate and cuts, and has round(duration * rate) frames");
@@ -402,7 +402,7 @@ void checkClip() {
 	check(!loadScene(falling, 0).error.empty(), "a clip's cuts rise");
 }
 
-void checkStops() {
+static void checkStops() {
 	const std::string line = "[[0, 0], [2, 4], [3, 4], [3, 10]]";
 	check(placedX("before", line, "linear(s, -1)") == 0 && placedX("between", line, "linear(s, 1)") == 2 && placedX("past", line, "linear(s, 9)") == 10, "linear joins the stops by straight lines, the first before them and the last past them");
 	check(placedX("leading", line, "linear(s, 2.99)") == 4 && placedX("jumped", line, "linear(s, 3)") == 10, "two stops of one time are a jump");
@@ -412,7 +412,7 @@ void checkStops() {
 	check(placedX("vector", "[[0, 1, 2], [1, 3, 6]]", "linear(s, 0.5)[1]") == 4, "a stop of several values gives a vector");
 }
 
-void checkCompared() {
+static void checkCompared() {
 	const std::string text = ballText("light point {\n\tat    = [0, 0, 3];\n\tpower = [1, 1, 1] * (1 + time);\n}\n\npaint(matte([0.5, 0.5, 0.5] * (1 + select(time > 2, 1, 0)))) at([0, 0, select(time > 4, 1, 0)]) ball(1);\n");
 	const std::string path = writeScene("compared", text.c_str());
 	const SceneFile start  = sceneOrExit(path);
@@ -424,22 +424,22 @@ void checkCompared() {
 	check(!sameShapes(start.scene, moved.scene) && sameShapes(moved.scene, sceneAtOrExit(path, 6).scene), "a shape that moves changes the shapes, and the same evaluation twice compares equal");
 }
 
-std::string tileError(const char* name, const std::string& body) {
+static std::string tileError(const char* name, const std::string& body) {
 	const std::string text = ballText("let grey = matte([0.5, 0.5, 0.5]);\n" + body);
 	return loadScene(writeScene(name, text.c_str()), 0).error;
 }
 
-std::string pathless(const std::string& error, const std::string& path) {
+static std::string pathless(const std::string& error, const std::string& path) {
 	return error.starts_with(path) ? error.substr(path.size()) : "no error at the path: " + error;
 }
 
-std::string tiledError(const char* name, const std::string& body) {
+static std::string tiledError(const char* name, const std::string& body) {
 	const std::string text = ballText("tiles(step = 4) {\n" + body + "}\n");
 	const std::string path = writeScene(name, text.c_str());
 	return pathless(loadScene(path, 0).error, path);
 }
 
-void checkTileErrors() {
+static void checkTileErrors() {
 	check(tiledError("tiled_setting", "\trender {\n\t\twidth = 10;\n\t}\n") == ":6:2: tiles may not hold settings", "tiles may not hold settings");
 	check(tiledError("tiled_import", "\timport \"other.sdf\";\n") == ":6:2: tiles may not import", "tiles may not import");
 	check(tiledError("tiled_function", "\tfunction f() {\n\t\treturn 1;\n\t}\n") == ":6:2: tiles may not define a function, a surface or a shape", "tiles may not define a function");
@@ -455,11 +455,11 @@ void checkTileErrors() {
 	check(tileError("flat_tiles", "tiles(step = [1, 0, 1]) {\n\tball(1);\n}\n").ends_with(":6:1: a tile's step is above 0 along x, y and z"), "a tile's step is above 0");
 }
 
-std::string boundsError(const char* name, const std::string& bounds) {
+static std::string boundsError(const char* name, const std::string& bounds) {
 	return tileError(name, "tiles(step = 4" + bounds + ") {\n\tball(1);\n}\n");
 }
 
-void checkTileBounds() {
+static void checkTileBounds() {
 	check(boundsError("from_alone", ", from = [0, 0, 0]").ends_with(":6:1: tiles take from and to together"), "tiles take from only with to");
 	check(boundsError("to_alone", ", to = [0, 0, 0]").ends_with(":6:1: tiles take from and to together"), "tiles take to only with from");
 	check(boundsError("spread_bounds", ", from = 0, to = [1, 1, 1]").ends_with(":6:1: a tile's from and to are 3 whole numbers each"), "a tile bound is a vector, not one number");
@@ -475,14 +475,14 @@ void checkTileBounds() {
 	check(unbounded.scene.tiles.at(0).from[2] == lowestTile && unbounded.scene.tiles.at(0).to[2] == highestTile, "a block without bounds runs every index");
 }
 
-TilePlace tilePlace(std::int64_t i, std::int64_t j, std::int64_t k) {
+static TilePlace tilePlace(std::int64_t i, std::int64_t j, std::int64_t k) {
 	return TilePlace {
 		.block = 0,
 		.index = { i, j, k },
 	};
 }
 
-TileContent tileSeenFrom(const Scene& scene, const TilePlace& place, const math::Vector& eye) {
+static TileContent tileSeenFrom(const Scene& scene, const TilePlace& place, const math::Vector& eye) {
 	const TileView view = {
 		.eye       = eye,
 		.tolerance = 1,
@@ -491,17 +491,17 @@ TileContent tileSeenFrom(const Scene& scene, const TilePlace& place, const math:
 	return evaluatedTile(scene, place, view);
 }
 
-TileContent stillTile(const Scene& scene, const TilePlace& place) {
+static TileContent stillTile(const Scene& scene, const TilePlace& place) {
 	return tileSeenFrom(scene, place, { 0, 0, 0 });
 }
 
-std::string boundError(const char* name, const std::string& bound) {
+static std::string boundError(const char* name, const std::string& bound) {
 	const std::string path   = writeScene(name, ballText("camera {\n\teye    = [130, -30, 7.5];\n\ttarget = [0, 0, 0];\n}\n\ntiles(step = 4, bound = " + bound + ") {\n\tball(1);\n}\n").c_str());
 	const LoadedScene loaded = loadScene(path, 0);
 	return loaded.error.empty() ? pathless(evaluatedBound(loaded.file.scene, tilePlace(1, 0, 0), 1).error, path) : loaded.error;
 }
 
-void checkTileBound() {
+static void checkTileBound() {
 	const std::string text   = ballText("let k = 3;\n\nfunction top() {\n\treturn tile_origin.x + k;\n}\n\ntiles(step = [4, 8, 16], bound = [tile.x, top()]) {\n\tball(1);\n}\n");
 	const LoadedScene loaded = loadScene(writeScene("tile_bound", text.c_str()), 0);
 	const TileBound bound    = evaluatedBound(loaded.file.scene, tilePlace(2, 0, 0), 1);
@@ -513,7 +513,7 @@ void checkTileBound() {
 	check(boundError("untiled_bound", "[0, 1], size = 1").ends_with(":10:1: tiles take a step"), "a block with a bound takes no other name");
 }
 
-void checkTiles() {
+static void checkTiles() {
 	const std::string text   = ballText("let n = 1;\n\nshape counted() {\n\tlet n = n + 10;\n}\n\ntiles(step = [4, 8, 16]) {\n\tif tile.z == 0 {\n\t\tlet n = n + tile.x;\n\t\tcounted();\n\t\tat([n, 1, 2]) ball(0.5);\n\t}\n}\n\nlet after = 3;\n");
 	const std::string path   = writeScene("tiles", text.c_str());
 	const LoadedScene loaded = loadScene(path, 0);
@@ -538,16 +538,16 @@ void checkTiles() {
 	checkTileBound();
 }
 
-double placedBy(const char* name, const std::string& body) {
+static double placedBy(const char* name, const std::string& body) {
 	return sceneOrExit(writeScene(name, ballText(body).c_str())).scene.leaves[0].placement.origin[0];
 }
 
-std::string loadError(const char* name, const std::string& body) {
+static std::string loadError(const char* name, const std::string& body) {
 	const std::string path = writeScene(name, ballText(body).c_str());
 	return pathless(loadScene(path, 0).error, path);
 }
 
-TileContent tileAtTolerance(const Scene& scene, const TilePlace& place, double tolerance) {
+static TileContent tileAtTolerance(const Scene& scene, const TilePlace& place, double tolerance) {
 	const TileView view = {
 		.eye       = { 0, 0, 0 },
 		.tolerance = tolerance,
@@ -556,13 +556,13 @@ TileContent tileAtTolerance(const Scene& scene, const TilePlace& place, double t
 	return evaluatedTile(scene, place, view);
 }
 
-void checkToleranceErrors() {
+static void checkToleranceErrors() {
 	check(loadError("top_tolerance", "at([tolerance, 0, 0]) ball(1);\n") == ":5:5: tolerance is known only inside tiles", "tolerance outside tiles is an error");
 	check(loadError("function_tolerance", "function fine() {\n\treturn tolerance;\n}\n\nat([fine(), 0, 0]) ball(1);\n") == ":6:9: tolerance is known only inside tiles", "a function called outside tiles may not read the tolerance");
 	check(loadError("bound_tolerance", "let tolerance = 1;\nball(1);\n") == ":5:1: tolerance belongs to the tiles and may not be bound at the top level", "a top-level binding of tolerance is an error");
 }
 
-void checkTolerance() {
+static void checkTolerance() {
 	const std::string text   = ballText("surface thin(r) {\n\treturn length(p) - r - tolerance;\n}\n\nfunction twice() {\n\treturn 2 * tolerance;\n}\n\nshape small() {\n\tif tolerance < 1 {\n\t\tat([twice(), 0, 0]) ball(0.1);\n\t}\n}\n\ntiles(step = 4, bound = [0, 4 * tolerance]) {\n\tat([tolerance, 0, 0]) thin(1);\n\tsmall();\n}\n\ntiles(step = 4) {\n\tball(1);\n}\n");
 	const LoadedScene loaded = loadScene(writeScene("tiled_tolerance", text.c_str()), 0);
 	const Scene& scene       = loaded.file.scene;
@@ -579,7 +579,7 @@ void checkTolerance() {
 	checkToleranceErrors();
 }
 
-void checkTileNames() {
+static void checkTileNames() {
 	const std::string text   = ballText("function west() {\n\treturn tile_origin.x + tile.y;\n}\n\nshape inner() {\n\tat([west(), tile.x * tile_origin.y, tile_step.z]) ball(0.5);\n}\n\nshape outer() {\n\tinner();\n}\n\ntiles(step = [4, 8, 16]) {\n\touter();\n}\n");
 	const LoadedScene loaded = loadScene(writeScene("tile_names", text.c_str()), 0);
 	const TileContent tile   = stillTile(loaded.file.scene, tilePlace(-3, 2, 0));
@@ -592,7 +592,7 @@ void checkTileNames() {
 	check(placedBy("local_tile", "shape s() {\n\tlet tile = 2;\n\tat([tile, 0, 0]) ball(1);\n}\n\ns();\n") == 2, "a local of a tile's name is fine outside tiles");
 }
 
-void checkTopLevelFunctions() {
+static void checkTopLevelFunctions() {
 	check(placedBy("global", "let k = 2;\nfunction f(a) {\n\treturn a + k;\n}\n\nat([f(1), 0, 0]) ball(1);\n") == 3, "a function reads a top-level binding");
 	check(placedBy("shadowed", "let k = 2;\nfunction f(a) {\n\tlet k = k + a;\n\treturn k;\n}\n\nlet x = f(1);\nat([x * 10 + k, 0, 0]) ball(1);\n") == 32, "a let of a top-level name in a function makes a name of its own");
 	check(loadError("caller", "function f(a) {\n\treturn a + hidden;\n}\n\nshape s() {\n\tlet hidden = 5;\n\tat([f(1), 0, 0]) ball(1);\n}\n\ns();\n") == ":6:11: unknown name 'hidden'", "a function sees no binding of its caller");
@@ -613,7 +613,7 @@ void checkTopLevelFunctions() {
 	check(tile.error.empty() && tile.scene.leaves[0].placement.origin[0] == 3 && tile.reads.names.contains("k"), "a tile notes a top-level binding a function it calls read");
 }
 
-void checkListFunctions() {
+static void checkListFunctions() {
 	check(placedBy("listed", "function pair(a) {\n\treturn [a, a * 2];\n}\n\nlet q = pair(3);\nat([q[1], 0, 0]) ball(1);\n") == 6, "a function returns a list");
 	check(placedBy("gridded", "function grid(a) {\n\treturn [[a, 1], [2, a * 4]];\n}\n\nlet g = grid(2);\nat([g[1][1] + g[0][1], 0, 0]) ball(1);\n") == 9, "a function returns a list of lists");
 	const Scene compiled = sceneOrExit(writeScene("listed_surface", ballText("function corners(r) {\n\treturn [[r, p.x], [0, r * 2]];\n}\n\nsurface blob(r) {\n\tlet c = corners(r);\n\treturn length(p) - c[1][1] - c[0][1];\n}\n\nblob(1.5);\n").c_str())).scene;
@@ -628,7 +628,7 @@ void checkListFunctions() {
 	checkNear(cornered);
 }
 
-void checkNestedArguments() {
+static void checkNestedArguments() {
 	const Scene scene = sceneOrExit(writeScene("nested_arguments", ballText("function controls(s) {\n\treturn [[(i * 4 + j) * s for j in 0..4] for i in 0..4];\n}\n\nsurface lifted(c) {\n\treturn length(p) - c[1][2] - c[3][3];\n}\n\nlifted(controls(0.1));\nat([100, 0, 0]) lifted(controls(0.2));\n").c_str())).scene;
 	check(scene.programs.size() == 1, "two lists of lists of numbers of one shape share one program");
 
@@ -653,7 +653,7 @@ void checkNestedArguments() {
 	check(ragged.programs.size() == 2 && distanceAt(ragged, { 100, 0, 0 }) == -4, "lists of lists of other shapes compile programs of their own");
 }
 
-void checkFunctions() {
+static void checkFunctions() {
 	check(placedBy("returned", "function twice(a) {\n\tlet b = a * 2;\n\treturn b + 1;\n}\n\nat([twice(3), 0, 0]) ball(1);\n") == 7, "a function runs at load time and returns a value");
 	const Scene kept = sceneOrExit(writeScene("surface_let", ballText("let k = 1;\nsurface s(r) {\n\tlet k = 7;\n\treturn length(p) - r;\n}\n\ns(1);\nat([k, 0, 0]) ball(1);\n").c_str())).scene;
 	check(kept.leaves[1].placement.origin[0] == 1, "a surface's let of a top-level name is its own");
@@ -675,7 +675,7 @@ void checkFunctions() {
 	check(loadError("stated", "function f(a) {\n\treturn a;\n}\n\nf(1);\n") == ":9:1: only a surface or a shape can stand as a statement", "a function is no statement");
 }
 
-void checkComprehensions() {
+static void checkComprehensions() {
 	check(placedBy("mapped", "let xs = [x * 2 for x in [1, 2, 3]];\nat([xs[2], 0, 0]) ball(1);\n") == 6, "a comprehension maps a list");
 	check(placedBy("nested", "let g = [[x, y] for x in 0..2, y in 0..3];\nat([count(g) * 10 + g[5][0] + g[5][1], 0, 0]) ball(1);\n") == 63, "a comprehension's loops nest, the first outermost");
 	check(placedBy("filtered", "let odd = [x for x in 0..10 if x - floor(x / 2) * 2 == 1];\nat([count(odd) * 10 + odd[4], 0, 0]) ball(1);\n") == 59, "a comprehension keeps the elements its condition holds for");
@@ -692,7 +692,7 @@ void checkComprehensions() {
 	check(loadError("unknowable", "surface far(r) {\n\tlet q = [k for k in [1, 2] if p.x > 0];\n\treturn q[0] - r;\n}\n\nfar(0.5);\n") == ":6:36: a comprehension's condition must be known when the scene loads", "a comprehension's condition is known when the scene loads");
 }
 
-std::vector<std::array<double, 3>> placedOrigins(const std::string& path) {
+static std::vector<std::array<double, 3>> placedOrigins(const std::string& path) {
 	std::vector<std::array<double, 3>> origins;
 	for (const Leaf& leaf : sceneOrExit(path).scene.leaves) {
 		origins.push_back({ leaf.placement.origin[0], leaf.placement.origin[1], leaf.placement.origin[2] });
@@ -700,7 +700,7 @@ std::vector<std::array<double, 3>> placedOrigins(const std::string& path) {
 	return origins;
 }
 
-bool noisesInRange(const std::vector<std::array<double, 3>>& origins) {
+static bool noisesInRange(const std::vector<std::array<double, 3>>& origins) {
 	double lowest  = 1;
 	double highest = -1;
 	for (const std::array<double, 3>& o : origins) {
@@ -713,7 +713,7 @@ bool noisesInRange(const std::vector<std::array<double, 3>>& origins) {
 	return lowest < -0.5 && highest > 0.5;
 }
 
-bool distinctHashes(std::vector<std::array<double, 3>> origins) {
+static bool distinctHashes(std::vector<std::array<double, 3>> origins) {
 	std::ranges::sort(origins);
 	for (std::size_t i = 1; i < origins.size(); ++i) {
 		if (origins[i][0] == origins[i - 1][0]) {
@@ -723,7 +723,7 @@ bool distinctHashes(std::vector<std::array<double, 3>> origins) {
 	return true;
 }
 
-bool closePairs(const std::vector<std::array<double, 3>>& origins) {
+static bool closePairs(const std::vector<std::array<double, 3>>& origins) {
 	for (const std::array<double, 3>& o : origins) {
 		if (std::abs(o[0] - o[1]) > 1e-5) {
 			return false;
@@ -732,14 +732,14 @@ bool closePairs(const std::vector<std::array<double, 3>>& origins) {
 	return true;
 }
 
-void checkNoiseErrors() {
+static void checkNoiseErrors() {
 	check(loadError("noisy_surface", "surface bumpy(r) {\n\treturn length(p) - r + 0.1 * noise(p.xy);\n}\n\nbumpy(1);\n") == ":6:31: noise is known only when the scene loads", "noise in a surface that depends on p is an error");
 	check(loadError("hashed_surface", "surface spotted(r) {\n\treturn length(p) - hash(r);\n}\n\nspotted(1);\n") == ":6:21: hash is known only when the scene loads", "hash of a surface's argument is an error");
 	check(loadError("flat_noise", "at([noise(1), 0, 0]) ball(1);\n") == ":5:5: noise takes a vector of 2 or 3 numbers", "noise takes a vector of 2 or 3 numbers");
 	check(loadError("no_octaves", "at([fbm([1, 2], 0), 0, 0]) ball(1);\n") == ":5:5: fbm's octaves are a whole number of 1 or more", "fbm takes at least one octave");
 }
 
-void checkNoise() {
+static void checkNoise() {
 	const std::string sampled                       = writeScene("sampled", ballText("for i in 0..200 {\n\tat([hash(i, 7), noise([i * 0.37, i * 0.11]), fbm([i * 0.53, 1.3, -i * 0.29], 5)]) ball(1);\n}\n").c_str());
 	const std::vector<std::array<double, 3>> values = placedOrigins(sampled);
 	check(values.size() == 200 && values == placedOrigins(sampled), "hash, noise and fbm give the same values at every load");
@@ -756,7 +756,7 @@ void checkNoise() {
 	checkNoiseErrors();
 }
 
-void checkReturnErrors() {
+static void checkReturnErrors() {
 	check(loadError("bare_function", "function f(a) {\n\treturn;\n}\n\nat([f(1), 0, 0]) ball(1);\n") == ":6:2: a surface or a function must return a value", "a function's return has a value");
 	check(loadError("bare_surface", "surface s(r) {\n\treturn;\n}\n\ns(1);\n") == ":6:2: a surface or a function must return a value", "a surface's return has a value");
 	check(loadError("valued_shape", "shape s() {\n\treturn 1;\n}\n\ns();\n") == ":6:2: a shape or a tile body returns no value", "a shape's return has no value");
@@ -769,7 +769,7 @@ void checkReturnErrors() {
 	check(stillTile(loadScene(valued, 0).file.scene, tilePlace(0, 0, 0)).error == valued + ":7:2: a shape or a tile body returns no value", "a tile body's return has no value");
 }
 
-void checkValueReturn() {
+static void checkValueReturn() {
 	check(placedBy("returned_if", "function f(x) {\n\tif x > 1 {\n\t\treturn 1;\n\t}\n\treturn 2;\n}\n\nat([f(3) * 10 + f(0), 0, 0]) ball(1);\n") == 12, "a function returns early from an if at load time");
 	check(placedBy("returned_for", "function find(l, v) {\n\tfor i in 0..count(l) {\n\t\tif l[i] == v {\n\t\t\treturn i;\n\t\t}\n\t}\n\treturn -1;\n}\n\nat([find([4, 5, 6], 5) * 10 + find([4], 9), 0, 0]) ball(1);\n") == 9, "a function returns early from a for loop at load time");
 	const Scene scene = sceneOrExit(writeScene("returned_surface", ballText("let BIG = 1;\nfunction shrink(d) {\n\tif BIG > 0 {\n\t\treturn d - 0.5;\n\t}\n\treturn d;\n}\n\nsurface s(r) {\n\tfor i in 0..4 {\n\t\tif i == 2 {\n\t\t\treturn shrink(length(p) - r) - i;\n\t\t}\n\t}\n\treturn 0;\n}\n\ns(1);\n").c_str())).scene;
@@ -786,7 +786,7 @@ void checkValueReturn() {
 	check(loadError("early_unreturned", "function f(x) {\n\tif x > 1 {\n\t\treturn 1;\n\t}\n}\n\nat([f(0), 0, 0]) ball(1);\n") == ":5:1: f never returns", "a function that returns early on one path must still return on every path");
 }
 
-void checkEarlyReturn() {
+static void checkEarlyReturn() {
 	const std::string ended                          = writeScene("ended_shape", ballText("shape row(n) {\n\tfor i in 0..5 {\n\t\tif i == n {\n\t\t\treturn;\n\t\t}\n\t\tat([i, 0, 0]) ball(1);\n\t}\n\tat([9, 0, 0]) ball(1);\n}\n\nshape placed() {\n\twith at([0, 5, 0]) {\n\t\tball(1);\n\t\treturn;\n\t}\n\tball(2);\n}\n\nrow(2);\nplaced();\nat([20, 0, 0]) ball(1);\n").c_str());
 	const std::vector<std::array<double, 3>> origins = placedOrigins(ended);
 	const std::vector<std::array<double, 3>> want    = {
@@ -806,7 +806,7 @@ void checkEarlyReturn() {
 	checkValueReturn();
 }
 
-void checkRecordErrors() {
+static void checkRecordErrors() {
 	check(loadError("mixed_fields", "let l = [{ a = 1 }, { b = 1 }];\nball(1);\n") == ":5:9: a list that mixes records of different fields", "a list of records with different fields is an error");
 	check(loadError("mixed_records", "let l = [{ a = 1 }, 1];\nball(1);\n") == ":5:9: a list that mixes records and other kinds", "a list that mixes records and numbers is an error");
 	check(loadError("unknown_field", "let r = { a = 1 };\nat([r.b, 0, 0]) ball(1);\n") == ":6:5: the record has no field 'b'", "an unknown field is an error naming it");
@@ -816,7 +816,7 @@ void checkRecordErrors() {
 	check(loadError("painted_record", "let grey = matte([0.5, 0.5, 0.5]);\nsurface disc(c) {\n\treturn length(p) - 1;\n}\n\ndisc({ m = grey });\n") == ":10:1: a record passed to a surface holds only numbers and lists of numbers", "a record holding a material is no surface argument");
 }
 
-void checkRecordArguments() {
+static void checkRecordArguments() {
 	const Scene scene = sceneOrExit(writeScene("record_arguments", ballText("surface disc(c) {\n\treturn length(p - c.at) - c.size.radius;\n}\n\ndisc({ at = [0, 0, 0], size = { radius = 1 } });\ndisc({ size = { radius = 2 }, at = [100, 0, 0] });\n").c_str())).scene;
 	check(scene.programs.size() == 1 && scene.programs[0].arguments == 4, "records of the same fields passed to a surface share one program, their numbers its arguments");
 
@@ -839,7 +839,7 @@ void checkRecordArguments() {
 	checkNear(second);
 }
 
-void checkReadsInPlace() {
+static void checkReadsInPlace() {
 	check(placedBy("read_in_place", "let L = [[1, 2], [3, 4]];\nlet R = { items = [5, 6, 7], inner = [{ k = 8 }] };\nat([L[1][0] + count(R.items) * 10 + R.inner[0].k * 100, 0, 0]) ball(1);\n") == 833, "an element of a nested list, a field of a listed record and the count of a field are read where they are held");
 	check(loadError("index_in_place", "let L = [1, 2];\nat([L[2], 0, 0]) ball(1);\n") == ":6:5: index 2 is outside the list", "an index read in place outside its list is an error");
 	const std::string tiled = writeScene("tiled_in_place", ballText("let L = [[1, 2], [3, 4]];\n\ntiles(step = 4) {\n\tat([L[1][1], 0, 0]) ball(count(L) / 2);\n}\n").c_str());
@@ -847,7 +847,7 @@ void checkReadsInPlace() {
 	check(tile.error.empty() && tile.scene.leaves[0].placement.origin[0] == 8 && tile.reads.names.contains("L"), "a tile that reads an element of a top-level list notes the list");
 }
 
-void checkRecords() {
+static void checkRecords() {
 	check(placedBy("record", "let c = { at = [3, 0, 0], radius = 2, style = 1 };\nat([c.at.x + c.radius * 10 + c.style * 100, 0, 0]) ball(1);\n") == 123, "a record's fields are read by name");
 	check(placedBy("nested_record", "function city(x) {\n\treturn { at = [x, 0, 0], inner = { k = 4, m = matte([1, 1, 1]) } };\n}\n\nlet r = city(5);\npaint(r.inner.m) at([r.at.x + r.inner.k * 10, 0, 0]) ball(1);\n") == 45, "a function returns a record whose fields hold records and materials");
 	check(placedBy("listed_records", "let CITIES = [\n\t{ at = [1, 0, 0], radius = 2 },\n\t{ radius = 5, at = [2, 0, 0] },\n];\nlet radii = [c.radius for c in CITIES];\nat([radii[0] + radii[1] * 10 + CITIES[1].at.x * 100, 0, 0]) ball(1);\n") == 252, "a list of records of the same fields, in any order, takes a comprehension");
@@ -859,15 +859,15 @@ void checkRecords() {
 	checkRecordErrors();
 }
 
-SceneFile coatedScene(const char* name, const std::string& body) {
+static SceneFile coatedScene(const char* name, const std::string& body) {
 	return sceneOrExit(writeScene(name, ballText(body).c_str()));
 }
 
-bool woreCoats(const Leaf& leaf, const std::vector<std::uint32_t>& coats) {
+static bool woreCoats(const Leaf& leaf, const std::vector<std::uint32_t>& coats) {
 	return leaf.coats == coats;
 }
 
-void checkCoatErrors() {
+static void checkCoatErrors() {
 	check(loadError("surface_coat", "let c = coat(wet(1), above(0));\nball(c);\n") == ":6:1: a surface takes no coat", "a coat passed to a surface is an error");
 	check(loadError("material_coat", "let grey = matte([0.5, 0.5, 0.5]);\ncoat(grey) ball(1);\n") == ":6:1: coat takes an effect and a mask, a bump alone, or a coat", "a one-argument coat of no coat and no bump is an error");
 	check(tiledError("tiled_let_coat", "\tlet c = coat(wet(1), above(0));\n") == ":6:10: tiles may only use coats made before them", "a tile body may not bind a new coat");
@@ -875,7 +875,7 @@ void checkCoatErrors() {
 	check(stillTile(loadScene(shaped, 0).file.scene, tilePlace(0, 0, 0)).error == shaped + ":6:2: tiles may only use coats made before them", "a shape a tile calls may not make a coat");
 }
 
-void checkTiledCoats() {
+static void checkTiledCoats() {
 	const std::string path   = writeScene("tiled_coats", ballText("let wet_road = coat(wet(0.6), facing([0, 0, 1], level = 0.9));\n\ntiles(step = 4) {\n\tcoat(wet_road) at([2, 2, 2]) ball(1);\n}\n").c_str());
 	const LoadedScene loaded = loadScene(path, 0);
 	const TileContent tile   = stillTile(loaded.file.scene, tilePlace(1, 0, 0));
@@ -883,7 +883,7 @@ void checkTiledCoats() {
 	check(sceneWearsCoats(loaded.file.scene, loaded.file.looks) && !sceneWearsCoats(loaded.file.scene, Looks {}), "a scene with tiles and coats turns the coats on");
 }
 
-void checkBoundCoats() {
+static void checkBoundCoats() {
 	const SceneFile bound = coatedScene("bound_coat", "let wet_road = coat(wet(0.6), facing([0, 0, 1], level = 0.9));\ncoat(wet_road) ball(1);\ncoat(wet_road) at([3, 0, 0]) ball(1);\n");
 	check(bound.looks.coats.size() == 1 && bound.looks.coats[0].effect == CoatEffect::Wet && bound.looks.coats[0].mask == CoatMask::Facing, "a bound coat is made once where the let runs");
 	check(woreCoats(bound.scene.leaves[0], { 0 }) && woreCoats(bound.scene.leaves[1], { 0 }), "shapes apply a bound coat");
@@ -897,11 +897,11 @@ void checkBoundCoats() {
 	checkCoatErrors();
 }
 
-std::string readingText(const std::string& lets) {
+static std::string readingText(const std::string& lets) {
 	return "let k = 1;\nfunction grown(x) {\n\treturn x + k;\n}\n\nsurface direct(r) {\n\treturn length(p) - r - k;\n}\n\nsurface inlined(r) {\n\treturn length(p) - grown(r);\n}\n\n" + lets;
 }
 
-void checkReadDistances(const Scene& scene, const char* what) {
+static void checkReadDistances(const Scene& scene, const char* what) {
 	const Near first = {
 		.got       = distanceAt(scene, { 0, 0, 0 }),
 		.want      = -2,
@@ -921,7 +921,7 @@ void checkReadDistances(const Scene& scene, const char* what) {
 	checkNear(second);
 }
 
-void checkTopLevelReads() {
+static void checkTopLevelReads() {
 	const Scene direct = sceneOrExit(writeScene("read_direct", readingText("direct(1);\nlet k = 2;\nat([10, 0, 0]) direct(1);\n").c_str())).scene;
 	check(direct.programs.size() == 2, "a surface that read a top-level binding compiles again when the binding changes");
 	checkReadDistances(direct, "each program of a surface keeps the top-level value it read");
@@ -932,7 +932,7 @@ void checkTopLevelReads() {
 	check(same.programs.size() == 2, "a surface whose top-level reads hold the same values shares its program");
 }
 
-void checkTiledReads() {
+static void checkTiledReads() {
 	const std::string text   = readingText("surface placed(r) {\n\treturn length(p) - r - k - tile_origin.x;\n}\n\ntiles(step = 4) {\n\tplaced(1);\n\tlet k = 2;\n\tat([2, 0, 0]) placed(1);\n\tat([3, 0, 0]) direct(1);\n}\n");
 	const LoadedScene loaded = loadScene(writeScene("read_tiled", text.c_str()), 0);
 	const TileContent tile   = stillTile(loaded.file.scene, tilePlace(1, 0, 0));
@@ -942,20 +942,20 @@ void checkTiledReads() {
 	check(distanceAt(other.scene, { 8, 0, 0 }) == -10, "another tile compiles its programs with its own origin");
 }
 
-bool holdsConstant(const Program& program, double value) {
+static bool holdsConstant(const Program& program, double value) {
 	return std::any_of(program.steps.begin(), program.steps.end(), [&](const Step& step) {
 		return step.opcode == Opcode::Constant && step.value == value;
 	});
 }
 
-void checkPatternReads() {
+static void checkPatternReads() {
 	const SceneFile file = sceneOrExit(writeScene("read_pattern", ballText("let k = 0.25;\nsurface stripes(w) {\n\treturn p.x * k * w;\n}\n\nlet a = matte(ramp(stripes(1), #000000, #FFFFFF));\nlet k = 0.75;\nlet b = matte(ramp(stripes(1), #000000, #FFFFFF));\npaint(a) ball(1);\npaint(b) at([3, 0, 0]) ball(1);\n").c_str()));
 	const std::int32_t a = file.looks.materials.at(0).albedo.program;
 	const std::int32_t b = file.looks.materials.at(1).albedo.program;
 	check(a != b && holdsConstant(file.scene.programs.at(std::size_t(a)), 0.25) && holdsConstant(file.scene.programs.at(std::size_t(b)), 0.75), "a pattern that read a top-level binding compiles again when the binding changes");
 }
 
-void checkReads() {
+static void checkReads() {
 	checkTopLevelReads();
 	checkTiledReads();
 	checkPatternReads();
@@ -963,7 +963,7 @@ void checkReads() {
 
 using Waypoints = std::vector<std::array<double, 3>>;
 
-Value pointsValue(const Waypoints& points, bool raised) {
+static Value pointsValue(const Waypoints& points, bool raised) {
 	std::vector<Value> items;
 	for (const std::array<double, 3>& point : points) {
 		std::vector<Value> numbers = { numberValue(point[0]), numberValue(point[1]) };
@@ -975,7 +975,7 @@ Value pointsValue(const Waypoints& points, bool raised) {
 	return listValue(items);
 }
 
-std::shared_ptr<const Network> testNetwork(const Value& lines, double spacing) {
+static std::shared_ptr<const Network> testNetwork(const Value& lines, double spacing) {
 	const NetworkSource source = {
 		.lines    = lines,
 		.spacing  = spacing,
@@ -986,7 +986,7 @@ std::shared_ptr<const Network> testNetwork(const Value& lines, double spacing) {
 	return builtNetwork(source);
 }
 
-Waypoints wanderingLine(std::mt19937_64& random, int count) {
+static Waypoints wanderingLine(std::mt19937_64& random, int count) {
 	std::uniform_real_distribution<double> turn(-0.8, 0.8);
 	std::uniform_real_distribution<double> start(-2000, 2000);
 	std::uniform_real_distribution<double> step(20, 300);
@@ -1000,7 +1000,7 @@ Waypoints wanderingLine(std::mt19937_64& random, int count) {
 	return points;
 }
 
-Waypoints loopLine() {
+static Waypoints loopLine() {
 	Waypoints points;
 	for (int i = 0; i <= 12; ++i) {
 		const double angle = 2 * std::acos(-1.0) * (i % 12) / 12;
@@ -1009,7 +1009,7 @@ Waypoints loopLine() {
 	return points;
 }
 
-Value networkField(const Value& record, const std::string& name) {
+static Value networkField(const Value& record, const std::string& name) {
 	const auto found = std::find(recordFields(record).begin(), recordFields(record).end(), name);
 	return record.items.at(std::size_t(found - recordFields(record).begin()));
 }
@@ -1021,7 +1021,7 @@ struct SegmentPoint {
 	math::Vector at;
 };
 
-SegmentPoint bruteSegmentPoint(const NetworkSegment& segment, double x, double y) {
+static SegmentPoint bruteSegmentPoint(const NetworkSegment& segment, double x, double y) {
 	const math::Vector run = segment.b - segment.a;
 	const double square    = run.x * run.x + run.y * run.y;
 	const double t         = std::clamp(((x - segment.a.x) * run.x + (y - segment.a.y) * run.y) / square, 0.0, 1.0);
@@ -1036,7 +1036,7 @@ SegmentPoint bruteSegmentPoint(const NetworkSegment& segment, double x, double y
 	};
 }
 
-double bruteDistance(const Network& network, double x, double y) {
+static double bruteDistance(const Network& network, double x, double y) {
 	double best = std::numeric_limits<double>::infinity();
 	for (const NetworkSegment& segment : network.segments) {
 		best = std::min(best, bruteSegmentPoint(segment, x, y).distance);
@@ -1044,7 +1044,7 @@ double bruteDistance(const Network& network, double x, double y) {
 	return best;
 }
 
-bool matchesSegment(const NetworkSegment& segment, const Value& got, const std::array<double, 3>& query) {
+static bool matchesSegment(const NetworkSegment& segment, const Value& got, const std::array<double, 3>& query) {
 	const SegmentPoint want = bruteSegmentPoint(segment, query[0], query[1]);
 	const Value at          = networkField(got, "at");
 	const bool placed       = std::abs(want.along - networkField(got, "along").number) < 1e-9 && networkField(got, "side").number == want.side;
@@ -1052,7 +1052,7 @@ bool matchesSegment(const NetworkSegment& segment, const Value& got, const std::
 	return std::abs(want.distance - query[2]) < 1e-9 && networkField(got, "line").number == segment.line && placed && raised;
 }
 
-bool nearestHolds(const Network& network, const std::array<double, 2>& q) {
+static bool nearestHolds(const Network& network, const std::array<double, 2>& q) {
 	const NetworkQuery query = {
 		.x     = q[0],
 		.y     = q[1],
@@ -1079,7 +1079,7 @@ bool reachHolds(const Network& network, const std::array<double, 2>& q) {
 	return networkField(got, "found").number == (found ? 1 : 0) && (found || (networkField(got, "distance").number == 20 && networkField(got, "line").number == -1));
 }
 
-bool bruteMeets(const NetworkSegment& segment, const NetworkBox& box) {
+static bool bruteMeets(const NetworkSegment& segment, const NetworkBox& box) {
 	const bool overlaps = std::max(segment.a.x, segment.b.x) >= box.lower[0] && std::min(segment.a.x, segment.b.x) <= box.upper[0] && std::max(segment.a.y, segment.b.y) >= box.lower[1] && std::min(segment.a.y, segment.b.y) <= box.upper[1];
 	int above           = 0;
 	int below           = 0;
@@ -1093,7 +1093,7 @@ bool bruteMeets(const NetworkSegment& segment, const NetworkBox& box) {
 	return overlaps && above < 4 && below < 4;
 }
 
-bool withinHolds(const Network& network, const NetworkBox& box) {
+static bool withinHolds(const Network& network, const NetworkBox& box) {
 	std::vector<std::uint32_t> want;
 	for (std::uint32_t i = 0; i < network.segments.size(); ++i) {
 		if (bruteMeets(network.segments[i], box)) {
@@ -1109,7 +1109,7 @@ bool withinHolds(const Network& network, const NetworkBox& box) {
 	return same;
 }
 
-bool networkAgreesWithBrute(const Network& network, std::mt19937_64& random) {
+static bool networkAgreesWithBrute(const Network& network, std::mt19937_64& random) {
 	const NetworkGrid& grid = network.grid;
 	std::uniform_real_distribution<double> xs(grid.origin[0] - 300, grid.origin[0] + grid.cell * double(grid.width) + 300);
 	std::uniform_real_distribution<double> ys(grid.origin[1] - 300, grid.origin[1] + grid.cell * double(grid.height) + 300);
@@ -1129,7 +1129,7 @@ bool networkAgreesWithBrute(const Network& network, std::mt19937_64& random) {
 	return agrees;
 }
 
-bool passesWaypoints(const Network& network, const Waypoints& points, std::uint32_t line) {
+static bool passesWaypoints(const Network& network, const Waypoints& points, std::uint32_t line) {
 	return std::all_of(points.begin(), points.end(), [&](const std::array<double, 3>& point) {
 		return std::any_of(network.segments.begin(), network.segments.end(), [&](const NetworkSegment& segment) {
 			const bool start = segment.a.x == point[0] && segment.a.y == point[1];
@@ -1139,14 +1139,14 @@ bool passesWaypoints(const Network& network, const Waypoints& points, std::uint3
 	});
 }
 
-bool spacedNear(const Network& network, double spacing) {
+static bool spacedNear(const Network& network, double spacing) {
 	return std::all_of(network.segments.begin(), network.segments.end(), [&](const NetworkSegment& segment) {
 		const double length = math::length(segment.b - segment.a);
 		return length > 0.6 * spacing && length < 1.5 * spacing;
 	});
 }
 
-bool sameSegments(const Network& a, const Network& b) {
+static bool sameSegments(const Network& a, const Network& b) {
 	bool same = a.segments.size() == b.segments.size() && a.key == b.key;
 	for (std::size_t i = 0; same && i < a.segments.size(); ++i) {
 		const NetworkSegment& s = a.segments[i];
@@ -1156,7 +1156,7 @@ bool sameSegments(const Network& a, const Network& b) {
 	return same;
 }
 
-Value recordLines(const std::vector<Waypoints>& lines) {
+static Value recordLines(const std::vector<Waypoints>& lines) {
 	std::vector<Value> items;
 	for (std::size_t i = 0; i < lines.size(); ++i) {
 		items.push_back(recordValue({ "points", "width", "kind" }, { pointsValue(lines[i], true), numberValue(4 + double(i)), numberValue(double(i % 2)) }));
@@ -1164,7 +1164,7 @@ Value recordLines(const std::vector<Waypoints>& lines) {
 	return listValue(items);
 }
 
-void checkNetworkQueries() {
+static void checkNetworkQueries() {
 	std::mt19937_64 random(5);
 	const std::vector<Waypoints> wandering      = { wanderingLine(random, 30), wanderingLine(random, 12), wanderingLine(random, 2) };
 	const Value flatLines                       = listValue({ pointsValue(wandering[0], false), pointsValue(wandering[1], false), pointsValue(wandering[2], false) });
@@ -1180,11 +1180,11 @@ void checkNetworkQueries() {
 	check(sameSegments(*flat, *testNetwork(flatLines, 8)), "the same lines build the same network");
 }
 
-std::string networkText(const std::string& spacing) {
+static std::string networkText(const std::string& spacing) {
 	return "let ROADS = network([\n\t{ points = [[0, 0], [100, 0], [100, 100]], width = 6 },\n\t{ points = [[0, 50], [-80, 60]], width = 4 },\n], spacing = " + spacing + ");\n";
 }
 
-void checkTiledNetwork() {
+static void checkTiledNetwork() {
 	const std::string body   = networkText("8") + "let top = nearest(ROADS, [50, 10]);\nat([top.distance, top.along, count(within(ROADS, [0, 0], [64, 64]))]) ball(top.fields.width);\n\ntiles(step = 64) {\n\tlet n = nearest(ROADS, tile_origin.xy + [50, 10]);\n\tat([n.distance, n.along, count(within(ROADS, tile_origin.xy, tile_origin.xy + [64, 64]))]) ball(n.fields.width);\n}\n";
 	const std::string path   = writeScene("tiled_network", ballText(body).c_str());
 	const LoadedScene loaded = loadScene(path, 0);
@@ -1199,11 +1199,11 @@ void checkTiledNetwork() {
 	check(key != loadScene(spaced, 0).file.scene.tiles[0].bindings.at("ROADS"), "a network of another spacing has another key");
 }
 
-std::string networkError(const char* name, const std::string& lines) {
+static std::string networkError(const char* name, const std::string& lines) {
 	return loadError(name, "let r = network(" + lines + ");\nball(1);\n");
 }
 
-void checkNetworkErrors() {
+static void checkNetworkErrors() {
 	check(networkError("short_line", "[[[0, 0]]]") == ":5:9: a line has 2 points or more", "a line of one point is an error");
 	check(networkError("mixed_lines", "[[[0, 0], [1, 0]], { points = [[0, 0], [1, 1]] }]") == ":5:17: a list that mixes records and other kinds", "lines of mixed forms are an error");
 	check(networkError("pointless_line", "[{ width = 1 }]") == ":5:9: a line's record holds its points in 'points'", "a line record without points is an error");
@@ -1218,28 +1218,28 @@ void checkNetworkErrors() {
 	check(loadError("within_corner", "let r = network([[[0, 0], [1, 0]]]);\nat([count(within(r, [0, 0], 1)), 0, 0]) ball(1);\n") == ":6:11: within takes a network and two corners of 2 or 3 numbers", "within takes two corners");
 }
 
-void checkNetworks() {
+static void checkNetworks() {
 	checkNetworkQueries();
 	checkTiledNetwork();
 	checkNetworkErrors();
 }
 
-std::string eyeText(const std::string& body) {
+static std::string eyeText(const std::string& body) {
 	return ballText("camera {\n\teye    = [130, -30, 7.5];\n\ttarget = [0, 0, 0];\n}\n\n" + body);
 }
 
-void checkBandErrors() {
+static void checkBandErrors() {
 	check(loadError("falling_band", "camera {\n\teye = [1, 2, 3];\n}\n\nat([eye_band([0, 0], [20, 10], 1), 0, 0]) ball(1);\n") == ":9:5: eye_band takes a point of 2 or 3 numbers, a list of rising radii and a step above 0", "eye_band's radii rise");
 	check(loadError("flat_band", "camera {\n\teye = [1, 2, 3];\n}\n\nat([eye_band([0, 0], [10], 0), 0, 0]) ball(1);\n") == ":9:5: eye_band takes a point of 2 or 3 numbers, a list of rising radii and a step above 0", "eye_band's step is above 0");
 	check(loadError("early_band", "at([eye_band([0, 0], [10], 1), 0, 0]) ball(1);\n\ncamera {\n\teye = [1, 2, 3];\n}\n") == ":5:5: eye_band reads the camera, and no camera block comes before it", "eye_band at the top level before the camera block is an error");
 	check(loadError("surface_band", "camera {\n\teye = [1, 2, 3];\n}\n\nsurface near(r) {\n\treturn p.x - eye_band([0, 0], [10], 1) - r;\n}\n\nnear(1);\n") == ":10:15: eye_band is not known in a surface", "eye_band in a surface is an error");
 }
 
-bool sameReads(const NotedReads& a, const NotedReads& b) {
+static bool sameReads(const NotedReads& a, const NotedReads& b) {
 	return !(a < b) && !(b < a);
 }
 
-void checkBand() {
+static void checkBand() {
 	check(placedBy("top_band", "camera {\n\teye    = [130, -30, 7.5];\n\ttarget = [0, 0, 0];\n}\n\nat([eye_band([130, 0], [10, 20], 10) + 10 * eye_band([135, -35, 35], [1, 2], 10) + 100 * eye_band([136, -25], [5, 50], 10), 0, 0]) ball(1);\n") == 22, "eye_band counts the radii that the distance from a point, in x and y or in x, y and z, to the snapped eye reaches");
 	const std::string text   = ballText("tiles(step = 10) {\n\tat([eye_band(tile_origin.xy + [5, 5], [200], 100), 0, 0]) ball(1);\n}\n");
 	const LoadedScene loaded = loadScene(writeScene("tiled_band", text.c_str()), 0);
@@ -1251,7 +1251,7 @@ void checkBand() {
 	checkBandErrors();
 }
 
-void checkEyeErrors() {
+static void checkEyeErrors() {
 	check(loadError("early_eye", "at(eye(10)) ball(1);\n\ncamera {\n\teye = [1, 2, 3];\n}\n") == ":5:4: eye reads the camera, and no camera block comes before it", "eye at the top level before the camera block is an error");
 	check(loadError("flat_eye", "camera {\n\teye = [1, 2, 3];\n}\n\nat(eye(0)) ball(1);\n") == ":9:4: eye's step is a number above 0", "eye's step is above 0");
 	check(loadError("sunk_eye", "camera {\n\teye = [1, 2, 3];\n}\n\nat(eye(-4)) ball(1);\n") == ":9:4: eye's step is a number above 0", "eye's step is not negative");
@@ -1259,7 +1259,7 @@ void checkEyeErrors() {
 	check(loadError("surface_eye", "camera {\n\teye = [1, 2, 3];\n}\n\nsurface near(r) {\n\treturn length(p - eye(10)) - r;\n}\n\nnear(1);\n") == ":10:20: eye is not known in a surface", "eye in a surface is an error");
 }
 
-void checkEye() {
+static void checkEye() {
 	const std::vector<std::array<double, 3>> top = placedOrigins(writeScene("top_eye", eyeText("let e = eye(100);\nat(e) ball(1);\nat(eye(0.5)) ball(1);\n").c_str()));
 	check(top.size() == 2 && top[0] == std::array<double, 3> { 150, -50, 50 } && top[1] == std::array<double, 3> { 130.25, -29.75, 7.75 }, "eye at the top level gives the file's eye snapped to the middle of its grid cell, below 0 too");
 	const math::Vector eye     = { -0.1, -100, 99.999 };
@@ -1276,11 +1276,11 @@ void checkEye() {
 	checkEyeErrors();
 }
 
-std::size_t surfaceSteps(const char* name, const std::string& body) {
+static std::size_t surfaceSteps(const char* name, const std::string& body) {
 	return sceneOrExit(writeScene(name, ballText(body).c_str())).scene.programs.back().steps.size();
 }
 
-void checkShortCircuitSurfaces() {
+static void checkShortCircuitSurfaces() {
 	const std::string guarded = "let L = [2];\nlet i = -1;\nsurface s(r) {\n\treturn length(p) - r - select(i >= 0 && L[i] > p.x, 1, 0);\n}\n\ns(1);\n";
 	check(surfaceSteps("guarded_surface", guarded) == surfaceSteps("plain_surface", "surface s(r) {\n\treturn length(p) - r - 0;\n}\n\ns(1);\n"), "a load-time left side of && in a surface skips the right side and leaves no steps");
 	const std::string both = "surface s(r) {\n\treturn length(p) - r - select(p.x > 0 && p.y > 0, 1, 0) - select(p.x > 0 || p.y > 0, 1, 0);\n}\n\ns(1);\n";
@@ -1289,7 +1289,7 @@ void checkShortCircuitSurfaces() {
 	check(distanceAt(scene, { 2, 2, 0 }) == std::sqrt(8.0) - 3 && distanceAt(scene, { 2, -2, 0 }) == std::sqrt(8.0) - 2 && distanceAt(scene, { -2, -2, 0 }) == std::sqrt(8.0) - 1, "a register left side gives && and || at every point");
 }
 
-void checkShortCircuit() {
+static void checkShortCircuit() {
 	check(placedBy("short_skipped", "let L = [3];\nlet i = -1;\nlet a = i >= 0 && L[i] > 0;\nlet b = i < 0 || L[i] > 0;\nlet c = 0 && missing(1);\nlet d = 2 || missing(1);\nat([a * 1000 + b * 100 + c * 10 + d, 0, 0]) ball(1);\n") == 101, "&& and || skip the right side at load time when the left decides");
 	check(placedBy("short_reached", "let L = [3];\nlet i = 0;\nlet a = i >= 0 && L[i];\nlet b = i > 0 || L[i];\nlet c = 2 && 0;\nlet d = 0 || 0;\nat([a * 1000 + b * 100 + c * 10 + d, 0, 0]) ball(1);\n") == 1100, "&& and || evaluate the right side when the left does not decide, and give 0 or 1");
 	check(loadError("short_needed", "let i = 0;\nlet a = i >= 0 && missing(i);\nball(1);\n").ends_with("unknown function 'missing'"), "a right side that is reached still fails");
@@ -1302,7 +1302,7 @@ void checkShortCircuit() {
 	checkShortCircuitSurfaces();
 }
 
-void checkGrowErrors() {
+static void checkGrowErrors() {
 	check(loadError("append_fields", "let L = [{ a = 1 }];\nlet L = append(L, { b = 1 });\nball(1);\n") == ":6:9: a list that mixes records of different fields", "appending a record of other fields is an error");
 	check(loadError("append_kinds", "let L = [1];\nlet M = append(L, { a = 1 });\nball(1);\n") == ":6:9: a list that mixes records and other kinds", "appending a record to a list of numbers is an error");
 	check(loadError("join_kinds", "let J = join([{ a = 1 }], [], [2]);\nball(1);\n") == ":5:9: a list that mixes records and other kinds", "joining records and numbers is an error");
@@ -1313,7 +1313,7 @@ void checkGrowErrors() {
 	check(loadError("append_branch", "surface s(r) {\n\tlet L = [r];\n\tif p.x > 0 {\n\t\tlet L = append(L, 1);\n\t}\n\treturn length(p) - L[0];\n}\n\ns(1);\n") == ":7:2: lists of different lengths", "a list grown in an if not known when the scene loads is an error");
 }
 
-double appendSeconds(const char* name, const std::string& body) {
+static double appendSeconds(const char* name, const std::string& body) {
 	const std::string path                            = writeScene(name, ballText(body).c_str());
 	const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
 	const SceneFile file                              = sceneOrExit(path);
@@ -1321,12 +1321,12 @@ double appendSeconds(const char* name, const std::string& body) {
 	return file.scene.leaves[0].placement.origin[0] == 39998 ? elapsed.count() : 1e9;
 }
 
-void checkGrowSpeed() {
+static void checkGrowSpeed() {
 	check(appendSeconds("appended_top", "let L = [];\nfor i in 0..20000 {\n\tlet L = append(L, i * 2);\n}\nat([L[19999], 0, 0]) ball(1);\n") < 1, "20000 appends at the top level take linear time");
 	check(appendSeconds("appended_function", "function evens(n) {\n\tlet L = [];\n\tfor i in 0..n {\n\t\tlet L = join(L, [i * 2]);\n\t}\n\treturn L;\n}\n\nat([evens(20000)[19999], 0, 0]) ball(1);\n") < 1, "20000 joins in a function take linear time");
 }
 
-void checkGrowing() {
+static void checkGrowing() {
 	check(placedBy("appended", "let L = [];\nfor i in 0..4 {\n\tlet L = append(L, i * 2);\n}\nlet J = join([], L, [9], []);\nat([count(L) * 1000 + count(J) * 100 + J[3] * 10 + J[4], 0, 0]) ball(1);\n") == 4569, "append adds at the end, join concatenates, from the empty list");
 	check(placedBy("appended_copies", "let L = [1];\nlet M = L;\nlet N = append(L, 2);\nlet L = append(L, 3);\nat([count(M) * 1000 + N[1] * 100 + L[1] * 10 + count(L), 0, 0]) ball(1);\n") == 1232, "append gives a new list and changes no other binding");
 	check(placedBy("appended_records", "let L = [];\nlet L = append(L, { a = 1, b = 2 });\nlet L = append(L, { b = 3, a = 4 });\nlet J = join(L, [{ a = 5, b = 6 }]);\nat([J[1].a + J[2].b * 10 + count(J) * 100, 0, 0]) ball(1);\n") == 364, "lists of records of the same fields append and join");
@@ -1350,7 +1350,7 @@ void checkGrowing() {
 	checkGrowSpeed();
 }
 
-void checkShadowing() {
+static void checkShadowing() {
 	check(loadError("builtin_function", "function sqrt(x) {\n\treturn x;\n}\n\nball(1);\n") == ":5:1: sqrt is a built-in and cannot be defined", "a function named like a built-in is an error");
 	check(loadError("builtin_shape", "shape plastic() {\n\tball(1);\n}\n\nplastic();\n") == ":5:1: plastic is a built-in and cannot be defined", "a shape named like a built-in is an error");
 	check(loadError("builtin_let", "let max = 2;\nball(1);\n") == ":5:1: max is a built-in and cannot be bound", "a top-level binding named like a built-in is an error");
@@ -1363,7 +1363,7 @@ void checkShadowing() {
 	check(placedBy("kind_same", "let d = 1;\nlet d = d + 1;\nlet L = [1];\nlet L = [[1, 2]];\nlet door = matte([1, 0, 0]);\nfunction f() {\n\tlet door = 3;\n\treturn door;\n}\n\nat([d * 10 + f() + count(L[0]) * 100, 0, 0]) ball(1);\n") == 223, "a let of the same kind, and a function's own name, are fine");
 }
 
-void checkSelectValues() {
+static void checkSelectValues() {
 	const std::string text = "let a = matte([1, 0, 0]);\nlet b = matte([0, 1, 0]);\nshape s(w) {\n\tpaint(select(w > 5, b, a)) ball(1);\n}\n\ns(7);\ns(2);\n";
 	const Scene scene      = sceneOrExit(writeScene("select_material", ballText(text).c_str())).scene;
 	check(scene.leaves[0].material == 1 && scene.leaves[1].material == 0, "select picks a material by a load-time condition");
@@ -1372,13 +1372,13 @@ void checkSelectValues() {
 	check(loadError("select_point_list", "let a = matte([1, 0, 0]);\nsurface s(r) {\n\tlet m = select(p.x > 0, [1], [a]);\n\treturn length(p) - r;\n}\n\ns(1);\n") == ":7:10: select picks a material only by a condition known when the scene loads", "select of a list holding a material by a point condition is an error");
 }
 
-double stopsInSurface(const std::string& stops, const std::string& call, double x) {
+static double stopsInSurface(const std::string& stops, const std::string& call, double x) {
 	const std::string text = ballText("let s = " + stops + ";\nsurface w(r) {\n\treturn length(p) - r + " + call + ";\n}\n\nw(1);\n");
 	const Scene scene      = sceneOrExit(writeScene("stops_surface", text.c_str())).scene;
 	return distanceAt(scene, { x, 0, 0 }) - std::abs(x) + 1;
 }
 
-bool stopsMatch(const std::string& stops, const std::string& name, const std::string& index) {
+static bool stopsMatch(const std::string& stops, const std::string& name, const std::string& index) {
 	for (const double x : { -1.0, 0.0, 0.25, 1.0, 1.5, 2.0, 2.99, 3.0, 3.5, 4.0, 9.0 }) {
 		const double want = placedX("stops_loaded", stops, name + "(s, " + std::to_string(x) + ")" + index);
 		if (std::abs(stopsInSurface(stops, name + "(s, p.x)" + index, x) - want) > 1e-12) {
@@ -1388,7 +1388,7 @@ bool stopsMatch(const std::string& stops, const std::string& name, const std::st
 	return true;
 }
 
-void checkStopsInSurfaces() {
+static void checkStopsInSurfaces() {
 	const std::string jumped = "[[0, 0], [1, 2], [3, 4], [3, 10], [4, 8]]";
 	check(stopsMatch(jumped, "linear", "") && stopsMatch(jumped, "smooth", ""), "linear and smooth by a point argument match the load-time values, jumps included");
 	const std::string vector = "[[0, 1, 2], [2, 3, 6], [4, -1, 0]]";
@@ -1396,7 +1396,7 @@ void checkStopsInSurfaces() {
 	check(loadError("stops_point", "surface s(r) {\n\treturn length(p) - r + linear([[0, p.x], [1, 2]], p.y);\n}\n\ns(1);\n") == ":6:25: expected a number known when the scene loads", "stops that depend on the point are an error");
 }
 
-std::string printedBy(const char* name, const std::string& body, bool tiled) {
+static std::string printedBy(const char* name, const std::string& body, bool tiled) {
 	const std::string path = writeScene(name, ballText(body).c_str());
 	const std::string log  = path + ".printed";
 	std::fflush(stderr);
@@ -1418,7 +1418,7 @@ std::string printedBy(const char* name, const std::string& body, bool tiled) {
 	return out;
 }
 
-void checkPrint() {
+static void checkPrint() {
 	const std::string values = "let a = matte([1, 0, 0]);\nfunction f(x) {\n\tprint(x * 2);\n\treturn x;\n}\n\nfor i in 0..3 {\n\tprint(i, [i, 0.5], { x = f(i) }, filmic, a);\n}\nball(1);\n";
 	check(printedBy("print_values", values, false) == ":7: 0\n:12: 0 [0, 0.5] {x = 0} filmic (a material)\n", "print writes file:line and its values once per call site");
 	check(printedBy("print_tile", "tiles(step = 4) {\n\tfor i in 0..2 {\n\t\tprint(tile.x + i);\n\t}\n\tball(1);\n}\n", true) == ":7: 1\n", "print in a tile writes once per tile run");

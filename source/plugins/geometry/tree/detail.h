@@ -178,18 +178,6 @@ struct SceneDetailQuery {
 };
 
 /**
- * Ask one member about a cell: the point's one dispatch.
- *
- * ByDistance answers here, in `geometry/tree`; every other member
- * answers through its own plugin.
- *
- * @param member The member.
- * @param detail What the members read.
- * @param query The cell and the question.
- */
-DetailAnswer answerDetail(DetailMember member, const Detail& detail, const DetailQuery& query);
-
-/**
  * Return how far a cell may stray, folding every member's answer.
  *
  * @param detail What the members read.
@@ -246,24 +234,6 @@ Plan pendingPlan();
  * @param box The cell.
  */
 double footprintOver(const View& view, const Box& box);
-
-/**
- * Return where a scene's frame is seen from.
- *
- * @param shot The scene's shot: its camera and render settings.
- */
-View sceneView(const Shot& shot);
-
-/**
- * Return the share of a pixel's footprint a seen cell may stray by,
- * from the noise a pixel may keep.
- *
- * It follows the square root of the noise, 0.08 of a pixel at 7 steps,
- * held between 0.02 and 0.25.
- *
- * @param noise The scene's render tolerance, in steps of a byte.
- */
-double footprintShare(double noise);
 
 /**
  * Return the members that are on unless `--use detail=...` says

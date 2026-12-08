@@ -23,13 +23,13 @@ struct Adopting {
 	Filling& filling;
 };
 
-void markSlot(PackedNode& node, int index, CellKind kind) {
+static void markSlot(PackedNode& node, int index, CellKind kind) {
 	const std::uint64_t bit = std::uint64_t(1) << index;
 	node.lowerKinds |= (int(kind) & 1) != 0 ? bit : 0;
 	node.upperKinds |= (int(kind) & 2) != 0 ? bit : 0;
 }
 
-void adoptSlot(const Adopting& adopting, int index, std::uint32_t cell) {
+static void adoptSlot(const Adopting& adopting, int index, std::uint32_t cell) {
 	const CellEntry& entry = adopting.octree.cells[cell];
 	markSlot(adopting.filling.node, index, entry.kind);
 	switch (entry.kind) {
@@ -40,7 +40,7 @@ void adoptSlot(const Adopting& adopting, int index, std::uint32_t cell) {
 	}
 }
 
-void adoptChild(const Adopting& adopting, std::uint32_t child, int octant) {
+static void adoptChild(const Adopting& adopting, std::uint32_t child, int octant) {
 	if (adopting.octree.cells[child].kind != CellKind::Branch) {
 		adopting.filling.node.coarse |= std::uint8_t(1u << octant);
 		adoptSlot(adopting, octant * 8, child);
@@ -51,7 +51,7 @@ void adoptChild(const Adopting& adopting, std::uint32_t child, int octant) {
 	}
 }
 
-std::uint8_t busyChildren(const PackedNode& node) {
+static std::uint8_t busyChildren(const PackedNode& node) {
 	const std::uint64_t occupied = node.lowerKinds | node.upperKinds;
 	std::uint8_t busy            = 0;
 	for (int octant = 0; octant < 8; ++octant) {
@@ -60,7 +60,7 @@ std::uint8_t busyChildren(const PackedNode& node) {
 	return busy;
 }
 
-Filling blankFilling(const Packed& packed) {
+static Filling blankFilling(const Packed& packed) {
 	const PackedNode node = {
 		.lowerKinds   = 0,
 		.upperKinds   = 0,
@@ -79,7 +79,7 @@ Filling blankFilling(const Packed& packed) {
 	};
 }
 
-PackedNode packedNode(const Subtree& octree, Packed& packed, std::uint32_t cell) {
+static PackedNode packedNode(const Subtree& octree, Packed& packed, std::uint32_t cell) {
 	Filling filling = blankFilling(packed);
 
 	const Adopting adopting = {
@@ -102,7 +102,7 @@ PackedNode packedNode(const Subtree& octree, Packed& packed, std::uint32_t cell)
 	return filling.node;
 }
 
-RootRecord packedRoot(const Subtree& octree, Packed& packed) {
+static RootRecord packedRoot(const Subtree& octree, Packed& packed) {
 	RootRecord record = octree.root;
 	record.kind       = octree.cells[0].kind;
 	switch (record.kind) {

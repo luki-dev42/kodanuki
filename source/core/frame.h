@@ -120,19 +120,19 @@ struct TransportFrame {
  * first frame runs them all. Where nothing changed, each pixel's estimate
  * continues the history's; on any change every estimate starts over.
  *
- * The pixel pass (pixelPass()) then runs over 16-pixel tiles by
- * passedTiles() once for every round the Stopping member owes
- * (nextRound()): one round of the stopping's count of samples, or
- * every pixel's trial and then the rest of every pixel's count, set
- * from the trials around it. Each tile's walks go through the batch
- * loop (tracedTile()) with the Execution member's plugin, and a pixel's
- * samples are folded in index order by one thread, so the frame is the
- * same within noise at any thread count and with any member.
+ * The pixel pass then runs over 16-pixel tiles by passedTiles() once
+ * for every round the Stopping member owes (nextRound()): one round of
+ * the stopping's count of samples, or every pixel's trial and then the
+ * rest of every pixel's count, set from the trials around it. Each
+ * tile's walks go through the batch loop with the Execution member's
+ * plugin, and a pixel's samples are folded in index order by one
+ * thread, so the frame is the same within noise at any thread count and
+ * with any member.
  *
- * The shown image is each pixel's estimate's mean plus what the
- * preparations brought it (pixelColour()). N frames of one sample each
- * on a still camera show the image of one frame of N samples of
- * FixedCount, within noise.
+ * The shown image is each pixel's estimate's mean, zero for a pixel
+ * with no samples, plus what the preparations brought it. N frames of
+ * one sample each on a still camera show the image of one frame of N
+ * samples of FixedCount, within noise.
  *
  * @param renderer The renderer, with its world built and its step set;
  *        its history is the one after the frame before.
@@ -148,28 +148,9 @@ void drawnFrame(Renderer& renderer);
 std::uint32_t frameTiles(const Renderer& renderer);
 
 /**
- * Return the Transport plugin's state of the renderer's frame
- * (openFrame), with the prepared members as the history's states hold
- * them.
- *
- * @param renderer The renderer.
- */
-std::shared_ptr<void> frameTransport(Renderer& renderer);
-
-/**
  * Return the frame state of a renderer that draws no frame yet.
  */
 FrameDrawing idleDrawing();
-
-/**
- * Return a pixel's colour: its estimate's mean, zero for no samples,
- * plus what the preparations brought it.
- *
- * @param estimate What the pixel's samples add up to.
- * @param prepared The preparations.
- * @param pixel The pixel, by rows from the top left.
- */
-Colour pixelColour(const PixelSum& estimate, const Preparations& prepared, std::size_t pixel);
 
 /**
  * Run a pass over its tiles by onWorkers(): the renderer keeps the
@@ -182,24 +163,5 @@ Colour pixelColour(const PixelSum& estimate, const Preparations& prepared, std::
  * @param gathered What the pass gathers into; null for the pixel pass.
  */
 void passedTiles(Renderer& renderer, const Pass& pass, std::vector<Tile> tiles, std::shared_ptr<void> gathered);
-
-/**
- * Return the pixel pass of a frame.
- *
- * A tile opens with one job a pixel: the samples the pixel owes in the
- * drawing's round, continued from what its estimate holds. Where the
- * stopping draws no trial, that is its count of samples; otherwise the
- * trial in the first round and, in the second, the rest of the count
- * the trials around the pixel set. A slot of the worker's pixels takes
- * the next job and launches slotSamples of its samples at a time, the
- * first of each group; a walk that waits on its group's first vertex is
- * branched into the group's walks. When the last walk of a launch is
- * done, the launch's colours are folded in index order by
- * foldedSample(), and the slot launches the job's next samples or takes
- * the next job. A placed tile leaves what each pixel's samples add up
- * to in the drawing's estimates, and in the round of the trials what
- * each trial wants.
- */
-Pass pixelPass();
 
 } // namespace kodanuki

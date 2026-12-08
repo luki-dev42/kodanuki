@@ -29,16 +29,16 @@ SkyChart unchartedSky() {
 	};
 }
 
-math::Vector chartDirection(const SkyChart& chart, double height, double turn) {
+static math::Vector chartDirection(const SkyChart& chart, double height, double turn) {
 	const double across = std::sqrt(std::max(1 - height * height, 0.0));
 	return chart.level * (across * std::cos(turn)) + chart.aside * (across * std::sin(turn)) + chart.up * height;
 }
 
-double skyBrightness(const SkyChartQuery& query, const math::Vector& direction) {
+static double skyBrightness(const SkyChartQuery& query, const math::Vector& direction) {
 	return std::max(channelMean(skyColourAt(query.features, query.lights.sky, direction)), 0.0);
 }
 
-std::vector<double> cellWeights(const SkyChart& chart, const SkyChartQuery& query) {
+static std::vector<double> cellWeights(const SkyChart& chart, const SkyChartQuery& query) {
 	std::vector<double> weights(chartRows * chartColumns, 0);
 	for (std::size_t row = 0; row < chartRows; ++row) {
 		const double height = -1 + (double(row) + 0.5) * rowHeight;
@@ -50,7 +50,7 @@ std::vector<double> cellWeights(const SkyChart& chart, const SkyChartQuery& quer
 	return weights;
 }
 
-double runOfRow(SkyChart& chart, const std::vector<double>& weights, std::size_t row) {
+static double runOfRow(SkyChart& chart, const std::vector<double>& weights, std::size_t row) {
 	double* run = &chart.cells[row * cellsAcrossRow];
 	for (std::size_t column = 0; column < chartColumns; ++column) {
 		run[column + 1] = run[column] + weights[row * chartColumns + column];
@@ -62,7 +62,7 @@ double runOfRow(SkyChart& chart, const std::vector<double>& weights, std::size_t
 	return held;
 }
 
-SkyChart filledChart(const SkyChart& empty, const std::vector<double>& weights, double total) {
+static SkyChart filledChart(const SkyChart& empty, const std::vector<double>& weights, double total) {
 	SkyChart chart = empty;
 	chart.charted  = true;
 	chart.rows.assign(chartRows + 1, 0);
@@ -75,7 +75,7 @@ SkyChart filledChart(const SkyChart& empty, const std::vector<double>& weights, 
 	return chart;
 }
 
-double lampSent(const SkyChartQuery& query, std::uint32_t light) {
+static double lampSent(const SkyChartQuery& query, std::uint32_t light) {
 	const Lamp& lamp = query.lights.lamps[light];
 	if (lamp.kind == LightKind::Directional) {
 		return std::max(channelMean(lamp.power), 0.0);
@@ -88,7 +88,7 @@ double lampSent(const SkyChartQuery& query, std::uint32_t light) {
 	return lamp.emitted / (4 * math::pi * std::max(math::dot(apart, apart), 1e-12));
 }
 
-bool outshone(const SkyChartQuery& query, const SkyChart& chart) {
+static bool outshone(const SkyChartQuery& query, const SkyChart& chart) {
 	double lit = 0;
 	for (std::uint32_t light = 0; light < query.lights.lamps.size(); ++light) {
 		lit += lampSent(query, light);
@@ -114,12 +114,12 @@ SkyChart chartedSky(const SkyChartQuery& query) {
 	return outshone(query, filled) ? unchartedSky() : filled;
 }
 
-std::size_t foundIn(const double* run, std::size_t count, double target) {
+static std::size_t foundIn(const double* run, std::size_t count, double target) {
 	const double* past = std::upper_bound(run + 1, run + count + 1, target);
 	return std::min(std::size_t(past - run - 1), count - 1);
 }
 
-math::Vector chartedDirection(const SkyChart& chart, const SkyDraw& draw) {
+static math::Vector chartedDirection(const SkyChart& chart, const SkyDraw& draw) {
 	if (draw.part < chart.even) {
 		return chartDirection(chart, 1 - 2 * draw.pair.u, 2 * math::pi * draw.pair.v);
 	}
@@ -156,7 +156,7 @@ double chartDensity(const SkyChart& chart, const math::Vector& toward) {
 	return chart.even / (4 * math::pi) + (1 - chart.even) * held / (rowHeight * columnWidth);
 }
 
-std::shared_ptr<void> openedSkyChart() {
+static std::shared_ptr<void> openedSkyChart() {
 	return std::make_shared<SkyChart>(unchartedSky());
 }
 

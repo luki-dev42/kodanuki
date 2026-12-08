@@ -15,21 +15,21 @@
 
 namespace kodanuki {
 
-Value* findInScope(Scope& scope, const std::string& name) {
+static Value* findInScope(Scope& scope, const std::string& name) {
 	const auto found = scope.find(name);
 	return found == scope.end() ? nullptr : &found->second;
 }
 
-std::size_t visibleStart(const Evaluator& evaluator) {
+static std::size_t visibleStart(const Evaluator& evaluator) {
 	return evaluator.base < evaluator.blocks.size() ? evaluator.blocks[evaluator.base] : evaluator.locals.size();
 }
 
-bool namedAs(const Binding& binding, const std::string& name) {
+static bool namedAs(const Binding& binding, const std::string& name) {
 	const std::string& bound = *binding.name;
 	return &bound == &name || (bound.size() == name.size() && bound[0] == name[0] && bound == name);
 }
 
-Value* findLocal(Evaluator& evaluator, const std::string& name) {
+static Value* findLocal(Evaluator& evaluator, const std::string& name) {
 	const std::size_t start = visibleStart(evaluator);
 	for (std::size_t i = evaluator.locals.size(); i > start; --i) {
 		if (namedAs(evaluator.locals[i - 1], name)) {
@@ -52,14 +52,14 @@ void bindLocal(Evaluator& evaluator, const std::string& name, Value value) {
 	evaluator.locals.emplace_back(&name, std::move(value));
 }
 
-Value* findTop(Evaluator& evaluator, const std::string& name) {
+static Value* findTop(Evaluator& evaluator, const std::string& name) {
 	if (evaluator.tiled) {
 		evaluator.reads.names.insert(name);
 	}
 	return findInScope(evaluator.top, name);
 }
 
-Value* findName(Evaluator& evaluator, const std::string& name) {
+static Value* findName(Evaluator& evaluator, const std::string& name) {
 	if (Value* found = findLocal(evaluator, name)) {
 		return found;
 	}
@@ -78,13 +78,13 @@ const Value* sharedName(const Evaluator& evaluator, const std::string& name) {
 	return readInScope(evaluator.shared, name);
 }
 
-void noteTolerance(Evaluator& evaluator, const std::string& name) {
+static void noteTolerance(Evaluator& evaluator, const std::string& name) {
 	if (evaluator.tiled && name == "tolerance") {
 		evaluator.reads.tolerance = true;
 	}
 }
 
-const Value* outerName(Evaluator& evaluator, const std::string& name) {
+static const Value* outerName(Evaluator& evaluator, const std::string& name) {
 	if (const Value* found = readInScope(evaluator.tile, name)) {
 		noteTolerance(evaluator, name);
 		return found;
@@ -95,13 +95,13 @@ const Value* outerName(Evaluator& evaluator, const std::string& name) {
 	return sharedName(evaluator, name);
 }
 
-bool readNoted(const Compiler& compiler, const std::string& name) {
+static bool readNoted(const Compiler& compiler, const std::string& name) {
 	return std::any_of(compiler.reads.begin(), compiler.reads.end(), [&](const OuterRead& read) {
 		return read.name == name;
 	});
 }
 
-void noteRead(Evaluator& evaluator, const std::string& name, const Value* value) {
+static void noteRead(Evaluator& evaluator, const std::string& name, const Value* value) {
 	if (!evaluator.compiler || readNoted(*evaluator.compiler, name)) {
 		return;
 	}
@@ -115,7 +115,7 @@ void noteRead(Evaluator& evaluator, const std::string& name, const Value* value)
 	evaluator.compiler->reads.push_back(read);
 }
 
-bool readHolds(Evaluator& evaluator, const OuterRead& read) {
+static bool readHolds(Evaluator& evaluator, const OuterRead& read) {
 	const Value* value = outerName(evaluator, read.name);
 	return value ? read.bound && sameValue(*value, read.value) : !read.bound;
 }
@@ -130,7 +130,7 @@ bool tileBinding(const std::string& name) {
 	return name == "tile" || name == "tile_origin" || name == "tile_step" || name == "tolerance";
 }
 
-std::optional<Value> builtinName(const Evaluator& evaluator, const std::string& name) {
+static std::optional<Value> builtinName(const Evaluator& evaluator, const std::string& name) {
 	if (name == "pi") {
 		return numberValue(3.14159265358979323846);
 	}
@@ -201,7 +201,7 @@ void runScoped(Evaluator& evaluator, const std::vector<Statement>& body, const C
 	closeBlock(evaluator);
 }
 
-const Value* valueBefore(const Evaluator& evaluator, const Scope& before, const std::string& name) {
+static const Value* valueBefore(const Evaluator& evaluator, const Scope& before, const std::string& name) {
 	const auto old = before.find(name);
 	if (old != before.end()) {
 		return &old->second;
@@ -214,7 +214,7 @@ struct Bindings {
 	std::vector<Binding> locals;
 };
 
-void mergeValue(Evaluator& evaluator, const Operation& select, const Value& old, Value& after) {
+static void mergeValue(Evaluator& evaluator, const Operation& select, const Value& old, Value& after) {
 	if (sameValue(old, after)) {
 		return;
 	}
@@ -230,7 +230,7 @@ void mergeValue(Evaluator& evaluator, const Operation& select, const Value& old,
 	after = selectValue(evaluator, operands);
 }
 
-void mergeBranch(Evaluator& evaluator, const Bindings& before, const Operation& select) {
+static void mergeBranch(Evaluator& evaluator, const Bindings& before, const Operation& select) {
 	for (auto& [name, after] : evaluator.top) {
 		if (const Value* old = valueBefore(evaluator, before.top, name)) {
 			mergeValue(evaluator, select, *old, after);

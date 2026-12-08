@@ -71,7 +71,7 @@ struct StoppingSpread {
 	double samples;
 };
 
-Framed stoppedFrame(const StoppingArm& arm, int seed) {
+static Framed stoppedFrame(const StoppingArm& arm, int seed) {
 	Shot shot         = arm.file.shot;
 	shot.render.seed  = seed;
 	shot.render.split = arm.split;
@@ -109,7 +109,7 @@ Framed stoppedFrame(const StoppingArm& arm, int seed) {
 	return stillFrame(input);
 }
 
-std::array<double, 3> frameMeans(const Image& image) {
+static std::array<double, 3> frameMeans(const Image& image) {
 	std::array<double, 3> sums = { 0, 0, 0 };
 	for (std::size_t k = 0; k < image.rgb.size(); ++k) {
 		sums[k % 3] += double(image.rgb[k]);
@@ -118,7 +118,7 @@ std::array<double, 3> frameMeans(const Image& image) {
 	return { sums[0] / pixels, sums[1] / pixels, sums[2] / pixels };
 }
 
-StoppingSpread stoppingSpread(const StoppingArm& arm) {
+static StoppingSpread stoppingSpread(const StoppingArm& arm) {
 	std::vector<std::array<double, 3>> means;
 
 	StoppingSpread spread = {
@@ -146,7 +146,7 @@ StoppingSpread stoppingSpread(const StoppingArm& arm) {
 	return spread;
 }
 
-double worstGap(const StoppingSpread& a, const StoppingSpread& b) {
+static double worstGap(const StoppingSpread& a, const StoppingSpread& b) {
 	double worst = 0;
 	for (int c = 0; c < 3; ++c) {
 		const double combined = std::sqrt(a.error[c] * a.error[c] + b.error[c] * b.error[c]);
@@ -155,7 +155,7 @@ double worstGap(const StoppingSpread& a, const StoppingSpread& b) {
 	return worst;
 }
 
-void checkStoppedMeans() {
+static void checkStoppedMeans() {
 	const SceneFile file = sceneOrExit(writeScene("stopping", stoppingText));
 	const TestTree tree  = testTree(file, stoppingThreads);
 
@@ -192,7 +192,7 @@ void checkStoppedMeans() {
 	check(b.samples > 16 && b.samples < 64, "the confidence interval draws fewer samples where pixels are quiet");
 }
 
-void checkOwnTrialUnread() {
+static void checkOwnTrialUnread() {
 	const Grade grade = {
 		.exposure = 1,
 		.curve    = Curve::Filmic,

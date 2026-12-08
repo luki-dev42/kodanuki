@@ -124,24 +124,13 @@ std::vector<Tile> tilesOf(int width, int height, int size);
  * Run a pass over the renderer's running tiles (Renderer.drawing.tiles)
  * on one worker per thread (Choices.threads): every worker takes tiles
  * off one counter until none are left, opens each (openTile()), runs
- * tracedTile() on it and places it under one lock (placeTile()). The
+ * the batch loop on it until the tile owes nothing and no walk is
+ * alive, and places it under one lock (placeTile()). The
  * pass is a step of the frame (Step::Pass).
  *
  * @param renderer The renderer.
  * @param pass The pass.
  */
 void onWorkers(Renderer& renderer, const Pass& pass);
-
-/**
- * Run a pass on the worker's tile: launch walks, extend their rays,
- * let the answered walks arrive at their hits, connect to the lights
- * and scatter, and fold the ended ones, until the tile owes nothing
- * and no walk is alive.
- *
- * @param renderer The renderer.
- * @param pass The pass.
- * @param worker The worker, its tile opened.
- */
-void tracedTile(const Renderer& renderer, const Pass& pass, Worker& worker);
 
 } // namespace kodanuki

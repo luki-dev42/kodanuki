@@ -29,11 +29,11 @@ int confidenceTrial(const Stopping& stopping) {
 	return confidenceIntervalBuilt && stopping.tolerance > 0 && samples < stopping.samples ? samples : 0;
 }
 
-bool roomFits(const RoomQuery& query, double width) {
+static bool roomFits(const RoomQuery& query, double width) {
 	return stepsBetween(query.mean - width, query.mean + width, query.grade) <= query.bar;
 }
 
-double bisectedRoom(const RoomQuery& query, double low, double high) {
+static double bisectedRoom(const RoomQuery& query, double low, double high) {
 	for (int step = 0; step < refinements; ++step) {
 		const double middle = std::sqrt(low * high);
 		const bool fits     = roomFits(query, middle);
@@ -43,7 +43,7 @@ double bisectedRoom(const RoomQuery& query, double low, double high) {
 	return low;
 }
 
-double grownRoom(const RoomQuery& query, double start) {
+static double grownRoom(const RoomQuery& query, double start) {
 	double low  = start;
 	double high = start;
 	while (roomFits(query, high)) {
@@ -56,7 +56,7 @@ double grownRoom(const RoomQuery& query, double start) {
 	return bisectedRoom(query, low, high);
 }
 
-double shrunkRoom(const RoomQuery& query, double start) {
+static double shrunkRoom(const RoomQuery& query, double start) {
 	double low  = start;
 	double high = start;
 	while (!roomFits(query, low)) {
@@ -69,7 +69,7 @@ double shrunkRoom(const RoomQuery& query, double start) {
 	return bisectedRoom(query, low, high);
 }
 
-double roomAround(const RoomQuery& query) {
+static double roomAround(const RoomQuery& query) {
 	const double start = std::max(std::abs(query.mean), smallest);
 	return roomFits(query, start) ? grownRoom(query, start) : shrunkRoom(query, start);
 }
@@ -80,7 +80,7 @@ struct ChannelTrial {
 	double unsure;
 };
 
-double ownRoom(const RoomQuery& query, double unsure) {
+static double ownRoom(const RoomQuery& query, double unsure) {
 	const double whole  = roomAround(query);
 	const double theirs = confidence * std::sqrt(unsure);
 	if (!(theirs > 0)) {
@@ -90,7 +90,7 @@ double ownRoom(const RoomQuery& query, double unsure) {
 	return alone ? whole : std::sqrt(std::max(whole * whole - theirs * theirs, 0.0));
 }
 
-double batchesNeeded(const Stopping& stopping, const ChannelTrial& channel) {
+static double batchesNeeded(const Stopping& stopping, const ChannelTrial& channel) {
 	if (!(channel.spread > 0)) {
 		return 0;
 	}
@@ -108,14 +108,14 @@ double batchesNeeded(const Stopping& stopping, const ChannelTrial& channel) {
 	return channel.spread * (confidence / own) * (confidence / own);
 }
 
-double batchSpread(double means, double squares, int batches) {
+static double batchSpread(double means, double squares, int batches) {
 	const double count  = double(batches);
 	const double mean   = means / count;
 	const double second = squares / count;
 	return std::max(second - mean * mean, 0.0) * (count / (count - 1));
 }
 
-ChannelTrial trialChannel(const TrialPixel& pixel, int channel) {
+static ChannelTrial trialChannel(const TrialPixel& pixel, int channel) {
 	const Estimate& estimate = pixel.estimate;
 	const Colour mean        = estimate.total * (1.0 / estimate.taken) + pixel.prepared;
 	const double means[3]    = { estimate.means.red, estimate.means.green, estimate.means.blue };
@@ -142,7 +142,7 @@ struct Around {
 	int count;
 };
 
-Around neighboursWanted(const CountQuery& query) {
+static Around neighboursWanted(const CountQuery& query) {
 	const Trial& trial = query.trial;
 
 	Around around = {
@@ -166,7 +166,7 @@ int confidenceTrialSplit(const Stopping& stopping) {
 	return std::min(firstSplit, splitCeiling(stopping.batch));
 }
 
-SplitSpread neighboursSpread(const CountQuery& query) {
+static SplitSpread neighboursSpread(const CountQuery& query) {
 	const Trial& trial = query.trial;
 	double shared      = 0;
 	double own         = 0;
@@ -185,7 +185,7 @@ SplitSpread neighboursSpread(const CountQuery& query) {
 	return SplitSpread { float(shared / std::max(count, 1)), float(own / std::max(count, 1)) };
 }
 
-int splitNear(double ideal, int ceiling) {
+static int splitNear(double ideal, int ceiling) {
 	int split = 1;
 	while (split < ceiling && split * std::sqrt(2.0) <= ideal) {
 		split = split * 2;
@@ -202,7 +202,7 @@ int confidenceSplit(const Stopping& stopping, const CountQuery& query) {
 	return splitNear(std::sqrt(double(spread.own) * sharedCost / double(spread.shared)), ceiling);
 }
 
-double splitNoise(const Stopping& stopping, const CountQuery& query) {
+static double splitNoise(const Stopping& stopping, const CountQuery& query) {
 	const SplitSpread spread = neighboursSpread(query);
 	const double tried       = double(spread.shared) * query.trial.split + double(spread.own);
 	if (!(tried > 0)) {

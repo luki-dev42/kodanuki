@@ -27,7 +27,7 @@ Ray pixelRay(const Lens& lens, int x, int y) {
 	return filmRay(lens, double(x) + 0.5, double(y) + 0.5);
 }
 
-Raster outsideRaster() {
+static Raster outsideRaster() {
 	return Raster {
 		.inside = false,
 		.x      = 0,

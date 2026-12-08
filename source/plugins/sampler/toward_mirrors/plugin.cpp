@@ -10,17 +10,17 @@
 
 namespace kodanuki {
 
-void mirrorBallsPrepared(Renderer& renderer) {
+static void mirrorBallsPrepared(Renderer& renderer) {
 	const Tracing& tracing                    = tracingOf(renderer.drawing.transported.get());
 	MirrorBalls balls                         = relayingBalls(tracing.geometry, tracing.looks, tracing.materials);
 	mirrorBallsState(renderer.history.states) = std::move(balls);
 }
 
-std::vector<std::string> mirrorsNeeded() {
+static std::vector<std::string> mirrorsNeeded() {
 	return { "geometry/tree" };
 }
 
-Hooks mirrorBallsPreparedHooks() {
+static Hooks mirrorBallsPreparedHooks() {
 	Hooks hooks        = noHooks();
 	hooks.prepareFrame = mirrorBallsPrepared;
 	hooks.needed       = mirrorsNeeded;

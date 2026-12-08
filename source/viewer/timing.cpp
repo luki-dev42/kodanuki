@@ -50,7 +50,7 @@ std::vector<double> passTimes(const Device& device, const Timing& timing) {
 	return times;
 }
 
-void writeNumbers(std::ofstream& file, const std::vector<double>& numbers) {
+static void writeNumbers(std::ofstream& file, const std::vector<double>& numbers) {
 	file << "[";
 	for (std::size_t i = 0; i < numbers.size(); ++i) {
 		file << (i > 0 ? ", " : "") << numbers[i];
@@ -58,7 +58,7 @@ void writeNumbers(std::ofstream& file, const std::vector<double>& numbers) {
 	file << "]";
 }
 
-void writeCounts(std::ofstream& file, const std::vector<std::uint32_t>& counts) {
+static void writeCounts(std::ofstream& file, const std::vector<std::uint32_t>& counts) {
 	file << "[";
 	for (std::size_t i = 0; i < counts.size(); ++i) {
 		file << (i > 0 ? ", " : "") << counts[i];
@@ -66,7 +66,7 @@ void writeCounts(std::ofstream& file, const std::vector<std::uint32_t>& counts) 
 	file << "]";
 }
 
-std::vector<double> passColumn(const Report& report, std::size_t pass) {
+static std::vector<double> passColumn(const Report& report, std::size_t pass) {
 	std::vector<double> column;
 	for (const std::vector<double>& frame : report.passMilliseconds) {
 		column.push_back(frame[pass]);
@@ -74,7 +74,7 @@ std::vector<double> passColumn(const Report& report, std::size_t pass) {
 	return column;
 }
 
-void writePasses(std::ofstream& file, const Report& report) {
+static void writePasses(std::ofstream& file, const Report& report) {
 	file << "  \"passes\": {";
 	for (std::size_t pass = 0; pass < report.passes.size(); ++pass) {
 		file << (pass > 0 ? ", " : "") << "\"" << report.passes[pass] << "\": ";

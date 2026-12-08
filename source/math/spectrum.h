@@ -225,31 +225,4 @@ Wavelengths spreadWavelengths(double u);
  */
 Wavelengths wavelengthsAt(const double* nanometres, const double* density);
 
-/**
- * Return what the red basis curve answers at a wavelength.
- *
- * It is zero below 575 nm, one above 605 nm, and a smooth step between.
- *
- * @param nanometres The wavelength.
- */
-double basisRed(double nanometres);
-
-/**
- * Return what the green basis curve answers at a wavelength.
- *
- * The three curves sum to one at every wavelength.
- *
- * @param nanometres The wavelength.
- */
-double basisGreen(double nanometres);
-
-/**
- * Return what the blue basis curve answers at a wavelength.
- *
- * It is one below 445 nm, zero above 530 nm, and a smooth step between.
- *
- * @param nanometres The wavelength.
- */
-double basisBlue(double nanometres);
-
 }

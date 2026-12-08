@@ -4,15 +4,15 @@
 
 namespace kodanuki {
 
-int fixedTrial(const Stopping&) {
+static int fixedTrial(const Stopping&) {
 	return 0;
 }
 
-int fixedAllotted(const Stopping& stopping, const CountQuery&) {
+static int fixedAllotted(const Stopping& stopping, const CountQuery&) {
 	return stopping.samples;
 }
 
-Hooks fixedHooks() {
+static Hooks fixedHooks() {
 	Hooks hooks           = noHooks();
 	hooks.trialSamples    = fixedTrial;
 	hooks.allottedSamples = fixedAllotted;

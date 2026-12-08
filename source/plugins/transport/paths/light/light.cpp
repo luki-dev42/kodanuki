@@ -25,11 +25,11 @@ struct RectangleView {
 	double angle;
 };
 
-double sunHalfAngle(const Light& light) {
+static double sunHalfAngle(const Light& light) {
 	return 0.5 * double(light.angle);
 }
 
-Colour radianceOf(const Light& light) {
+static Colour radianceOf(const Light& light) {
 	switch (light.kind) {
 		case LightKind::Sphere: return light.power * (1 / (math::pi * double(light.radius) * double(light.radius)));
 		case LightKind::Quad: return light.power * (1 / math::parallelogramArea(light.along, light.across));
@@ -42,12 +42,12 @@ Colour radianceOf(const Light& light) {
 	return light.power;
 }
 
-double emittedOf(const Light& light) {
+static double emittedOf(const Light& light) {
 	const double mean = std::max(channelMean(light.power), 0.0);
 	return (light.kind == LightKind::Quad ? math::pi : 4 * math::pi) * mean;
 }
 
-double areaOf(const Light& light) {
+static double areaOf(const Light& light) {
 	switch (light.kind) {
 		case LightKind::Sphere: return 4 * math::pi * double(light.radius) * double(light.radius);
 		case LightKind::Quad: return math::parallelogramArea(light.along, light.across);
@@ -74,7 +74,7 @@ QuadEdges quadEdgesOf(const math::Vector& along, const math::Vector& across) {
 	};
 }
 
-Lamp lampOf(const Light& light) {
+static Lamp lampOf(const Light& light) {
 	const math::Vector across = light.across;
 	return Lamp {
 		.kind      = light.kind,
@@ -120,7 +120,7 @@ std::uint32_t skyLight(const Lights& lights) {
 	return std::uint32_t(lights.lamps.size());
 }
 
-bool isLamp(const Lights& lights, std::uint32_t light) {
+static bool isLamp(const Lights& lights, std::uint32_t light) {
 	return light < lights.lamps.size();
 }
 
@@ -136,7 +136,7 @@ bool seenByCamera(const Lights& lights, std::uint32_t light) {
 	return light == skyLight(lights);
 }
 
-LightAim noAim() {
+static LightAim noAim() {
 	return LightAim {
 		.found    = false,
 		.toward   = { 0, 0, 1 },
@@ -148,7 +148,7 @@ LightAim noAim() {
 	};
 }
 
-LightAim aimOf(const math::Vector& toward, double distance, const Spectrum4& radiance, double density) {
+static LightAim aimOf(const math::Vector& toward, double distance, const Spectrum4& radiance, double density) {
 	return LightAim {
 		.found    = true,
 		.toward   = toward,
@@ -160,16 +160,16 @@ LightAim aimOf(const math::Vector& toward, double distance, const Spectrum4& rad
 	};
 }
 
-bool squareQuad(const Lamp& lamp) {
+static bool squareQuad(const Lamp& lamp) {
 	return std::abs(math::dot(lamp.along, lamp.across)) < 1e-9 * lamp.edges.alongLength * lamp.edges.acrossLength;
 }
 
-bool cornerAbove(const math::Vector& corner, const AimQuery& query) {
+static bool cornerAbove(const math::Vector& corner, const AimQuery& query) {
 	const math::Vector offset = corner - query.from;
 	return math::dot(query.normal, offset) >= -belowMargin * math::length(offset);
 }
 
-bool quadBeneath(const Lamp& lamp, const AimQuery& query) {
+static bool quadBeneath(const Lamp& lamp, const AimQuery& query) {
 	if (lamp.area < 1e-12 || squareQuad(lamp) || math::dot(lamp.facing, query.from - lamp.at) <= 0) {
 		return false;
 	}
@@ -182,7 +182,7 @@ bool quadBeneath(const Lamp& lamp, const AimQuery& query) {
 	return true;
 }
 
-bool roundBeneath(const Lamp& lamp, const AimQuery& query) {
+static bool roundBeneath(const Lamp& lamp, const AimQuery& query) {
 	const math::Vector offset = lamp.at - query.from;
 	const double distance     = math::length(offset);
 	if (distance < 1e-9 || (lamp.kind == LightKind::Sphere && distance <= lamp.radius)) {
@@ -192,7 +192,7 @@ bool roundBeneath(const Lamp& lamp, const AimQuery& query) {
 	return math::dot(query.normal, offset) < -(reach + belowMargin * distance);
 }
 
-bool lampBeneath(const Lamp& lamp, const AimQuery& query) {
+static bool lampBeneath(const Lamp& lamp, const AimQuery& query) {
 	if (query.normal.x == 0 && query.normal.y == 0 && query.normal.z == 0) {
 		return false;
 	}
@@ -208,7 +208,7 @@ bool lampBeneath(const Lamp& lamp, const AimQuery& query) {
 	return false;
 }
 
-RectangleView rectangleView(const Lamp& lamp, const math::Vector& origin) {
+static RectangleView rectangleView(const Lamp& lamp, const math::Vector& origin) {
 	const math::Vector offset = lamp.at - origin;
 	const bool turned         = math::dot(offset, lamp.edges.raw) > 0;
 	const math::Vector z      = turned ? -lamp.edges.raw : lamp.edges.raw;
@@ -246,7 +246,7 @@ RectangleView rectangleView(const Lamp& lamp, const math::Vector& origin) {
 	};
 }
 
-math::Vector rectanglePoint(const RectangleView& view, const math::UnitPair& pair) {
+static math::Vector rectanglePoint(const RectangleView& view, const math::UnitPair& pair) {
 	const double au  = pair.u * view.angle + view.k;
 	const double fu  = (std::cos(au) * view.b0 - view.b1) / std::sin(au);
 	const double cu  = std::clamp(std::copysign(1 / std::sqrt(fu * fu + view.b0 * view.b0), fu), -1.0, 1.0);
@@ -260,7 +260,7 @@ math::Vector rectanglePoint(const RectangleView& view, const math::UnitPair& pai
 	return view.origin + view.x * xu + view.y * yv + view.z * view.z0;
 }
 
-LightAim aimAtPoint(const AimQuery& query, const math::Vector& spot, const Colour& radiance, double density) {
+static LightAim aimAtPoint(const AimQuery& query, const math::Vector& spot, const Colour& radiance, double density) {
 	const math::Vector offset = spot - query.from;
 	const double distance     = math::length(offset);
 	if (distance < 1e-9) {
@@ -269,7 +269,7 @@ LightAim aimAtPoint(const AimQuery& query, const math::Vector& spot, const Colou
 	return aimOf(offset / distance, distance, spectrumOf(radiance, query.wavelengths), density);
 }
 
-LightAim aimSquareQuad(const Lamp& lamp, const AimQuery& query) {
+static LightAim aimSquareQuad(const Lamp& lamp, const AimQuery& query) {
 	const RectangleView view = rectangleView(lamp, query.from);
 	if (!(view.angle > 1e-7)) {
 		return noAim();
@@ -277,7 +277,7 @@ LightAim aimSquareQuad(const Lamp& lamp, const AimQuery& query) {
 	return aimAtPoint(query, rectanglePoint(view, query.pair), lamp.radiance * view.angle, 1 / view.angle);
 }
 
-LightAim aimSkewQuad(const Lamp& lamp, const AimQuery& query) {
+static LightAim aimSkewQuad(const Lamp& lamp, const AimQuery& query) {
 	const math::Vector spot   = lamp.at + lamp.along * query.pair.u + lamp.across * query.pair.v;
 	const math::Vector offset = spot - query.from;
 	const double distance     = math::length(offset);
@@ -293,24 +293,24 @@ LightAim aimSkewQuad(const Lamp& lamp, const AimQuery& query) {
 	return aimOf(toward, distance, spectrumOf(arriving, query.wavelengths), distance * distance / (tilt * lamp.area));
 }
 
-LightAim aimQuad(const Lamp& lamp, const AimQuery& query) {
+static LightAim aimQuad(const Lamp& lamp, const AimQuery& query) {
 	if (lamp.area < 1e-12 || math::dot(lamp.facing, query.from - lamp.at) <= 0) {
 		return noAim();
 	}
 	return squareQuad(lamp) ? aimSquareQuad(lamp, query) : aimSkewQuad(lamp, query);
 }
 
-double coneCosine(double radius, double distance) {
+static double coneCosine(double radius, double distance) {
 	const double sideways = radius / distance;
 	return std::sqrt(std::max(1 - sideways * sideways, 0.0));
 }
 
-double coneDensity(double cosine) {
+static double coneDensity(double cosine) {
 	const double cone = 2 * math::pi * (1 - cosine);
 	return cone > 1e-12 ? 1 / cone : 0;
 }
 
-LightAim aimSphere(const Lamp& lamp, const AimQuery& query) {
+static LightAim aimSphere(const Lamp& lamp, const AimQuery& query) {
 	const math::Vector offset = lamp.at - query.from;
 	const double distance     = math::length(offset);
 	if (distance < 1e-9 || distance <= lamp.radius) {
@@ -331,7 +331,7 @@ LightAim aimSphere(const Lamp& lamp, const AimQuery& query) {
 	return aimOf(toward, std::max(reach, 0.0), spectrumOf(arriving, query.wavelengths), coneDensity(cone.cosine));
 }
 
-LightAim aimSun(const Lamp& lamp, const AimQuery& query) {
+static LightAim aimSun(const Lamp& lamp, const AimQuery& query) {
 	if (!(lamp.cosine < 1)) {
 		return noAim();
 	}
@@ -346,7 +346,7 @@ LightAim aimSun(const Lamp& lamp, const AimQuery& query) {
 	return aimOf(math::uniformCone(cone, query.pair), infinity, spectrumOf(arriving, query.wavelengths), density);
 }
 
-LightAim aimPoint(const Lamp& lamp, const AimQuery& query) {
+static LightAim aimPoint(const Lamp& lamp, const AimQuery& query) {
 	const math::Vector offset = lamp.at - query.from;
 	const double distance     = math::length(offset);
 	if (distance < 1e-9) {
@@ -356,7 +356,7 @@ LightAim aimPoint(const Lamp& lamp, const AimQuery& query) {
 	return aimOf(offset / distance, distance, spectrumOf(arriving, query.wavelengths), 0);
 }
 
-LightAim aimLamp(const Lamp& lamp, const AimQuery& query) {
+static LightAim aimLamp(const Lamp& lamp, const AimQuery& query) {
 	switch (lamp.kind) {
 		case LightKind::Point: return aimPoint(lamp, query);
 		case LightKind::Directional: return aimOf(lamp.direction, infinity, spectrumOf(lamp.power, query.wavelengths), 0);
@@ -380,7 +380,7 @@ LightAim aimLight(const Lights& lights, const AimQuery& query) {
 	return aimLamp(lamp, query);
 }
 
-double quadDensity(const Lamp& lamp, const AimDensityQuery& query) {
+static double quadDensity(const Lamp& lamp, const AimDensityQuery& query) {
 	if (lamp.area < 1e-12 || math::dot(lamp.facing, query.from - lamp.at) <= 0) {
 		return 0;
 	}
@@ -395,7 +395,7 @@ double quadDensity(const Lamp& lamp, const AimDensityQuery& query) {
 	return query.distance * query.distance / (tilt * lamp.area);
 }
 
-double sphereDensity(const Lamp& lamp, const AimDensityQuery& query) {
+static double sphereDensity(const Lamp& lamp, const AimDensityQuery& query) {
 	const double away = math::length(lamp.at - query.from);
 	if (away <= lamp.radius || lamp.radius <= 0) {
 		return 0;
@@ -420,7 +420,7 @@ double aimDensity(const Lights& lights, const AimDensityQuery& query) {
 	return 0;
 }
 
-LightMeet noMeet() {
+static LightMeet noMeet() {
 	return LightMeet {
 		.met      = false,
 		.distance = 0,
@@ -428,7 +428,7 @@ LightMeet noMeet() {
 	};
 }
 
-LightMeet meetOf(double distance, const Colour& radiance, const Wavelengths& wavelengths) {
+static LightMeet meetOf(double distance, const Colour& radiance, const Wavelengths& wavelengths) {
 	return LightMeet {
 		.met      = true,
 		.distance = distance,
@@ -436,7 +436,7 @@ LightMeet meetOf(double distance, const Colour& radiance, const Wavelengths& wav
 	};
 }
 
-LightMeet meetSphere(const Lamp& lamp, const MeetQuery& query) {
+static LightMeet meetSphere(const Lamp& lamp, const MeetQuery& query) {
 	if (lamp.radius <= 0) {
 		return noMeet();
 	}
@@ -455,7 +455,7 @@ LightMeet meetSphere(const Lamp& lamp, const MeetQuery& query) {
 	return meetOf(reach, lamp.radiance, query.wavelengths);
 }
 
-LightMeet meetQuad(const Lamp& lamp, const MeetQuery& query) {
+static LightMeet meetQuad(const Lamp& lamp, const MeetQuery& query) {
 	const math::Vector facing = math::cross(lamp.along, lamp.across);
 	const double leaning      = math::dot(facing, query.direction);
 	if (lamp.area < 1e-12 || leaning >= -1e-12) {
@@ -475,14 +475,14 @@ LightMeet meetQuad(const Lamp& lamp, const MeetQuery& query) {
 	return meetOf(reach, lamp.radiance, query.wavelengths);
 }
 
-LightMeet meetSun(const Lamp& lamp, const MeetQuery& query) {
+static LightMeet meetSun(const Lamp& lamp, const MeetQuery& query) {
 	if (!(lamp.cosine < 1) || query.limit < infinity || math::dot(query.direction, lamp.direction) < lamp.cosine) {
 		return noMeet();
 	}
 	return meetOf(infinity, lamp.radiance, query.wavelengths);
 }
 
-LightMeet meetLamp(const Lamp& lamp, const MeetQuery& query) {
+static LightMeet meetLamp(const Lamp& lamp, const MeetQuery& query) {
 	switch (lamp.kind) {
 		case LightKind::Point:
 		case LightKind::Directional: return noMeet();
@@ -509,7 +509,7 @@ LightMeet meetLight(const Lights& lights, const MeetQuery& query) {
 	};
 }
 
-bool startsPaths(const Lights& lights, std::uint32_t light) {
+static bool startsPaths(const Lights& lights, std::uint32_t light) {
 	if (!isLamp(lights, light)) {
 		return false;
 	}
@@ -531,7 +531,7 @@ double lampPointDensity(const Lights& lights, std::uint32_t light) {
 	return lamp.area > 0 ? 1 / lamp.area : 1;
 }
 
-LampPoint lampPointAt(const LampDraw& draw, const math::Vector& point, const math::Vector& normal) {
+static LampPoint lampPointAt(const LampDraw& draw, const math::Vector& point, const math::Vector& normal) {
 	return LampPoint {
 		.light   = draw.light,
 		.point   = point,
@@ -540,7 +540,7 @@ LampPoint lampPointAt(const LampDraw& draw, const math::Vector& point, const mat
 	};
 }
 
-LampPoint drawnLampPoint(const Lamp& lamp, const LampDraw& draw) {
+static LampPoint drawnLampPoint(const Lamp& lamp, const LampDraw& draw) {
 	const math::Vector round = math::uniformSphere(draw.pair);
 	const math::Vector none  = { 0, 0, 0 };
 	switch (lamp.kind) {

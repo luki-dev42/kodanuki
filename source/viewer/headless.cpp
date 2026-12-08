@@ -43,7 +43,7 @@ struct SceneRun {
 	const Buffer& readback;
 };
 
-Instance headlessInstance(const ViewerOptions& options) {
+static Instance headlessInstance(const ViewerOptions& options) {
 	const InstanceInput input = {
 		.extensions = {},
 		.validate   = options.validate,
@@ -51,21 +51,21 @@ Instance headlessInstance(const ViewerOptions& options) {
 	return openedInstance(input);
 }
 
-Device headlessDevice(const Instance& instance) {
+static Device headlessDevice(const Instance& instance) {
 	const Device device = openedDevice(instance, VK_NULL_HANDLE);
 	std::printf("gpu: %s\n", device.properties.deviceName);
 	return device;
 }
 
-Buffer readbackBuffer(const Device& device, VkExtent2D size) {
+static Buffer readbackBuffer(const Device& device, VkExtent2D size) {
 	return createdHostBuffer(device, VkDeviceSize(size.width) * size.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
 }
 
-VkExtent2D patternSize(const ViewerOptions& options) {
+static VkExtent2D patternSize(const ViewerOptions& options) {
 	return options.width > 0 ? VkExtent2D { options.width, options.height } : VkExtent2D { patternWidth, patternHeight };
 }
 
-HeadlessView openedHeadlessView(const ViewerOptions& options) {
+static HeadlessView openedHeadlessView(const ViewerOptions& options) {
 	const Instance instance = headlessInstance(options);
 	const Device device     = headlessDevice(instance);
 	const VkExtent2D size   = patternSize(options);
@@ -78,7 +78,7 @@ HeadlessView openedHeadlessView(const ViewerOptions& options) {
 	};
 }
 
-void closeHeadlessView(const HeadlessView& view) {
+static void closeHeadlessView(const HeadlessView& view) {
 	destroyBuffer(view.device, view.readback);
 	destroyTiming(view.device, view.timing);
 	destroyTestFrame(view.device, view.frame);
@@ -86,7 +86,7 @@ void closeHeadlessView(const HeadlessView& view) {
 	closeInstance(view.instance);
 }
 
-FrameMeasure drawnHeadlessFrame(const HeadlessView& view) {
+static FrameMeasure drawnHeadlessFrame(const HeadlessView& view) {
 	const Clock::time_point started = Clock::now();
 	const VkCommandBuffer commands  = begunCommands(view.device);
 	recordTestFrame(commands, view.frame, view.timing);
@@ -98,7 +98,7 @@ FrameMeasure drawnHeadlessFrame(const HeadlessView& view) {
 	};
 }
 
-Report emptyReport(const std::vector<std::string>& passes, VkExtent2D size) {
+static Report emptyReport(const std::vector<std::string>& passes, VkExtent2D size) {
 	return Report {
 		.passes            = passes,
 		.passMilliseconds  = {},
@@ -110,7 +110,7 @@ Report emptyReport(const std::vector<std::string>& passes, VkExtent2D size) {
 	};
 }
 
-Report measuredFrames(const HeadlessView& view, const ViewerOptions& options) {
+static Report measuredFrames(const HeadlessView& view, const ViewerOptions& options) {
 	Report report = emptyReport(testFramePasses(), patternSize(options));
 	for (int frame = 0; frame < options.frames; ++frame) {
 		const FrameMeasure measured = drawnHeadlessFrame(view);
@@ -120,7 +120,7 @@ Report measuredFrames(const HeadlessView& view, const ViewerOptions& options) {
 	return report;
 }
 
-void writtenOutputs(const ViewerOptions& options, const Report& report, const Image& shown) {
+static void writtenOutputs(const ViewerOptions& options, const Report& report, const Image& shown) {
 	writeUngradedPpm(shown, options.out);
 	std::printf("headless: wrote %s (%dx%d)\n", options.out.c_str(), shown.width, shown.height);
 	if (!options.report.empty()) {
@@ -128,14 +128,14 @@ void writtenOutputs(const ViewerOptions& options, const Report& report, const Im
 	}
 }
 
-void drawPatternHeadless(const ViewerOptions& options) {
+static void drawPatternHeadless(const ViewerOptions& options) {
 	const HeadlessView view = openedHeadlessView(options);
 	const Report report     = measuredFrames(view, options);
 	writtenOutputs(options, report, readBackImage(view.readback, patternSize(options)));
 	closeHeadlessView(view);
 }
 
-double headlessTime(const SceneRun& run, int frame) {
+static double headlessTime(const SceneRun& run, int frame) {
 	const Playback playback = startedPlayback(run.options.time.value_or(0), run.options.time.has_value());
 	const PlayInput played  = {
 		.pause   = false,
@@ -145,7 +145,7 @@ double headlessTime(const SceneRun& run, int frame) {
 	return frameTime(playedOn(playback, played, run.view.scene.clip), run.view.scene.clip);
 }
 
-void drawnSceneFrame(const SceneRun& run, const TreeStep& step, bool last) {
+static void drawnSceneFrame(const SceneRun& run, const TreeStep& step, bool last) {
 	SceneView& view = run.view;
 	const std::lock_guard drawing(view.link->drawing);
 	const VkCommandBuffer commands = begunCommands(view.device);
@@ -156,7 +156,7 @@ void drawnSceneFrame(const SceneRun& run, const TreeStep& step, bool last) {
 	submitAndWait(view.device, plainSubmission());
 }
 
-bool settledRound(const SceneRun& run, int round) {
+static bool settledRound(const SceneRun& run, int round) {
 	const AskedNodes after = readAsks(run.view.buffers, run.view.options.near);
 	if (after.count == 0) {
 		return true;
@@ -169,7 +169,7 @@ bool settledRound(const SceneRun& run, int round) {
 	return false;
 }
 
-void drawnSceneRounds(const SceneRun& run, int frame) {
+static void drawnSceneRounds(const SceneRun& run, int frame) {
 	const TreeStep step = {
 		.flown  = std::nullopt,
 		.time   = headlessTime(run, frame),
@@ -185,20 +185,20 @@ void drawnSceneRounds(const SceneRun& run, int frame) {
 	}
 }
 
-void pacedStart(const SceneRun& run, Clock::time_point began, int frame) {
+static void pacedStart(const SceneRun& run, Clock::time_point began, int frame) {
 	if (run.options.paced) {
 		std::this_thread::sleep_until(began + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(frame / headlessRate)));
 	}
 }
 
-void countedFrame(const SceneRun& run, Report& report) {
+static void countedFrame(const SceneRun& run, Report& report) {
 	const AskedNodes left = readAsks(run.view.buffers, run.view.options.near);
 	report.asks.push_back(left.count);
 	report.standIns.push_back(left.standIns);
 	report.heldForwards.push_back(std::uint32_t(run.view.maintenance.heldForwards));
 }
 
-Report measuredSceneFrames(const SceneRun& run) {
+static Report measuredSceneFrames(const SceneRun& run) {
 	Report report                 = emptyReport(runningPassNames(run.view.passes), run.view.size);
 	const Clock::time_point began = Clock::now();
 	for (int frame = 0; frame < run.options.frames; ++frame) {
@@ -215,7 +215,7 @@ Report measuredSceneFrames(const SceneRun& run) {
 	return report;
 }
 
-double meanCount(const std::vector<std::uint32_t>& counts) {
+static double meanCount(const std::vector<std::uint32_t>& counts) {
 	double sum = 0;
 	for (const std::uint32_t count : counts) {
 		sum += double(count);
@@ -223,7 +223,7 @@ double meanCount(const std::vector<std::uint32_t>& counts) {
 	return counts.empty() ? 0 : sum / double(counts.size());
 }
 
-void printSceneSummary(const SceneView& view, const Report& report) {
+static void printSceneSummary(const SceneView& view, const Report& report) {
 	std::vector<double> gpu;
 	for (const std::vector<double>& frame : report.passMilliseconds) {
 		gpu.push_back(sumOf(frame));
@@ -232,7 +232,7 @@ void printSceneSummary(const SceneView& view, const Report& report) {
 	printTreeSummary(view);
 }
 
-void drawSceneHeadless(const ViewerOptions& options) {
+static void drawSceneHeadless(const ViewerOptions& options) {
 	const Instance instance         = headlessInstance(options);
 	const Device device             = headlessDevice(instance);
 	const Clock::time_point opening = Clock::now();

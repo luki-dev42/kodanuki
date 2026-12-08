@@ -41,11 +41,11 @@ Reach openReach(const Region& region) {
 	};
 }
 
-double nearestOffset(const math::Interval& span, double at) {
+static double nearestOffset(const math::Interval& span, double at) {
 	return std::max({ span.lower - at, at - span.upper, 0.0 });
 }
 
-double farthestOffset(const math::Interval& span, double at) {
+static double farthestOffset(const math::Interval& span, double at) {
 	return std::max(std::abs(span.lower - at), std::abs(span.upper - at));
 }
 
@@ -67,7 +67,7 @@ bool reachHolds(const Reach& reach, const Box& box) {
 	return farthest <= reach.far * reach.far;
 }
 
-Step reachStep(Opcode opcode, std::size_t a, std::size_t b) {
+static Step reachStep(Opcode opcode, std::size_t a, std::size_t b) {
 	return Step {
 		.opcode = opcode,
 		.a      = std::uint16_t(a),
@@ -108,7 +108,7 @@ Program reachedProgram(const Program& whole, const Reach& reach) {
 	return cut;
 }
 
-bool cutToReach(const Program& program) {
+static bool cutToReach(const Program& program) {
 	const std::size_t size = program.steps.size();
 	return size >= reachSteps && program.result == size - 1 && program.steps[size - 1].opcode == Opcode::Maximum && program.steps[size - 1].b == size - 2 && program.steps[size - reachSteps + 4].opcode == Opcode::PointX && program.steps[size - reachSteps + 15].opcode == Opcode::SquareRoot;
 }
@@ -124,7 +124,7 @@ void movedReach(Program& program, const Reach& reach) {
 	program.steps[at + 3].value = reach.far;
 }
 
-math::Interval reachSpan(const Shot& shot, int axis) {
+static math::Interval reachSpan(const Shot& shot, int axis) {
 	const double centre = math::component(shot.camera.eye, axis);
 	return math::Interval {
 		.lower = centre - shot.render.far,
@@ -132,13 +132,13 @@ math::Interval reachSpan(const Shot& shot, int axis) {
 	};
 }
 
-Box reachCube(const Shot& shot) {
+static Box reachCube(const Shot& shot) {
 	return Box {
 		.axes = { reachSpan(shot, 0), reachSpan(shot, 1), reachSpan(shot, 2) },
 	};
 }
 
-Region regionOf(const Shot& shot, const Box& bounds) {
+static Region regionOf(const Shot& shot, const Box& bounds) {
 	if (boxEmpty(bounds)) {
 		return Region {
 			.lower = { shot.camera.eye.x - 0.5, shot.camera.eye.y - 0.5, shot.camera.eye.z - 0.5 },

@@ -15,7 +15,7 @@ constexpr double deepestStride     = 8;
 constexpr double adaptiveRoom      = 4;
 const double mostEffort            = std::pow(2.0, 0.66);
 
-double effortOf(double tolerance) {
+static double effortOf(double tolerance) {
 	const double effort = std::log(loosestTolerance / tolerance) / std::log(loosestTolerance / tightestTolerance);
 	return std::clamp(effort, 0.0, mostEffort);
 }
@@ -32,7 +32,7 @@ Effort effortFor(double tolerance) {
 	};
 }
 
-Estimate closedBatch(const Estimate& estimate, int batch) {
+static Estimate closedBatch(const Estimate& estimate, int batch) {
 	const Colour mean   = estimate.batch * (1.0 / batch);
 	const double shared = estimate.shared / batch;
 	const double own    = channelMean(mean) - shared;
@@ -82,7 +82,7 @@ Estimate emptyEstimate() {
 	};
 }
 
-double meansSpread(double means, double squares, int batches) {
+static double meansSpread(double means, double squares, int batches) {
 	const double count = double(batches);
 	const double mean  = means / count;
 	return std::max(squares / count - mean * mean, 0.0) * (count / (count - 1));

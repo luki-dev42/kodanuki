@@ -53,7 +53,7 @@ Reads everyRead() {
 	return joinedReads(joinedReads(Reads::Camera, Reads::Lights), joinedReads(Reads::Looks, Reads::Shapes));
 }
 
-const std::vector<Plugin>& builtPlugins() {
+static const std::vector<Plugin>& builtPlugins() {
 	static const std::vector<Plugin> plugins = everyPlugin();
 	return plugins;
 }

@@ -19,7 +19,7 @@ struct SeenJoin {
 	const JoinView& view;
 };
 
-bool anyShare(const std::vector<double>& shares) {
+static bool anyShare(const std::vector<double>& shares) {
 	for (const double share : shares) {
 		if (share > 0) {
 			return true;
@@ -38,7 +38,7 @@ Strategies withLightShares(const Strategies& strategies, const Lights& lights, c
 	return with;
 }
 
-math::Vector joinLensPoint(const Tracing& tracing, const LightPath& path) {
+static math::Vector joinLensPoint(const Tracing& tracing, const LightPath& path) {
 	if (!(tracing.lens.aperture > 0)) {
 		return tracing.lens.eye;
 	}
@@ -61,7 +61,7 @@ math::Vector joinLensPoint(const Tracing& tracing, const LightPath& path) {
 	return lensPoint(tracing.lens, pair);
 }
 
-JoinView joinView(const Tracing& tracing, const LightPath& path) {
+static JoinView joinView(const Tracing& tracing, const LightPath& path) {
 	const Vertex& vertex       = path.vertex;
 	const math::Vector onLens  = joinLensPoint(tracing, path);
 	const math::Vector offset  = onLens - vertex.point;
@@ -79,16 +79,16 @@ JoinView joinView(const Tracing& tracing, const LightPath& path) {
 	};
 }
 
-bool joinable(const Vertex& vertex, const JoinView& view) {
+static bool joinable(const Vertex& vertex, const JoinView& view) {
 	const bool facing = view.faced > 0 && view.slant > 0 && view.lit > 0 && math::dot(view.toward, vertex.bsdf.normal) > 0;
 	return view.raster.inside && facing && !vertex.sharp && view.distance > vertex.lift;
 }
 
-std::uint32_t joinPixel(const Tracing& tracing, const JoinView& view) {
+static std::uint32_t joinPixel(const Tracing& tracing, const JoinView& view) {
 	return std::uint32_t(view.raster.y) * std::uint32_t(tracing.lens.width) + std::uint32_t(view.raster.x);
 }
 
-double eyeDensityAt(const Tracing& tracing, const SeenJoin& seen) {
+static double eyeDensityAt(const Tracing& tracing, const SeenJoin& seen) {
 	Path eye    = freshPath(seen.path.numbers, seen.path.wavelengths);
 	eye.vertex  = seen.path.vertex;
 	eye.heading = -seen.view.toward;
@@ -119,7 +119,7 @@ double eyeDensityAt(const Tracing& tracing, const SeenJoin& seen) {
 	return directionDensity(tracing.sampling, query);
 }
 
-double joinWeight(const Tracing& tracing, const SeenJoin& seen) {
+static double joinWeight(const Tracing& tracing, const SeenJoin& seen) {
 	const JoinView& view        = seen.view;
 	const StrategyCounts counts = countsOf(tracing.strategies);
 
@@ -135,7 +135,7 @@ double joinWeight(const Tracing& tracing, const SeenJoin& seen) {
 	return weightOf(densities, densities.join);
 }
 
-Spectrum4 joinedRadiance(const Tracing& tracing, const SeenJoin& seen) {
+static Spectrum4 joinedRadiance(const Tracing& tracing, const SeenJoin& seen) {
 	const LightPath& path = seen.path;
 	const JoinView& view  = seen.view;
 	const double pixels   = double(tracing.lens.width) * double(tracing.lens.height);
@@ -152,7 +152,7 @@ Spectrum4 joinedRadiance(const Tracing& tracing, const SeenJoin& seen) {
 	return path.throughput * value * (view.faced * view.lit / view.slant * seeing * joinWeight(tracing, seen));
 }
 
-bool insideSolid(const Tracing& tracing, const math::Vector& point, std::vector<double>& registers) {
+static bool insideSolid(const Tracing& tracing, const math::Vector& point, std::vector<double>& registers) {
 	const Probe probe = {
 		.p         = point,
 		.registers = registers,
@@ -161,7 +161,7 @@ bool insideSolid(const Tracing& tracing, const math::Vector& point, std::vector<
 	return sceneDistance(tracing.scene, probe) < 0;
 }
 
-bool joinEnds(const Tracing& tracing, const LightPath& path) {
+static bool joinEnds(const Tracing& tracing, const LightPath& path) {
 	const RuleEnding ending = {
 		.light    = path.lamp,
 		.bits     = path.rules.bits,

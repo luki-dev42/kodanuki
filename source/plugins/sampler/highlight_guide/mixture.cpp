@@ -2,7 +2,7 @@
 
 namespace kodanuki {
 
-GuidePlace guidePlaceOf(const Path& path) {
+static GuidePlace guidePlaceOf(const Path& path) {
 	return GuidePlace {
 		.material = path.vertex.bsdf.material,
 		.inside   = path.medium != noMaterial,
@@ -10,11 +10,11 @@ GuidePlace guidePlaceOf(const Path& path) {
 	};
 }
 
-math::Vector mixtureNormal(const Path& path) {
+static math::Vector mixtureNormal(const Path& path) {
 	return math::facingAgainst(path.vertex.bsdf.normal, path.heading);
 }
 
-Scatter ownDirection(const DirectionQuery& query) {
+static Scatter ownDirection(const DirectionQuery& query) {
 	const BsdfDraw draw = {
 		.outgoing    = -query.path.heading,
 		.travel      = Travel::FromEye,
@@ -25,7 +25,7 @@ Scatter ownDirection(const DirectionQuery& query) {
 	return sampleBsdf(query.materials, query.path.vertex.bsdf, draw);
 }
 
-double ownDensity(const Materials& materials, const Path& path, const math::Vector& incoming) {
+static double ownDensity(const Materials& materials, const Path& path, const math::Vector& incoming) {
 	const BsdfPair pair = {
 		.outgoing    = -path.heading,
 		.incoming    = incoming,
@@ -35,7 +35,7 @@ double ownDensity(const Materials& materials, const Path& path, const math::Vect
 	return bsdfDensity(materials, path.vertex.bsdf, pair);
 }
 
-double lumpsDensity(const SeenLumps& lumps, const Path& path, const math::Vector& incoming) {
+static double lumpsDensity(const SeenLumps& lumps, const Path& path, const math::Vector& incoming) {
 	const LumpPair pair = {
 		.normal   = mixtureNormal(path),
 		.outgoing = -path.heading,
@@ -45,7 +45,7 @@ double lumpsDensity(const SeenLumps& lumps, const Path& path, const math::Vector
 	return lumpDensity(lumps, pair);
 }
 
-Scatter undrawn() {
+static Scatter undrawn() {
 	return Scatter {
 		.found     = false,
 		.incoming  = { 0, 0, 1 },
@@ -56,7 +56,7 @@ Scatter undrawn() {
 	};
 }
 
-Scatter mixedOwnDirection(const DirectionQuery& query, const SeenLumps& lumps) {
+static Scatter mixedOwnDirection(const DirectionQuery& query, const SeenLumps& lumps) {
 	const double share = lumps.guide.share;
 	Scatter drawn      = ownDirection(query);
 	if (!drawn.found) {
@@ -72,7 +72,7 @@ Scatter mixedOwnDirection(const DirectionQuery& query, const SeenLumps& lumps) {
 	return drawn;
 }
 
-Scatter lumpsDirection(const DirectionQuery& query, const SeenLumps& lumps, double pick) {
+static Scatter lumpsDirection(const DirectionQuery& query, const SeenLumps& lumps, double pick) {
 	const Path& path          = query.path;
 	const math::Vector normal = mixtureNormal(path);
 

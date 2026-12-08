@@ -551,8 +551,8 @@ enum class StatementKind : std::uint8_t {
 };
 
 /**
- * A word of the scene language, as the one table of words holds it
- * (languageWords()).
+ * A word of the scene language, as the one table of words the parser
+ * and the evaluator read holds it.
  */
 struct LanguageWord {
 	/**
@@ -686,21 +686,6 @@ struct Statement {
  * @param file The file's path, for locations.
  */
 std::vector<Statement> parseSource(const std::string& text, const std::string* file);
-
-/**
- * Return every word of the scene language with the part it plays: the
- * one table the parser and the evaluator read.
- */
-const std::vector<LanguageWord>& languageWords();
-
-/**
- * Return the value a word has in the enum of a role, 0 (None) where the
- * word plays no such part.
- *
- * @param text The word.
- * @param role The role.
- */
-std::uint8_t wordValue(const std::string& text, WordRole role);
 
 /**
  * Return whether a name is reserved for the language and cannot name a

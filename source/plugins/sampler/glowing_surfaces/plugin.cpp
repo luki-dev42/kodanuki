@@ -12,17 +12,17 @@ namespace kodanuki {
 
 constexpr int glowGridDepth = 6;
 
-void glowGridPrepared(Renderer& renderer) {
+static void glowGridPrepared(Renderer& renderer) {
 	const Tracing& tracing                  = tracingOf(renderer.drawing.transported.get());
 	const GlowCells gathered                = gatheredGlowGrid(tracing.geometry, tracing.looks, glowGridDepth);
 	glowCellsState(renderer.history.states) = tracing.sampling.glowBalls ? withGlowBalls(tracing.geometry, tracing.looks, gathered) : gathered;
 }
 
-std::vector<std::string> glowsNeeded() {
+static std::vector<std::string> glowsNeeded() {
 	return { "geometry/tree" };
 }
 
-Hooks glowGridPreparedHooks() {
+static Hooks glowGridPreparedHooks() {
 	Hooks hooks        = noHooks();
 	hooks.prepareFrame = glowGridPrepared;
 	hooks.needed       = glowsNeeded;

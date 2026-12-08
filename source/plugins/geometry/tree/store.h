@@ -10,7 +10,7 @@
 namespace kodanuki {
 
 /**
- * The first element of no span: what takenSpan() gives where no free
+ * The first element of no span: what taking a span gives where no free
  * span is long enough.
  */
 constexpr std::uint32_t noSpan = 0xFFFFFFFFu;
@@ -115,16 +115,6 @@ SpanStore emptyStore(bool keepPages);
  *        program (SpanStore::keepPages).
  */
 TreeStores emptyStores(bool keepPages);
-
-/**
- * Take the shortest free span of at least count elements and return
- * its first element; what is left of it stays free. noSpan where none
- * is long enough.
- *
- * @param store The store.
- * @param count How many elements are asked for, at least one.
- */
-std::uint32_t takenSpan(SpanStore& store, std::uint32_t count);
 
 /**
  * Give a span back and return the free span it is now part of, joined

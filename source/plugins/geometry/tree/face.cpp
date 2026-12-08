@@ -83,11 +83,11 @@ struct Side {
 	const Split* split;
 };
 
-Table allSet() {
+static Table allSet() {
 	return Table().set();
 }
 
-Table computedPattern(std::size_t face) {
+static Table computedPattern(std::size_t face) {
 	Table pattern;
 	for (std::size_t i = 0; i < pattern.size(); ++i) {
 		pattern[i] = ((i >> face) & 1) != 0;
@@ -95,7 +95,7 @@ Table computedPattern(std::size_t face) {
 	return pattern;
 }
 
-std::array<Table, mostCandidates> computedPatterns() {
+static std::array<Table, mostCandidates> computedPatterns() {
 	std::array<Table, mostCandidates> patterns;
 	for (std::size_t face = 0; face < mostCandidates; ++face) {
 		patterns[face] = computedPattern(face);
@@ -103,37 +103,37 @@ std::array<Table, mostCandidates> computedPatterns() {
 	return patterns;
 }
 
-const Table& patternOf(std::size_t face) {
+static const Table& patternOf(std::size_t face) {
 	static const std::array<Table, mostCandidates> patterns = computedPatterns();
 	return patterns[face];
 }
 
-Program rootedAt(const Program& program, std::uint32_t step) {
+static Program rootedAt(const Program& program, std::uint32_t step) {
 	Program rooted = program;
 	rooted.result  = step;
 	return prunedCompact(std::move(rooted));
 }
 
-Program withStep(const Program& program, const Step& step) {
+static Program withStep(const Program& program, const Step& step) {
 	Program extended = program;
 	extended.steps.push_back(step);
 	extended.result = std::uint32_t(extended.steps.size() - 1);
 	return extended;
 }
 
-Program replacedStep(Program program, std::uint32_t index, const Step& step) {
+static Program replacedStep(Program program, std::uint32_t index, const Step& step) {
 	program.steps[index] = step;
 	return program;
 }
 
-Step differenceStep(const Step& crease) {
+static Step differenceStep(const Step& crease) {
 	Step difference   = crease;
 	difference.opcode = Opcode::Subtract;
 	difference.c      = 0;
 	return difference;
 }
 
-Step negationStep(const Step& crease) {
+static Step negationStep(const Step& crease) {
 	Step negation   = crease;
 	negation.opcode = Opcode::Negate;
 	negation.b      = 0;
@@ -141,14 +141,14 @@ Step negationStep(const Step& crease) {
 	return negation;
 }
 
-Step squareStep(const Step& crease) {
+static Step squareStep(const Step& crease) {
 	Step square   = crease;
 	square.opcode = Opcode::Multiply;
 	square.b      = crease.a;
 	return square;
 }
 
-Step constantStepOf(const Step& crease, double value) {
+static Step constantStepOf(const Step& crease, double value) {
 	return Step {
 		.opcode = Opcode::Constant,
 		.a      = 0,
@@ -159,14 +159,14 @@ Step constantStepOf(const Step& crease, double value) {
 	};
 }
 
-double sampleCoordinate(const Box& box, int k, int axis) {
+static double sampleCoordinate(const Box& box, int k, int axis) {
 	if (k == 8) {
 		return boxCentre(box, axis);
 	}
 	return ((k >> axis) & 1) != 0 ? box.axes[axis].upper : box.axes[axis].lower;
 }
 
-double programAtPoint(const Program& program, const double* p) {
+static double programAtPoint(const Program& program, const double* p) {
 	const Inputs<double> inputs = {
 		.arguments = nullptr,
 		.p         = { p[0], p[1], p[2] },
@@ -182,7 +182,7 @@ struct Squared {
 	double scale;
 };
 
-bool reaches(const Program& program, std::uint32_t from, std::uint32_t step) {
+static bool reaches(const Program& program, std::uint32_t from, std::uint32_t step) {
 	std::vector<bool> reached(program.steps.size(), false);
 	reached[step] = true;
 	for (std::uint32_t i = step + 1; i <= from; ++i) {
@@ -195,13 +195,13 @@ bool reaches(const Program& program, std::uint32_t from, std::uint32_t step) {
 	return from >= step && reached[from];
 }
 
-bool isConstantStep(const Program& program, std::uint32_t step) {
+static bool isConstantStep(const Program& program, std::uint32_t step) {
 	return program.steps[step].opcode == Opcode::Constant;
 }
 
-std::optional<std::uint32_t> affineRoot(const Program& program, std::uint32_t step);
+static std::optional<std::uint32_t> affineRoot(const Program& program, std::uint32_t step);
 
-std::optional<std::uint32_t> rootBeside(const Program& program, std::uint32_t inside, std::uint32_t beside) {
+static std::optional<std::uint32_t> rootBeside(const Program& program, std::uint32_t inside, std::uint32_t beside) {
 	const std::optional<std::uint32_t> root = affineRoot(program, inside);
 	if (root && !reaches(program, beside, *root)) {
 		return root;
@@ -209,7 +209,7 @@ std::optional<std::uint32_t> rootBeside(const Program& program, std::uint32_t in
 	return std::nullopt;
 }
 
-std::optional<std::uint32_t> affineRoot(const Program& program, std::uint32_t step) {
+static std::optional<std::uint32_t> affineRoot(const Program& program, std::uint32_t step) {
 	const Step& here = program.steps[step];
 	switch (here.opcode) {
 		case Opcode::SquareRoot: return step;
@@ -226,18 +226,18 @@ std::optional<std::uint32_t> affineRoot(const Program& program, std::uint32_t st
 	}
 }
 
-Program extended(const Program& program, Opcode opcode, std::uint32_t b) {
+static Program extended(const Program& program, Opcode opcode, std::uint32_t b) {
 	Step step = binaryStep(opcode, program.result, b);
 	step.leaf = program.steps[program.result].leaf;
 	return withStep(program, step);
 }
 
-double rootSlope(const Program& program, std::uint32_t root, const double* p) {
+static double rootSlope(const Program& program, std::uint32_t root, const double* p) {
 	const Step& step = program.steps[root];
 	return programAtPoint(replacedStep(program, root, constantStepOf(step, 1)), p) - programAtPoint(replacedStep(program, root, constantStepOf(step, 0)), p);
 }
 
-std::optional<Squared> squaredOf(const Program& program, const Box& box) {
+static std::optional<Squared> squaredOf(const Program& program, const Box& box) {
 	const std::optional<std::uint32_t> root = affineRoot(program, program.result);
 	if (!root || program.steps.size() + 2 > mostProgramSteps) {
 		return std::nullopt;
@@ -263,7 +263,7 @@ std::optional<Squared> squaredOf(const Program& program, const Box& box) {
 	};
 }
 
-Squared surfaceOf(const Program& program, const Box& box) {
+static Squared surfaceOf(const Program& program, const Box& box) {
 	const std::optional<Squared> squared = squaredOf(program, box);
 	if (squared) {
 		return *squared;
@@ -274,9 +274,9 @@ Squared surfaceOf(const Program& program, const Box& box) {
 	};
 }
 
-bool isAffine(const Program& program);
+static bool isAffine(const Program& program);
 
-bool readsPoint(const Program& program) {
+static bool readsPoint(const Program& program) {
 	for (const Step& step : prunedCompact(program).steps) {
 		if (step.opcode == Opcode::PointX || step.opcode == Opcode::PointY || step.opcode == Opcode::PointZ) {
 			return true;
@@ -291,7 +291,7 @@ struct Linear {
 	double offset;
 };
 
-std::optional<Linear> rootLinear(const Program& program) {
+static std::optional<Linear> rootLinear(const Program& program) {
 	const std::optional<std::uint32_t> root = affineRoot(program, program.result);
 	if (!root) {
 		return std::nullopt;
@@ -315,7 +315,7 @@ struct Squares {
 	Program second;
 };
 
-std::optional<Squares> sumOfSquares(const Program& program, std::uint32_t step) {
+static std::optional<Squares> sumOfSquares(const Program& program, std::uint32_t step) {
 	const Step& sum = program.steps[step];
 	if (sum.opcode != Opcode::Add) {
 		return std::nullopt;
@@ -339,7 +339,7 @@ struct Torus {
 	bool turned;
 };
 
-std::optional<Torus> torusAround(const Program& tube, const Program& height, const Linear& outer) {
+static std::optional<Torus> torusAround(const Program& tube, const Program& height, const Linear& outer) {
 	const std::optional<Linear> inner = rootLinear(tube);
 	if (!inner || tube.steps[inner->root].opcode != Opcode::SquareRoot || !isAffine(height)) {
 		return std::nullopt;
@@ -363,7 +363,7 @@ std::optional<Torus> torusAround(const Program& tube, const Program& height, con
 	};
 }
 
-std::optional<Torus> torusOf(const Program& piece) {
+static std::optional<Torus> torusOf(const Program& piece) {
 	const Program program             = prunedCompact(piece);
 	const std::optional<Linear> outer = rootLinear(program);
 	if (!outer || program.steps[outer->root].opcode != Opcode::SquareRoot) {
@@ -377,7 +377,7 @@ std::optional<Torus> torusOf(const Program& piece) {
 	return torus ? torus : torusAround(parts->second, parts->first, *outer);
 }
 
-std::array<double, 3> frameAt(const Torus& torus, const double* p) {
+static std::array<double, 3> frameAt(const Torus& torus, const double* p) {
 	const double scales[3] = { torus.major, torus.major, torus.major * torus.height };
 	std::array<double, 3> v;
 	for (int k = 0; k < 3; ++k) {
@@ -386,7 +386,7 @@ std::array<double, 3> frameAt(const Torus& torus, const double* p) {
 	return v;
 }
 
-Ring ringIn(const Torus& torus, const Box& box) {
+static Ring ringIn(const Torus& torus, const Box& box) {
 	const double lower[3]             = { box.axes[0].lower, box.axes[1].lower, box.axes[2].lower };
 	const std::array<double, 3> start = frameAt(torus, lower);
 
@@ -408,7 +408,7 @@ Ring ringIn(const Torus& torus, const Box& box) {
 	return ring;
 }
 
-std::optional<Ring> ringOf(const Program& piece, const Box& box) {
+static std::optional<Ring> ringOf(const Program& piece, const Box& box) {
 	const std::optional<Torus> torus = torusOf(piece);
 	if (!torus) {
 		return std::nullopt;
@@ -416,7 +416,7 @@ std::optional<Ring> ringOf(const Program& piece, const Box& box) {
 	return ringIn(*torus, box);
 }
 
-std::size_t largestEntry(const std::array<double, 19>& signature) {
+static std::size_t largestEntry(const std::array<double, 19>& signature) {
 	std::size_t largest = 0;
 	for (std::size_t i = 1; i < signature.size(); ++i) {
 		largest = std::abs(signature[i]) > std::abs(signature[largest]) ? i : largest;
@@ -424,7 +424,7 @@ std::size_t largestEntry(const std::array<double, 19>& signature) {
 	return largest;
 }
 
-std::uint32_t pieceLeaf(const Program& program) {
+static std::uint32_t pieceLeaf(const Program& program) {
 	std::uint32_t at = program.result;
 	while (program.steps[at].opcode == Opcode::Negate) {
 		at = program.steps[at].a;
@@ -432,7 +432,7 @@ std::uint32_t pieceLeaf(const Program& program) {
 	return program.steps[at].leaf;
 }
 
-Candidate candidateOf(const Program& program, const Gather& gather) {
+static Candidate candidateOf(const Program& program, const Gather& gather) {
 	const Box& box         = gather.box;
 	const Squared& surface = surfaceOf(program, box);
 
@@ -469,7 +469,7 @@ Candidate candidateOf(const Program& program, const Gather& gather) {
 	return candidate;
 }
 
-double ratioOf(const Candidate& a, const Candidate& b) {
+static double ratioOf(const Candidate& a, const Candidate& b) {
 	const std::size_t k = a.largest;
 	const double ratio  = a.signature[k] == 0 ? 0 : b.signature[k] / a.signature[k];
 	const double scale  = std::abs(b.signature[b.largest]);
@@ -481,12 +481,12 @@ double ratioOf(const Candidate& a, const Candidate& b) {
 	return ratio;
 }
 
-Table unsupported(Gather& gather) {
+static Table unsupported(Gather& gather) {
 	gather.crowded = true;
 	return Table();
 }
 
-const Known* knownFace(const Gather& gather, const Program& program) {
+static const Known* knownFace(const Gather& gather, const Program& program) {
 	for (const Known& known : gather.known) {
 		if (sameProgram(known.program, program)) {
 			return &known;
@@ -495,7 +495,7 @@ const Known* knownFace(const Gather& gather, const Program& program) {
 	return nullptr;
 }
 
-void ownedBy(Gather& gather, std::size_t candidate) {
+static void ownedBy(Gather& gather, std::size_t candidate) {
 	if (candidate < gather.candidates.size() && gather.candidates[candidate].owner != gather.owner) {
 		gather.candidates[candidate].owner = noOwner;
 	}
@@ -506,7 +506,7 @@ struct Matched {
 	std::size_t candidate;
 };
 
-Matched candidateTable(Gather& gather, const Program& program) {
+static Matched candidateTable(Gather& gather, const Program& program) {
 	const Candidate candidate = candidateOf(program, gather);
 	for (std::size_t j = 0; j < gather.candidates.size(); ++j) {
 		const double ratio = ratioOf(gather.candidates[j], candidate);
@@ -532,7 +532,7 @@ Matched candidateTable(Gather& gather, const Program& program) {
 	};
 }
 
-Table faceTable(Gather& gather, const Program& program) {
+static Table faceTable(Gather& gather, const Program& program) {
 	const Known* known = knownFace(gather, program);
 	if (known) {
 		ownedBy(gather, known->candidate);
@@ -550,7 +550,7 @@ Table faceTable(Gather& gather, const Program& program) {
 	return found.table;
 }
 
-Program sideOf(const Split& split, bool holds, Program base) {
+static Program sideOf(const Split& split, bool holds, Program base) {
 	const Step& step  = split.program.steps[split.step];
 	const double jump = split.intervals[split.step].upper;
 	switch (step.opcode) {
@@ -565,7 +565,7 @@ Program sideOf(const Split& split, bool holds, Program base) {
 	}
 }
 
-bool isCrease(Opcode opcode) {
+static bool isCrease(Opcode opcode) {
 	switch (opcode) {
 		case Opcode::Minimum:
 		case Opcode::Maximum:
@@ -584,13 +584,13 @@ bool isCrease(Opcode opcode) {
 	}
 }
 
-bool isLiftable(const Program& program, std::uint32_t index) {
+static bool isLiftable(const Program& program, std::uint32_t index) {
 	const Step& step   = program.steps[index];
 	const bool joining = step.opcode == Opcode::Minimum || step.opcode == Opcode::Maximum;
 	return joining && program.steps[step.a].opcode != Opcode::Constant && program.steps[step.b].opcode != Opcode::Constant;
 }
 
-Polarity flipped(Polarity polarity) {
+static Polarity flipped(Polarity polarity) {
 	switch (polarity) {
 		case Polarity::Rising: return Polarity::Falling;
 		case Polarity::Falling: return Polarity::Rising;
@@ -598,7 +598,7 @@ Polarity flipped(Polarity polarity) {
 	}
 }
 
-Polarity merged(Polarity a, Polarity b) {
+static Polarity merged(Polarity a, Polarity b) {
 	if (a == Polarity::Unused) {
 		return b;
 	}
@@ -608,7 +608,7 @@ Polarity merged(Polarity a, Polarity b) {
 	return Polarity::Mixed;
 }
 
-Polarity scaledBy(Polarity polarity, const math::Interval& factor) {
+static Polarity scaledBy(Polarity polarity, const math::Interval& factor) {
 	if (factor.lower >= 0) {
 		return polarity;
 	}
@@ -618,7 +618,7 @@ Polarity scaledBy(Polarity polarity, const math::Interval& factor) {
 	return Polarity::Mixed;
 }
 
-Polarity dividedBy(Polarity polarity, const math::Interval& divisor) {
+static Polarity dividedBy(Polarity polarity, const math::Interval& divisor) {
 	if (divisor.lower > 0) {
 		return polarity;
 	}
@@ -628,7 +628,7 @@ Polarity dividedBy(Polarity polarity, const math::Interval& divisor) {
 	return Polarity::Mixed;
 }
 
-std::array<Polarity, 3> operandPolarities(const Step& step, const std::vector<math::Interval>& intervals, Polarity p) {
+static std::array<Polarity, 3> operandPolarities(const Step& step, const std::vector<math::Interval>& intervals, Polarity p) {
 	const Polarity mixed = Polarity::Mixed;
 	switch (step.opcode) {
 		case Opcode::Add:
@@ -646,7 +646,7 @@ std::array<Polarity, 3> operandPolarities(const Step& step, const std::vector<ma
 	}
 }
 
-Polarity polarityAt(const Program& program, const std::vector<math::Interval>& intervals, std::uint32_t at) {
+static Polarity polarityAt(const Program& program, const std::vector<math::Interval>& intervals, std::uint32_t at) {
 	std::vector<Polarity> polarity(program.steps.size(), Polarity::Unused);
 	polarity[program.result] = Polarity::Rising;
 	for (std::size_t i = program.steps.size(); i-- > std::size_t(at) + 1;) {
@@ -663,11 +663,11 @@ Polarity polarityAt(const Program& program, const std::vector<math::Interval>& i
 	return polarity[at];
 }
 
-bool isDefinite(Polarity polarity) {
+static bool isDefinite(Polarity polarity) {
 	return polarity == Polarity::Rising || polarity == Polarity::Falling;
 }
 
-bool hasSingularRoot(const Program& program, const std::vector<math::Interval>& intervals) {
+static bool hasSingularRoot(const Program& program, const std::vector<math::Interval>& intervals) {
 	for (const Step& step : program.steps) {
 		if (step.opcode == Opcode::SquareRoot && intervals[step.a].lower <= 0) {
 			return true;
@@ -676,11 +676,11 @@ bool hasSingularRoot(const Program& program, const std::vector<math::Interval>& 
 	return false;
 }
 
-bool splitsAt(Opcode opcode, bool singular) {
+static bool splitsAt(Opcode opcode, bool singular) {
 	return isCrease(opcode) || (singular && opcode == Opcode::PositiveSquare);
 }
 
-std::optional<std::uint32_t> lastCrease(const Program& program, bool singular) {
+static std::optional<std::uint32_t> lastCrease(const Program& program, bool singular) {
 	for (std::size_t i = program.steps.size(); i-- > 0;) {
 		if (splitsAt(program.steps[i].opcode, singular)) {
 			return std::uint32_t(i);
@@ -689,14 +689,14 @@ std::optional<std::uint32_t> lastCrease(const Program& program, bool singular) {
 	return std::nullopt;
 }
 
-Table signOf(Gather& gather, const Side& side, const Table& path);
+static Table signOf(Gather& gather, const Side& side, const Table& path);
 
-const std::vector<math::Interval>& noIntervals() {
+static const std::vector<math::Interval>& noIntervals() {
 	static const std::vector<math::Interval> none;
 	return none;
 }
 
-Side wholeSide(const Program& program) {
+static Side wholeSide(const Program& program) {
 	const KnownSteps known = {
 		.intervals = noIntervals(),
 		.count     = 0,
@@ -709,7 +709,7 @@ Side wholeSide(const Program& program) {
 	};
 }
 
-Side sharedSide(const Program& program, const Split& split, std::uint32_t count) {
+static Side sharedSide(const Program& program, const Split& split, std::uint32_t count) {
 	const KnownSteps known = {
 		.intervals = split.intervals,
 		.count     = count,
@@ -722,7 +722,7 @@ Side sharedSide(const Program& program, const Split& split, std::uint32_t count)
 	};
 }
 
-Program& frameSide(const Gather& gather) {
+static Program& frameSide(const Gather& gather) {
 	thread_local std::deque<Program> sides;
 	while (sides.size() <= gather.depth) {
 		sides.emplace_back();
@@ -730,22 +730,22 @@ Program& frameSide(const Gather& gather) {
 	return sides[gather.depth];
 }
 
-Table signOfSide(Gather& gather, const Split& split, bool holds, const Table& path) {
+static Table signOfSide(Gather& gather, const Split& split, bool holds, const Table& path) {
 	Program& side = frameSide(gather);
 	side          = split.program;
 	side          = sideOf(split, holds, std::move(side));
 	return signOf(gather, sharedSide(side, split, split.step), path);
 }
 
-Table signOfWhole(Gather& gather, const Program& program, const Table& path) {
+static Table signOfWhole(Gather& gather, const Program& program, const Table& path) {
 	return signOf(gather, wholeSide(program), path);
 }
 
-Table signOfExtended(Gather& gather, const Split& split, const Program& extended) {
+static Table signOfExtended(Gather& gather, const Split& split, const Program& extended) {
 	return signOf(gather, sharedSide(extended, split, std::uint32_t(split.program.steps.size())), split.path);
 }
 
-Table liftedTable(Gather& gather, const Split& split, Polarity polarity) {
+static Table liftedTable(Gather& gather, const Split& split, Polarity polarity) {
 	const bool lower  = split.program.steps[split.step].opcode == Opcode::Minimum;
 	const bool either = lower == (polarity == Polarity::Rising);
 	const Table holds = signOfSide(gather, split, true, split.path);
@@ -753,9 +753,9 @@ Table liftedTable(Gather& gather, const Split& split, Polarity polarity) {
 	return either ? (holds | fails) : (holds & fails);
 }
 
-Table truthOf(Gather& gather, const Program& program, const Table& path);
+static Table truthOf(Gather& gather, const Program& program, const Table& path);
 
-Table truthOfRoot(Gather& gather, const Program& program, const Table& path) {
+static Table truthOfRoot(Gather& gather, const Program& program, const Table& path) {
 	const Step& root = program.steps[program.result];
 	switch (root.opcode) {
 		case Opcode::Less:
@@ -767,7 +767,7 @@ Table truthOfRoot(Gather& gather, const Program& program, const Table& path) {
 	}
 }
 
-Table truthOf(Gather& gather, const Program& program, const Table& path) {
+static Table truthOf(Gather& gather, const Program& program, const Table& path) {
 	const std::vector<math::Interval> intervals = intervalsOver(program, gather.box);
 	const math::Interval& range                 = intervals[program.result];
 	if (range.lower > 0 || range.upper < 0) {
@@ -779,12 +779,12 @@ Table truthOf(Gather& gather, const Program& program, const Table& path) {
 	return truthOfRoot(gather, occupiedCutBy(program, intervals).program, path);
 }
 
-bool singleJump(const Split& split) {
+static bool singleJump(const Split& split) {
 	const math::Interval& range = split.intervals[split.step];
 	return range.upper - range.lower == 1;
 }
 
-Program floorCondition(const Split& split) {
+static Program floorCondition(const Split& split) {
 	const Step& step       = split.program.steps[split.step];
 	const Program withJump = withStep(split.program, constantStepOf(step, split.intervals[split.step].upper));
 	Step difference        = differenceStep(step);
@@ -792,7 +792,7 @@ Program floorCondition(const Split& split) {
 	return withStep(withJump, difference);
 }
 
-const Program& framedWithStep(const Gather& gather, const Program& program, const Step& step) {
+static const Program& framedWithStep(const Gather& gather, const Program& program, const Step& step) {
 	thread_local std::deque<Program> extensions;
 	while (extensions.size() <= gather.depth) {
 		extensions.emplace_back();
@@ -806,7 +806,7 @@ const Program& framedWithStep(const Gather& gather, const Program& program, cons
 	return extended;
 }
 
-Table conditionTable(Gather& gather, const Split& split) {
+static Table conditionTable(Gather& gather, const Split& split) {
 	const Step& step = split.program.steps[split.step];
 	switch (step.opcode) {
 		case Opcode::Minimum:
@@ -825,7 +825,7 @@ Table conditionTable(Gather& gather, const Split& split) {
 	}
 }
 
-Table splitTable(Gather& gather, const Split& split) {
+static Table splitTable(Gather& gather, const Split& split) {
 	const Table condition = conditionTable(gather, split);
 	const Table within    = condition & split.path;
 	const Table outside   = ~condition & split.path;
@@ -845,13 +845,13 @@ struct Sided {
 	const std::vector<math::Interval>* intervals;
 };
 
-Table splitOrLifted(Gather& gather, const Split& split) {
+static Table splitOrLifted(Gather& gather, const Split& split) {
 	const Polarity polarity = polarityAt(split.program, split.intervals, split.step);
 	const bool lifts        = isDefinite(polarity) && isLiftable(split.program, split.step);
 	return lifts ? liftedTable(gather, split, polarity) : splitTable(gather, split);
 }
 
-std::vector<math::Interval>& frameIntervals(const Gather& gather, std::size_t which) {
+static std::vector<math::Interval>& frameIntervals(const Gather& gather, std::size_t which) {
 	thread_local std::deque<std::vector<math::Interval>> frames;
 	const std::size_t slot = 2 * gather.depth + which;
 	while (frames.size() <= slot) {
@@ -860,7 +860,7 @@ std::vector<math::Interval>& frameIntervals(const Gather& gather, std::size_t wh
 	return frames[slot];
 }
 
-const std::vector<math::Interval>& cutIntervals(const Gather& gather, const Sided& sided) {
+static const std::vector<math::Interval>& cutIntervals(const Gather& gather, const Sided& sided) {
 	if (sided.intervals) {
 		return *sided.intervals;
 	}
@@ -869,7 +869,7 @@ const std::vector<math::Interval>& cutIntervals(const Gather& gather, const Side
 	return own;
 }
 
-HeldRewrite& frameRewrite(const Gather& gather) {
+static HeldRewrite& frameRewrite(const Gather& gather) {
 	thread_local std::deque<HeldRewrite> rewrites;
 	while (rewrites.size() <= gather.depth) {
 		rewrites.emplace_back();
@@ -877,14 +877,14 @@ HeldRewrite& frameRewrite(const Gather& gather) {
 	return rewrites[gather.depth];
 }
 
-std::optional<std::uint32_t> creaseFrom(const Program& program, std::uint32_t last, const std::vector<math::Interval>& intervals) {
+static std::optional<std::uint32_t> creaseFrom(const Program& program, std::uint32_t last, const std::vector<math::Interval>& intervals) {
 	if (isCrease(program.steps[last].opcode)) {
 		return last;
 	}
 	return lastCrease(program, hasSingularRoot(program, intervals));
 }
 
-Table signOfCut(Gather& gather, const Sided& sided, const Table& path) {
+static Table signOfCut(Gather& gather, const Sided& sided, const Table& path) {
 	const Program& program                  = sided.program;
 	const std::optional<std::uint32_t> last = lastCrease(program, true);
 	if (!last) {
@@ -911,14 +911,14 @@ Table signOfCut(Gather& gather, const Sided& sided, const Table& path) {
 	return splitOrLifted(gather, split);
 }
 
-std::vector<math::Interval>& sideIntervals(const Gather& gather, const Side& side) {
+static std::vector<math::Interval>& sideIntervals(const Gather& gather, const Side& side) {
 	std::vector<math::Interval>& intervals = frameIntervals(gather, 0);
 	intervals.assign(side.known.intervals.begin(), side.known.intervals.begin() + side.known.count);
 	resumedEvaluation(side.program, boxInputs(gather.box), intervals);
 	return intervals;
 }
 
-Program& frameCut(const Gather& gather) {
+static Program& frameCut(const Gather& gather) {
 	thread_local std::deque<Program> cuts;
 	while (cuts.size() <= gather.depth) {
 		cuts.emplace_back();
@@ -926,7 +926,7 @@ Program& frameCut(const Gather& gather) {
 	return cuts[gather.depth];
 }
 
-const HeldRewrite& readyRewrite(const Split& split) {
+static const HeldRewrite& readyRewrite(const Split& split) {
 	if (!split.rewrite.ready) {
 		rewriteInto(split.program, split.intervals, split.rewrite.rewritten);
 		split.rewrite.ready = true;
@@ -934,7 +934,7 @@ const HeldRewrite& readyRewrite(const Split& split) {
 	return split.rewrite;
 }
 
-KnownRewrite knownRewrite(const Side& side) {
+static KnownRewrite knownRewrite(const Side& side) {
 	if (side.split == nullptr) {
 		return KnownRewrite {
 			.steps = nullptr,
@@ -957,7 +957,7 @@ KnownRewrite knownRewrite(const Side& side) {
 	};
 }
 
-Table signOfFrame(Gather& gather, const Side& side, const Table& path) {
+static Table signOfFrame(Gather& gather, const Side& side, const Table& path) {
 	const std::vector<math::Interval>& intervals = sideIntervals(gather, side);
 	const math::Interval& range                  = intervals[side.program.result];
 	if (range.lower >= 0) {
@@ -984,7 +984,7 @@ Table signOfFrame(Gather& gather, const Side& side, const Table& path) {
 	return signOfCut(gather, sided, path);
 }
 
-Table signOf(Gather& gather, const Side& side, const Table& path) {
+static Table signOf(Gather& gather, const Side& side, const Table& path) {
 	gather.visits += 1;
 	gather.crowded = gather.crowded || gather.visits > mostVisits;
 	if (gather.crowded) {
@@ -996,12 +996,12 @@ Table signOf(Gather& gather, const Side& side, const Table& path) {
 	return table;
 }
 
-bool dependsOn(const Table& table, std::size_t face) {
+static bool dependsOn(const Table& table, std::size_t face) {
 	const Table flipped = table ^ (table >> (std::size_t(1) << face));
 	return (flipped & ~patternOf(face)).any();
 }
 
-std::vector<std::size_t> keptFaces(const Table& table, std::size_t count) {
+static std::vector<std::size_t> keptFaces(const Table& table, std::size_t count) {
 	std::vector<std::size_t> kept;
 	for (std::size_t j = 0; j < count; ++j) {
 		if (dependsOn(table, j)) {
@@ -1011,7 +1011,7 @@ std::vector<std::size_t> keptFaces(const Table& table, std::size_t count) {
 	return kept;
 }
 
-std::array<std::uint32_t, tableWords> reducedTable(const Table& table, const std::vector<std::size_t>& kept) {
+static std::array<std::uint32_t, tableWords> reducedTable(const Table& table, const std::vector<std::size_t>& kept) {
 	std::array<std::uint32_t, tableWords> reduced = {};
 	for (std::uint32_t index = 0; index < (1u << kept.size()); ++index) {
 		std::size_t whole = 0;
@@ -1023,7 +1023,7 @@ std::array<std::uint32_t, tableWords> reducedTable(const Table& table, const std
 	return reduced;
 }
 
-Face faceOf(const Candidate& candidate) {
+static Face faceOf(const Candidate& candidate) {
 	return Face {
 		.program = candidate.program,
 		.quadric = candidate.quadric,
@@ -1036,7 +1036,7 @@ Face faceOf(const Candidate& candidate) {
 	};
 }
 
-Faces crowdedFaces(const Gather& gather) {
+static Faces crowdedFaces(const Gather& gather) {
 	return Faces {
 		.faces      = {},
 		.table      = {},
@@ -1046,14 +1046,14 @@ Faces crowdedFaces(const Gather& gather) {
 	};
 }
 
-double sampleUnit(int k, int axis) {
+static double sampleUnit(int k, int axis) {
 	if (k == 8) {
 		return 0;
 	}
 	return ((k >> axis) & 1) != 0 ? 1 : -1;
 }
 
-bool nearAtSamples(const Candidate& keep, const Candidate& drop, double tolerance) {
+static bool nearAtSamples(const Candidate& keep, const Candidate& drop, double tolerance) {
 	for (int k = 0; k < 9; ++k) {
 		const double u[3] = { sampleUnit(k, 0), sampleUnit(k, 1), sampleUnit(k, 2) };
 		if (std::abs(drop.signature[10 + k] - quadricValue(keep.quadric, u)) > tolerance) {
@@ -1063,7 +1063,7 @@ bool nearAtSamples(const Candidate& keep, const Candidate& drop, double toleranc
 	return true;
 }
 
-bool approximates(const Candidate& keep, const Candidate& drop, const Cell& cell) {
+static bool approximates(const Candidate& keep, const Candidate& drop, const Cell& cell) {
 	if (keep.scale != 1 || drop.scale != 1 || !nearAtSamples(keep, drop, cell.tolerance)) {
 		return false;
 	}
@@ -1078,7 +1078,7 @@ bool approximates(const Candidate& keep, const Candidate& drop, const Cell& cell
 	return provenBound(proof) <= cell.tolerance;
 }
 
-std::optional<Merger> mergeableFaces(const Gather& gather, const std::vector<std::size_t>& kept, const Cell& cell) {
+static std::optional<Merger> mergeableFaces(const Gather& gather, const std::vector<std::size_t>& kept, const Cell& cell) {
 	for (std::size_t a = 0; a < kept.size(); ++a) {
 		for (std::size_t b = a + 1; b < kept.size(); ++b) {
 			const Candidate& first  = gather.candidates[kept[a]];
@@ -1100,7 +1100,7 @@ std::optional<Merger> mergeableFaces(const Gather& gather, const std::vector<std
 	return std::nullopt;
 }
 
-Table mergedTable(const Table& table, const Merger& merger) {
+static Table mergedTable(const Table& table, const Merger& merger) {
 	Table merged;
 	const std::size_t dropped = std::size_t(1) << merger.drop;
 	for (std::size_t i = 0; i < merged.size(); ++i) {
@@ -1110,7 +1110,7 @@ Table mergedTable(const Table& table, const Merger& merger) {
 	return merged;
 }
 
-Table mergedInside(Gather& gather, const Table& inside, const Cell& cell) {
+static Table mergedInside(Gather& gather, const Table& inside, const Cell& cell) {
 	Table merged = inside;
 	for (std::vector<std::size_t> kept = keptFaces(merged, gather.candidates.size()); kept.size() > mostFaces; kept = keptFaces(merged, gather.candidates.size())) {
 		const std::optional<Merger> merger = mergeableFaces(gather, kept, cell);
@@ -1124,13 +1124,13 @@ Table mergedInside(Gather& gather, const Table& inside, const Cell& cell) {
 	return merged;
 }
 
-double centreDistance(const Candidate& candidate) {
+static double centreDistance(const Candidate& candidate) {
 	const double* q       = candidate.quadric.coefficients;
 	const double gradient = std::sqrt(q[6] * q[6] + q[7] * q[7] + q[8] * q[8]);
 	return std::abs(q[9]) / std::max(gradient, 1e-300);
 }
 
-Table fixedTable(const Table& table, std::size_t face, bool inside) {
+static Table fixedTable(const Table& table, std::size_t face, bool inside) {
 	Table fixed;
 	const std::size_t bit = std::size_t(1) << face;
 	for (std::size_t i = 0; i < fixed.size(); ++i) {
@@ -1139,7 +1139,7 @@ Table fixedTable(const Table& table, std::size_t face, bool inside) {
 	return fixed;
 }
 
-std::size_t farthestFace(const Gather& gather, const std::vector<std::size_t>& kept) {
+static std::size_t farthestFace(const Gather& gather, const std::vector<std::size_t>& kept) {
 	std::size_t farthest = kept[0];
 	for (const std::size_t j : kept) {
 		farthest = centreDistance(gather.candidates[j]) > centreDistance(gather.candidates[farthest]) ? j : farthest;
@@ -1147,7 +1147,7 @@ std::size_t farthestFace(const Gather& gather, const std::vector<std::size_t>& k
 	return farthest;
 }
 
-Table trimmedInside(const Gather& gather, const Table& inside) {
+static Table trimmedInside(const Gather& gather, const Table& inside) {
 	Table trimmed = inside;
 	for (std::vector<std::size_t> kept = keptFaces(trimmed, gather.candidates.size()); kept.size() > mostFaces; kept = keptFaces(trimmed, gather.candidates.size())) {
 		const std::size_t face = farthestFace(gather, kept);
@@ -1161,18 +1161,18 @@ struct Affinity {
 	bool affine;
 };
 
-Affinity affinity(bool constant, bool affine) {
+static Affinity affinity(bool constant, bool affine) {
 	return Affinity {
 		.constant = constant,
 		.affine   = affine,
 	};
 }
 
-Affinity productAffinity(const Affinity& a, const Affinity& b) {
+static Affinity productAffinity(const Affinity& a, const Affinity& b) {
 	return affinity(a.constant && b.constant, (a.constant && b.affine) || (b.constant && a.affine));
 }
 
-Affinity affinityOf(const Step& step, const std::vector<Affinity>& known) {
+static Affinity affinityOf(const Step& step, const std::vector<Affinity>& known) {
 	switch (step.opcode) {
 		case Opcode::Constant: return affinity(true, true);
 		case Opcode::PointX:
@@ -1187,7 +1187,7 @@ Affinity affinityOf(const Step& step, const std::vector<Affinity>& known) {
 	}
 }
 
-bool isAffine(const Program& program) {
+static bool isAffine(const Program& program) {
 	std::vector<Affinity> known;
 	known.reserve(program.steps.size());
 	for (const Step& step : program.steps) {
@@ -1203,7 +1203,7 @@ struct Plane {
 	bool below;
 };
 
-std::optional<Plane> planeOf(const Candidate& candidate, std::size_t face) {
+static std::optional<Plane> planeOf(const Candidate& candidate, std::size_t face) {
 	const double* q     = candidate.quadric.coefficients;
 	const double length = std::sqrt(q[6] * q[6] + q[7] * q[7] + q[8] * q[8]);
 	if (!(length > 0) || !isAffine(candidate.program)) {
@@ -1220,11 +1220,11 @@ std::optional<Plane> planeOf(const Candidate& candidate, std::size_t face) {
 	};
 }
 
-bool parallel(const Plane& a, const Plane& b) {
+static bool parallel(const Plane& a, const Plane& b) {
 	return std::abs(a.direction[0] - b.direction[0]) + std::abs(a.direction[1] - b.direction[1]) + std::abs(a.direction[2] - b.direction[2]) < 1e-9;
 }
 
-std::vector<std::vector<Plane>> parallelGroups(const Gather& gather) {
+static std::vector<std::vector<Plane>> parallelGroups(const Gather& gather) {
 	std::vector<std::vector<Plane>> groups;
 	for (std::size_t j = 0; j < gather.candidates.size(); ++j) {
 		const std::optional<Plane> plane = planeOf(gather.candidates[j], j);
@@ -1244,7 +1244,7 @@ std::vector<std::vector<Plane>> parallelGroups(const Gather& gather) {
 	return groups;
 }
 
-std::size_t bitsAlong(const std::vector<Plane>& group, double t) {
+static std::size_t bitsAlong(const std::vector<Plane>& group, double t) {
 	std::size_t bits = 0;
 	for (const Plane& plane : group) {
 		bits |= (plane.below ? t < plane.level : t > plane.level) ? std::size_t(1) << plane.face : 0;
@@ -1252,7 +1252,7 @@ std::size_t bitsAlong(const std::vector<Plane>& group, double t) {
 	return bits;
 }
 
-std::vector<std::size_t> realizedBits(const std::vector<Plane>& group) {
+static std::vector<std::size_t> realizedBits(const std::vector<Plane>& group) {
 	const std::array<double, 3>& e = group[0].direction;
 	const double span              = std::abs(e[0]) + std::abs(e[1]) + std::abs(e[2]);
 	std::vector<double> levels     = { -span, span };
@@ -1267,7 +1267,7 @@ std::vector<std::size_t> realizedBits(const std::vector<Plane>& group) {
 	return realized;
 }
 
-Table realizedPatterns(const Gather& gather) {
+static Table realizedPatterns(const Gather& gather) {
 	const std::size_t count = std::size_t(1) << gather.candidates.size();
 	Table realized          = count >= Table().size() ? allSet() : ~(allSet() << count);
 	for (const std::vector<Plane>& group : parallelGroups(gather)) {
@@ -1288,7 +1288,7 @@ struct Realized {
 	Table possible;
 };
 
-Realized withoutFace(const Realized& realized, std::size_t face) {
+static Realized withoutFace(const Realized& realized, std::size_t face) {
 	const std::size_t shift = std::size_t(1) << face;
 	const Table& r          = realized.possible;
 	const Table low         = ((r & realized.inside) | (~r & (realized.inside >> shift))) & ~patternOf(face);
@@ -1299,13 +1299,13 @@ Realized withoutFace(const Realized& realized, std::size_t face) {
 	};
 }
 
-bool mattersFor(const Realized& realized, std::size_t face) {
+static bool mattersFor(const Realized& realized, std::size_t face) {
 	const std::size_t shift = std::size_t(1) << face;
 	const Table both        = realized.possible & (realized.possible >> shift) & ~patternOf(face);
 	return ((realized.inside ^ (realized.inside >> shift)) & both).any();
 }
 
-Table realizedInside(const Gather& gather, const Table& inside) {
+static Table realizedInside(const Gather& gather, const Table& inside) {
 	Realized realized = {
 		.inside   = inside,
 		.possible = realizedPatterns(gather),
@@ -1317,7 +1317,7 @@ Table realizedInside(const Gather& gather, const Table& inside) {
 	return realized.inside;
 }
 
-Faces facesOf(const Cell& cell, bool merging) {
+static Faces facesOf(const Cell& cell, bool merging) {
 	Gather gather = {
 		.box        = cell.box,
 		.candidates = {},

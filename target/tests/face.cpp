@@ -29,7 +29,7 @@ struct Agreement {
 	std::size_t leaves;
 };
 
-double programValueAt(const Program& program, const Point& p) {
+static double programValueAt(const Program& program, const Point& p) {
 	const Inputs<double> inputs = {
 		.arguments = nullptr,
 		.p         = { p[0], p[1], p[2] },
@@ -40,7 +40,7 @@ double programValueAt(const Program& program, const Point& p) {
 	return evaluate(program, inputs, registers);
 }
 
-std::vector<std::shared_ptr<const Program>> sharedPrograms(const std::vector<Program>& programs) {
+static std::vector<std::shared_ptr<const Program>> sharedPrograms(const std::vector<Program>& programs) {
 	std::vector<std::shared_ptr<const Program>> shared;
 	for (const Program& program : programs) {
 		shared.push_back(std::make_shared<const Program>(program));
@@ -48,7 +48,7 @@ std::vector<std::shared_ptr<const Program>> sharedPrograms(const std::vector<Pro
 	return shared;
 }
 
-double unionAt(const std::vector<Program>& programs, const Point& p) {
+static double unionAt(const std::vector<Program>& programs, const Point& p) {
 	double nearest = 1e30;
 	for (const Program& program : programs) {
 		nearest = std::min(nearest, programValueAt(program, p));
@@ -56,7 +56,7 @@ double unionAt(const std::vector<Program>& programs, const Point& p) {
 	return nearest;
 }
 
-math::Interval cubeSpan(double coordinate, double size) {
+static math::Interval cubeSpan(double coordinate, double size) {
 	const double lower = std::floor(coordinate / size) * size;
 	return math::Interval {
 		.lower = lower,
@@ -64,22 +64,22 @@ math::Interval cubeSpan(double coordinate, double size) {
 	};
 }
 
-Box cubeAround(const Point& p, double size) {
+static Box cubeAround(const Point& p, double size) {
 	return Box {
 		.axes = { cubeSpan(p[0], size), cubeSpan(p[1], size), cubeSpan(p[2], size) },
 	};
 }
 
-Point unitToWorld(const Box& box, const Point& u) {
+static Point unitToWorld(const Box& box, const Point& u) {
 	return { boxCentre(box, 0) + boxHalf(box, 0) * u[0], boxCentre(box, 1) + boxHalf(box, 1) * u[1], boxCentre(box, 2) + boxHalf(box, 2) * u[2] };
 }
 
-bool isPlane(const Quadric& quadric) {
+static bool isPlane(const Quadric& quadric) {
 	const double* q = quadric.coefficients;
 	return q[0] == 0 && q[1] == 0 && q[2] == 0 && q[3] == 0 && q[4] == 0 && q[5] == 0;
 }
 
-void checkBoxCorner() {
+static void checkBoxCorner() {
 	const Scene scene = sceneOrExit(writeScene("corner", R"(
 		surface box(size, r) {
 			let q = abs(p) - size / 2 + r;
@@ -109,7 +109,7 @@ void checkBoxCorner() {
 	}
 }
 
-double sampledError(const Program& program, const Face& face, const Box& box) {
+static double sampledError(const Program& program, const Face& face, const Box& box) {
 	std::mt19937 random(9);
 	std::uniform_real_distribution<double> unit(-1, 1);
 	double worst = 0;
@@ -120,7 +120,7 @@ double sampledError(const Program& program, const Face& face, const Box& box) {
 	return worst;
 }
 
-Reading readingAt(const Faces& faces, const Point& u) {
+static Reading readingAt(const Faces& faces, const Point& u) {
 	Reading reading = {
 		.bits  = 0,
 		.clear = true,
@@ -134,7 +134,7 @@ Reading readingAt(const Faces& faces, const Point& u) {
 	return reading;
 }
 
-bool isLeaf(const Faces& faces) {
+static bool isLeaf(const Faces& faces) {
 	bool proven = !faces.crowded && faces.faces.size() <= 5;
 	for (const Face& face : faces.faces) {
 		proven = proven && face.proven;
@@ -142,7 +142,7 @@ bool isLeaf(const Faces& faces) {
 	return proven;
 }
 
-void checkCellTable(Agreement& agreement, const std::vector<Program>& programs, const Box& box) {
+static void checkCellTable(Agreement& agreement, const std::vector<Program>& programs, const Box& box) {
 	std::vector<Program> cut;
 	for (const Program& program : programs) {
 		cut.push_back(cutProgram(program, box).program);
@@ -177,7 +177,7 @@ void checkCellTable(Agreement& agreement, const std::vector<Program>& programs, 
 	}
 }
 
-void checkTables(const char* path) {
+static void checkTables(const char* path) {
 	const Scene scene                   = sceneOrExit(path).scene;
 	const std::vector<Program> programs = objectPrograms(scene);
 	std::mt19937 random(3);
@@ -200,7 +200,7 @@ void checkTables(const char* path) {
 	check(agreement.wrong == 0, "proven bounds hold and the truth table over the quadrics gives the program's sign");
 }
 
-const Scene& sphereScene() {
+static const Scene& sphereScene() {
 	static const Scene scene = sceneOrExit(writeScene("sphere", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -213,7 +213,7 @@ const Scene& sphereScene() {
 	return scene;
 }
 
-const Scene& torusScene() {
+static const Scene& torusScene() {
 	static const Scene scene = sceneOrExit(writeScene("ring", R"(
 		surface torus(big, small) {
 			return length([length(p.xy) - big, p.z]) - small;
@@ -226,7 +226,7 @@ const Scene& torusScene() {
 	return scene;
 }
 
-void checkSphereExact() {
+static void checkSphereExact() {
 	const std::vector<std::shared_ptr<const Program>> shared = sharedPrograms(objectPrograms(sphereScene()));
 
 	const Cell cell = {
@@ -239,7 +239,7 @@ void checkSphereExact() {
 	check(!faces.crowded && faces.faces.size() == 1 && faces.faces[0].proven && faces.faces[0].bound < 1e-9, "a sphere's face is its exact quadric, proven at any size");
 }
 
-void checkCurvedBounds() {
+static void checkCurvedBounds() {
 	const std::vector<Program> programs = objectPrograms(torusScene());
 	const Point p                       = { 1.0117, 0.7588, 0.3 };
 	double previous                     = 0;
@@ -266,11 +266,11 @@ void checkCurvedBounds() {
 	}
 }
 
-double unitValue(const Program& program, const Box& box, const Point& u) {
+static double unitValue(const Program& program, const Box& box, const Point& u) {
 	return programValueAt(program, unitToWorld(box, u));
 }
 
-void checkTaylor() {
+static void checkTaylor() {
 	const Scene scene = sceneOrExit(writeScene("torus", R"(
 		surface torus(big, small) {
 			return length([length(p.xy) - big, p.z]) - small;
@@ -318,7 +318,7 @@ void checkTaylor() {
 	checkNear(near);
 }
 
-double programAtPoint3(const Program& program, const Point& p) {
+static double programAtPoint3(const Program& program, const Point& p) {
 	std::vector<double> registers;
 
 	const Probe probe = {
@@ -329,7 +329,7 @@ double programAtPoint3(const Program& program, const Point& p) {
 	return programDistance(program, probe);
 }
 
-void checkStacked() {
+static void checkStacked() {
 	const Scene scene = sceneOrExit(writeScene("stacked", R"(
 		surface box(size) {
 			let q = abs(p) - size / 2;
@@ -357,7 +357,7 @@ void checkStacked() {
 	check(!faces.crowded && faces.faces.size() == 1 && std::abs(top) < 1e-9, "slabs stacked in a cell leave only the face no point of the cell can pass without, the top slab's");
 }
 
-void checkSmoothCell(const Scene& scene, const Point& p) {
+static void checkSmoothCell(const Scene& scene, const Point& p) {
 	const std::vector<Program> programs = objectPrograms(scene);
 
 	const std::vector<std::shared_ptr<const Program>> shared = sharedPrograms(programs);
@@ -378,7 +378,7 @@ void checkSmoothCell(const Scene& scene, const Point& p) {
 	check(sampledError(face.program, face, cell.box) <= face.bound, "the smooth face's bound holds at samples");
 }
 
-void checkSmoothJoin() {
+static void checkSmoothJoin() {
 	const Scene scene = sceneOrExit(writeScene("blend", R"(
 		surface sphere(r) {
 			return length(p) - r;
@@ -396,7 +396,7 @@ void checkSmoothJoin() {
 	checkSmoothCell(scene, { -0.24375, 0.475, 0.001 });
 }
 
-void checkRoundedCorner() {
+static void checkRoundedCorner() {
 	const Scene scene = sceneOrExit(writeScene("rounded", R"(
 		surface box(size, r) {
 			let q = abs(p) - size / 2 + r;
@@ -411,12 +411,12 @@ void checkRoundedCorner() {
 	checkSmoothCell(scene, { 0.31, 0.45, 0.45 });
 }
 
-double insideOf(std::mt19937& random, const Box& box, int axis) {
+static double insideOf(std::mt19937& random, const Box& box, int axis) {
 	std::uniform_real_distribution<double> along(box.axes[axis].lower, box.axes[axis].upper);
 	return along(random);
 }
 
-double ringValue(const Ring& ring, const Box& box, const Point& p) {
+static double ringValue(const Ring& ring, const Box& box, const Point& p) {
 	double v[3] = { ring.origin[0], ring.origin[1], ring.origin[2] };
 	for (int axis = 0; axis < 3; ++axis) {
 		const double u = (p[std::size_t(axis)] - box.axes[axis].lower) / (box.axes[axis].upper - box.axes[axis].lower);
@@ -430,7 +430,7 @@ double ringValue(const Ring& ring, const Box& box, const Point& p) {
 	return ring.turned ? -value : value;
 }
 
-int ringDisagreements(const char* statement, const Box& box) {
+static int ringDisagreements(const char* statement, const Box& box) {
 	const std::string functions = "surface torus(big, small) {\n\treturn length([length(p.xy) - big, p.z]) - small;\n}\n\nsurface box(size) {\n\tlet q = abs(p) - size / 2;\n\treturn length(max(q, 0)) + min(max(q.x, max(q.y, q.z)), 0);\n}\n\n";
 	const std::string text      = functions + statement + "\n";
 	const Scene scene           = sceneOrExit(writeScene("ring", text.c_str())).scene;
@@ -458,7 +458,7 @@ int ringDisagreements(const char* statement, const Box& box) {
 	return wrong;
 }
 
-void checkRingFace() {
+static void checkRingFace() {
 	const Box box     = cubeAround({ 0.3, -0.2, 0.1 }, 1.6);
 	const int turned  = ringDisagreements("at([0.3, -0.2, 0.1]) turn(x, 0.7) turn(z, 0.4) torus(1, 0.4);", box);
 	const int scaled  = ringDisagreements("at([0.3, -0.2, 0.1]) turn(x, 0.7) scale([1.3, 0.8, 1.1]) torus(1, 0.4);", box);

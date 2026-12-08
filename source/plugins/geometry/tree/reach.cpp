@@ -14,16 +14,16 @@ namespace kodanuki {
 
 constexpr std::size_t mostFieldBoxes = 100000;
 
-math::Vector boxMiddle(const Box& box) {
+static math::Vector boxMiddle(const Box& box) {
 	return { 0.5 * (box.axes[0].lower + box.axes[0].upper), 0.5 * (box.axes[1].lower + box.axes[1].upper), 0.5 * (box.axes[2].lower + box.axes[2].upper) };
 }
 
-double halfDiagonal(const Box& box) {
+static double halfDiagonal(const Box& box) {
 	const math::Vector across = { box.axes[0].upper - box.axes[0].lower, box.axes[1].upper - box.axes[1].lower, box.axes[2].upper - box.axes[2].lower };
 	return 0.5 * math::length(across);
 }
 
-double objectFieldAt(const Program& program, const math::Vector& point) {
+static double objectFieldAt(const Program& program, const math::Vector& point) {
 	thread_local std::vector<double> registers;
 
 	const Inputs<double> inputs = {
@@ -35,7 +35,7 @@ double objectFieldAt(const Program& program, const math::Vector& point) {
 	return evaluateKept(wholeSteps(program), inputs, registers);
 }
 
-std::vector<Box> keptBoxes(const Program& program, const std::vector<Box>& boxes) {
+static std::vector<Box> keptBoxes(const Program& program, const std::vector<Box>& boxes) {
 	std::vector<Box> kept;
 	for (const Box& box : boxes) {
 		if (std::abs(objectFieldAt(program, boxMiddle(box))) <= halfDiagonal(box)) {
@@ -45,7 +45,7 @@ std::vector<Box> keptBoxes(const Program& program, const std::vector<Box>& boxes
 	return kept;
 }
 
-std::vector<Box> halvedBoxes(const std::vector<Box>& boxes) {
+static std::vector<Box> halvedBoxes(const std::vector<Box>& boxes) {
 	std::vector<Box> halved;
 	for (const Box& box : boxes) {
 		for (int octant = 0; octant < 8; ++octant) {
@@ -111,7 +111,7 @@ std::vector<std::uint32_t> everyObject(const Scene& scene) {
 	return every;
 }
 
-Sourced nowhereSurface() {
+static Sourced nowhereSurface() {
 	return Sourced {
 		.value    = std::numeric_limits<double>::infinity(),
 		.gradient = { 0, 0, 0 },

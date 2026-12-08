@@ -16,7 +16,7 @@ std::vector<bool> ownSpaceMaterials(const Looks& looks) {
 	return own;
 }
 
-std::vector<std::uint32_t> freedPlacements(std::size_t room) {
+static std::vector<std::uint32_t> freedPlacements(std::size_t room) {
 	std::vector<std::uint32_t> free;
 	for (std::size_t k = room; k > 0; --k) {
 		free.push_back(std::uint32_t(k - 1));
@@ -38,11 +38,11 @@ Leaves emptyLeaves(const Scene& scene, const Looks& looks) {
 	};
 }
 
-std::array<float, 4> placementRow(const Placement& placement, int k) {
+static std::array<float, 4> placementRow(const Placement& placement, int k) {
 	return { float(placement.linear[k][0]), float(placement.linear[k][1]), float(placement.linear[k][2]), float(placement.origin[k]) };
 }
 
-PlacementRecord placementRecord(const Placement& placement, std::uint32_t material) {
+static PlacementRecord placementRecord(const Placement& placement, std::uint32_t material) {
 	return PlacementRecord {
 		.x        = placementRow(placement, 0),
 		.y        = placementRow(placement, 1),
@@ -51,7 +51,7 @@ PlacementRecord placementRecord(const Placement& placement, std::uint32_t materi
 	};
 }
 
-bool readInOwnSpace(const Leaves& leaves, std::uint32_t material) {
+static bool readInOwnSpace(const Leaves& leaves, std::uint32_t material) {
 	return material < leaves.ownSpace.size() && leaves.ownSpace[material];
 }
 
@@ -73,7 +73,7 @@ std::vector<PlacementRecord> scenePlacements(const Scene& scene) {
 	return placements;
 }
 
-std::uint32_t lastLeaf(const ObjectSlot& object) {
+static std::uint32_t lastLeaf(const ObjectSlot& object) {
 	std::uint32_t most = object.leaves;
 	if (object.program == nullptr) {
 		return most;
@@ -84,11 +84,11 @@ std::uint32_t lastLeaf(const ObjectSlot& object) {
 	return most;
 }
 
-std::size_t tileLeavesEnd(const HeldTile& tile) {
+static std::size_t tileLeavesEnd(const HeldTile& tile) {
 	return std::size_t(tile.leaves.first) + tile.leaves.count;
 }
 
-std::uint32_t tileWord(Leaves& leaves, const Leaf& leaf) {
+static std::uint32_t tileWord(Leaves& leaves, const Leaf& leaf) {
 	if (!readInOwnSpace(leaves, leaf.material) || leaves.freePlacements.empty()) {
 		return leaf.material;
 	}
@@ -98,7 +98,7 @@ std::uint32_t tileWord(Leaves& leaves, const Leaf& leaf) {
 	return placedLeaf | placement;
 }
 
-void readTileLeaves(Leaves& leaves, const HeldTile& tile) {
+static void readTileLeaves(Leaves& leaves, const HeldTile& tile) {
 	if (leaves.tileWords.size() < tileLeavesEnd(tile)) {
 		leaves.tileWords.resize(tileLeavesEnd(tile), 0);
 	}
@@ -112,25 +112,25 @@ void readTileLeaves(Leaves& leaves, const HeldTile& tile) {
 	}
 }
 
-std::uint64_t tileKey(const HeldTile& tile) {
+static std::uint64_t tileKey(const HeldTile& tile) {
 	return ((std::uint64_t(tile.leaves.first) << 32) | tile.leaves.count) ^ (tile.readKey * mixingFactor) ^ tile.source;
 }
 
-IndexRange joinedRange(const IndexRange& range, const IndexRange& more) {
+static IndexRange joinedRange(const IndexRange& range, const IndexRange& more) {
 	return IndexRange {
 		.first = std::min(range.first, more.first),
 		.end   = std::max(range.end, more.end),
 	};
 }
 
-IndexRange noRange() {
+static IndexRange noRange() {
 	return IndexRange {
 		.first = ~std::size_t(0),
 		.end   = 0,
 	};
 }
 
-IndexRange closedRange(const IndexRange& range) {
+static IndexRange closedRange(const IndexRange& range) {
 	const IndexRange empty = {
 		.first = 0,
 		.end   = 0,
@@ -138,7 +138,7 @@ IndexRange closedRange(const IndexRange& range) {
 	return range.end == 0 ? empty : range;
 }
 
-IndexRange tileRange(const HeldTile& tile) {
+static IndexRange tileRange(const HeldTile& tile) {
 	return IndexRange {
 		.first = tile.leaves.first,
 		.end   = tileLeavesEnd(tile),
@@ -162,7 +162,7 @@ IndexRange readTileWords(Leaves& leaves, const Tree& tree) {
 	return closedRange(changed);
 }
 
-std::uint64_t slotKey(const ObjectSlot& object) {
+static std::uint64_t slotKey(const ObjectSlot& object) {
 	return object.key ^ std::uint64_t(object.leaves) * mixingFactor;
 }
 

@@ -39,7 +39,7 @@ math::Vector halfwayOf(const math::Vector& outgoing, const math::Vector& incomin
 	return size > 1e-12 ? total / size : normal;
 }
 
-math::Vector raisedFacet(const math::Vector& stretched, const math::UnitPair& pair) {
+static math::Vector raisedFacet(const math::Vector& stretched, const math::UnitPair& pair) {
 	const double flat         = stretched.x * stretched.x + stretched.y * stretched.y;
 	const math::Vector first  = flat > 1e-12 ? math::Vector { -stretched.y, stretched.x, 0 } / std::sqrt(flat) : math::Vector { 1, 0, 0 };
 	const math::Vector second = math::cross(stretched, first);
@@ -104,7 +104,7 @@ Refraction refractedThrough(const math::Vector& normal, const math::Vector& outg
 	};
 }
 
-double schlickChannel(double faceOn, double rest) {
+static double schlickChannel(double faceOn, double rest) {
 	return faceOn + (1 - faceOn) * rest;
 }
 

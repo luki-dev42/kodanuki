@@ -30,36 +30,36 @@ struct StarDraws {
 	double warmth;
 };
 
-double smoothShare(double from, double to, double value) {
+static double smoothShare(double from, double to, double value) {
 	const double share = std::clamp((value - from) / (to - from), 0.0, 1.0);
 	return share * share * (3.0 - 2.0 * share);
 }
 
-double sunElevation(const SkyLayers& layers) {
+static double sunElevation(const SkyLayers& layers) {
 	return std::asin(std::clamp(math::dot(layers.up, layers.sun), -1.0, 1.0));
 }
 
-bool layersHaveSun(const SkyLayers& layers) {
+static bool layersHaveSun(const SkyLayers& layers) {
 	return math::length(layers.sun) > 0;
 }
 
-double dayShare(const SkyLayers& layers) {
+static double dayShare(const SkyLayers& layers) {
 	return smoothShare(2.0 * skyDegree, 12.0 * skyDegree, sunElevation(layers));
 }
 
-double nightShare(const SkyLayers& layers) {
+static double nightShare(const SkyLayers& layers) {
 	return 1.0 - smoothShare(-14.0 * skyDegree, -4.0 * skyDegree, sunElevation(layers));
 }
 
-double duskShare(const SkyLayers& layers) {
+static double duskShare(const SkyLayers& layers) {
 	return std::max(1.0 - dayShare(layers) - nightShare(layers), 0.0);
 }
 
-Colour stopColour(const SkyStop& stop) {
+static Colour stopColour(const SkyStop& stop) {
 	return stop.colour;
 }
 
-Colour alongRun(const std::vector<SkyStop>& stops, double height) {
+static Colour alongRun(const std::vector<SkyStop>& stops, double height) {
 	if (height <= double(stops.front().height)) {
 		return stopColour(stops.front());
 	}
@@ -74,14 +74,14 @@ Colour alongRun(const std::vector<SkyStop>& stops, double height) {
 	return stopColour(stops.back());
 }
 
-double towardSun(const SkyLayers& layers, const math::Vector& direction, double height) {
+static double towardSun(const SkyLayers& layers, const math::Vector& direction, double height) {
 	const math::Vector level   = direction - layers.up * height;
 	const math::Vector sunward = layers.sun - layers.up * math::dot(layers.up, layers.sun);
 	const double apart         = math::length(level) * math::length(sunward);
 	return apart > 1e-9 ? 0.5 + 0.5 * math::dot(level, sunward) / apart : 0.5;
 }
 
-Colour paintedColour(const SkyLayers& layers, const math::Vector& direction) {
+static Colour paintedColour(const SkyLayers& layers, const math::Vector& direction) {
 	const double height = std::clamp(math::dot(layers.up, direction), -1.0, 1.0);
 	if (!layersHaveSun(layers)) {
 		return alongRun(layers.runs.day, height);
@@ -94,7 +94,7 @@ Colour paintedColour(const SkyLayers& layers, const math::Vector& direction) {
 	return alongRun(layers.runs.day, height) * (day + away) + alongRun(layers.runs.night, height) * (night + away) + alongRun(layers.runs.dusk, height) * (dusk * towards);
 }
 
-SpectrumTable tintTable(const Colour& colour, double fade) {
+static SpectrumTable tintTable(const Colour& colour, double fade) {
 	SpectrumTable table = {
 		.values = {},
 	};
@@ -106,7 +106,7 @@ SpectrumTable tintTable(const Colour& colour, double fade) {
 	return table;
 }
 
-Colour reddened(const Lighting& lighting, const SkyLayers& layers) {
+static Colour reddened(const Lighting& lighting, const SkyLayers& layers) {
 	const Colour white   = { 1, 1, 1 };
 	const Colour horizon = alongRun(lighting.sky.painted.dusk, 0.0);
 	const double most    = std::max({ horizon.red, horizon.green, horizon.blue, 1e-9 });
@@ -114,7 +114,7 @@ Colour reddened(const Lighting& lighting, const SkyLayers& layers) {
 	return white * (1.0 - share) + horizon * (share / most);
 }
 
-LayeredLamp layeredLamp(const Lighting& lighting, const SkyLayers& layers, std::uint32_t light) {
+static LayeredLamp layeredLamp(const Lighting& lighting, const SkyLayers& layers, std::uint32_t light) {
 	const Light& lamp            = lighting.lights[light];
 	const math::Vector direction = math::normalized(lamp.direction);
 	const bool moon              = lamp.kind == LightKind::Moon;
@@ -179,7 +179,7 @@ Spectrum4 paintedSeen(const SkyLayers& layers, const math::Vector& direction, co
 	return spectrumOf(paintedColour(layers, direction), wavelengths);
 }
 
-CubeFace cubeFaceOf(const math::Vector& direction) {
+static CubeFace cubeFaceOf(const math::Vector& direction) {
 	const double x = std::abs(direction.x);
 	const double y = std::abs(direction.y);
 	const double z = std::abs(direction.z);
@@ -210,11 +210,11 @@ CubeFace cubeFaceOf(const math::Vector& direction) {
 	};
 }
 
-std::uint64_t nextStarKey(std::uint64_t key) {
+static std::uint64_t nextStarKey(std::uint64_t key) {
 	return math::mixedBits(key + 0x9e3779b97f4a7c15ULL);
 }
 
-StarDraws starDrawsOf(std::uint64_t key) {
+static StarDraws starDrawsOf(std::uint64_t key) {
 	const std::uint64_t first  = nextStarKey(key);
 	const std::uint64_t second = nextStarKey(first);
 	const std::uint64_t third  = nextStarKey(second);
@@ -227,7 +227,7 @@ StarDraws starDrawsOf(std::uint64_t key) {
 	};
 }
 
-StarCell starCellOf(const Stars& stars, const CubeFace& face, const math::Vector& direction) {
+static StarCell starCellOf(const Stars& stars, const CubeFace& face, const math::Vector& direction) {
 	const double outward  = math::dot(direction, face.out);
 	const double u        = math::dot(direction, face.right) / outward;
 	const double v        = math::dot(direction, face.up) / outward;
@@ -243,7 +243,7 @@ StarCell starCellOf(const Stars& stars, const CubeFace& face, const math::Vector
 	};
 }
 
-Colour starlight(const Stars& stars, const math::Vector& direction) {
+static Colour starlight(const Stars& stars, const math::Vector& direction) {
 	const CubeFace face     = cubeFaceOf(direction);
 	const StarCell cell     = starCellOf(stars, face, direction);
 	const StarDraws draws   = starDrawsOf(cell.key);
@@ -259,7 +259,7 @@ Colour starlight(const Stars& stars, const math::Vector& direction) {
 	return (cool * (1.0 - draws.warmth) + warm * draws.warmth) * brightness;
 }
 
-double starNight(const SkyLayers& layers) {
+static double starNight(const SkyLayers& layers) {
 	return layersHaveSun(layers) ? 1.0 - smoothShare(-12.0 * skyDegree, -2.0 * skyDegree, sunElevation(layers)) : 1.0;
 }
 

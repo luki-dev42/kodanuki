@@ -13,7 +13,7 @@
 
 namespace kodanuki {
 
-std::vector<Plugin> pluginsAt(const std::vector<std::string>& names, Point point) {
+static std::vector<Plugin> pluginsAt(const std::vector<std::string>& names, Point point) {
 	std::vector<Plugin> plugins;
 	for (const std::string& name : names) {
 		const Plugin plugin = pluginNamed(name);
@@ -26,7 +26,7 @@ std::vector<Plugin> pluginsAt(const std::vector<std::string>& names, Point point
 	return plugins;
 }
 
-std::vector<Plugin> builtPlugins(const std::vector<std::string>& names) {
+static std::vector<Plugin> builtPlugins(const std::vector<std::string>& names) {
 	std::vector<Plugin> plugins;
 	for (const std::string& name : names) {
 		if (pluginBuilt(name)) {
@@ -36,14 +36,14 @@ std::vector<Plugin> builtPlugins(const std::vector<std::string>& names) {
 	return plugins;
 }
 
-Render drawnRender(const Renderer& renderer) {
+static Render drawnRender(const Renderer& renderer) {
 	Render render = renderer.file.shot.render;
 	render.width  = renderer.options.width;
 	render.height = renderer.options.height;
 	return render;
 }
 
-FrameStep openingStep(const SceneFile& file, const Options& options) {
+static FrameStep openingStep(const SceneFile& file, const Options& options) {
 	Render render   = file.shot.render;
 	render.width    = options.width;
 	render.height   = options.height;
@@ -57,11 +57,11 @@ FrameStep openingStep(const SceneFile& file, const Options& options) {
 	return firstStep(query);
 }
 
-std::vector<const std::vector<Plugin>*> loopPlugins(const Renderer& renderer) {
+static std::vector<const std::vector<Plugin>*> loopPlugins(const Renderer& renderer) {
 	return { &renderer.observers, &renderer.sinks, &renderer.sources };
 }
 
-void watchedBy(const Renderer& renderer, const Plugin& plugin, Observing& observing) {
+static void watchedBy(const Renderer& renderer, const Plugin& plugin, Observing& observing) {
 	void* state = stateOf(renderer, plugin.name);
 	if (plugin.hooks.observed) {
 		observing.frames.push_back(Watcher { .observed = plugin.hooks.observed, .state = state });
@@ -71,7 +71,7 @@ void watchedBy(const Renderer& renderer, const Plugin& plugin, Observing& observ
 	}
 }
 
-void refusedNeeds(const std::vector<std::string>& chosen, const Plugin& plugin) {
+static void refusedNeeds(const std::vector<std::string>& chosen, const Plugin& plugin) {
 	for (const std::string& name : plugin.hooks.needed()) {
 		if (std::find(chosen.begin(), chosen.end(), name) == chosen.end()) {
 			std::fprintf(stderr, "kodanuki: %s needs %s, which this run does not choose\n", plugin.name.c_str(), name.c_str());
@@ -80,7 +80,7 @@ void refusedNeeds(const std::vector<std::string>& chosen, const Plugin& plugin) 
 	}
 }
 
-void checkedNeeds(const Options& options) {
+static void checkedNeeds(const Options& options) {
 	const std::vector<std::string> chosen = chosenPlugins(options);
 	for (const std::string& name : chosen) {
 		if (pluginBuilt(name) && pluginNamed(name).hooks.needed) {
@@ -89,7 +89,7 @@ void checkedNeeds(const Options& options) {
 	}
 }
 
-int openRenderer(Renderer& renderer) {
+static int openRenderer(Renderer& renderer) {
 	for (const std::vector<Plugin>* plugins : loopPlugins(renderer)) {
 		for (const Plugin& plugin : *plugins) {
 			if (plugin.hooks.openRenderer) {
@@ -105,7 +105,7 @@ int openRenderer(Renderer& renderer) {
 	return 0;
 }
 
-bool nextSource(Renderer& renderer, const Plugin& source) {
+static bool nextSource(Renderer& renderer, const Plugin& source) {
 	const std::uint32_t plugin = pluginIndex(source.name);
 	const double begun         = frameStepBegun(renderer.observing, LoopStep::NextFrame, plugin, 0);
 	const bool next            = source.hooks.nextFrame(renderer);
@@ -113,14 +113,14 @@ bool nextSource(Renderer& renderer, const Plugin& source) {
 	return next;
 }
 
-Change sceneChange(const SceneFile& before, const SceneFile& next) {
+static Change sceneChange(const SceneFile& before, const SceneFile& next) {
 	const Change lights = sameLighting(before.lighting, next.lighting) ? Change::None : Change::Lights;
 	const Change looks  = sameLooks(before.looks, next.looks) ? Change::None : Change::Looks;
 	const Change shapes = sameShapes(before.scene, next.scene) ? Change::None : Change::Shapes;
 	return joinedChange(lights, joinedChange(looks, shapes));
 }
 
-void sceneTaken(Renderer& renderer, SceneFile next) {
+static void sceneTaken(Renderer& renderer, SceneFile next) {
 	SceneFile& file       = renderer.file;
 	const Change change   = sceneChange(file, next);
 	renderer.frame.change = joinedChange(renderer.frame.change, change);
@@ -137,12 +137,12 @@ void sceneTaken(Renderer& renderer, SceneFile next) {
 	file.timed    = next.timed;
 }
 
-[[noreturn]] void refusedScene(const std::string& message) {
+[[noreturn]] static void refusedScene(const std::string& message) {
 	std::fprintf(stderr, "%s\n", message.c_str());
 	std::exit(1);
 }
 
-SceneFile sceneEvaluated(const Renderer& renderer, double time) {
+static SceneFile sceneEvaluated(const Renderer& renderer, double time) {
 	const std::string path = renderer.options.arguments.values[1];
 	LoadedScene loaded     = loadScene(path, time);
 	if (!loaded.error.empty()) {
@@ -170,7 +170,7 @@ void sceneAt(Renderer& renderer, double time) {
 	frameStepEnded(renderer.observing, LoopStep::Evaluate, corePlugin, 0, begun);
 }
 
-bool nextFrame(Renderer& renderer) {
+static bool nextFrame(Renderer& renderer) {
 	renderer.frame.change = Change::None;
 	for (const Plugin& source : renderer.sources) {
 		if (!nextSource(renderer, source)) {
@@ -180,25 +180,25 @@ bool nextFrame(Renderer& renderer) {
 	return true;
 }
 
-World builtWorld(Renderer& renderer) {
+static World builtWorld(Renderer& renderer) {
 	renderer.transport.hooks.openWorld(renderer);
 	return World {
 		.geometry = renderer.geometry.hooks.buildWorld(renderer),
 	};
 }
 
-bool rebuildsWorld(const Renderer& renderer) {
+static bool rebuildsWorld(const Renderer& renderer) {
 	return !renderer.world || changedBy(renderer.frame.change, joinedChange(Change::Cut, Change::Shapes));
 }
 
-void restartedHistory(Renderer& renderer) {
+static void restartedHistory(Renderer& renderer) {
 	if (!renderer.world || changedBy(renderer.frame.change, Change::Cut)) {
 		renderer.history         = emptyHistory();
 		renderer.frame.restarted = true;
 	}
 }
 
-void buildWorld(Renderer& renderer) {
+static void buildWorld(Renderer& renderer) {
 	if (!rebuildsWorld(renderer)) {
 		if (changedBy(renderer.frame.change, joinedChange(Change::Lights, Change::Looks))) {
 			renderer.transport.hooks.openWorld(renderer);
@@ -213,7 +213,7 @@ void buildWorld(Renderer& renderer) {
 	frameStepEnded(renderer.observing, LoopStep::BuildWorld, plugin, 0, begun);
 }
 
-void prepareFrame(Renderer& renderer) {
+static void prepareFrame(Renderer& renderer) {
 	const double begun   = frameStepBegun(renderer.observing, LoopStep::PrepareFrame, corePlugin, 0);
 	const Lens lens      = lensOf(renderer.frame.camera, drawnRender(renderer));
 	const bool restarted = renderer.frame.restarted;
@@ -228,21 +228,21 @@ void prepareFrame(Renderer& renderer) {
 	frameStepEnded(renderer.observing, LoopStep::PrepareFrame, corePlugin, 0, begun);
 }
 
-void drawFrame(Renderer& renderer) {
+static void drawFrame(Renderer& renderer) {
 	const std::uint32_t tiles = frameTiles(renderer);
 	const double begun        = frameStepBegun(renderer.observing, LoopStep::DrawFrame, corePlugin, tiles);
 	drawnFrame(renderer);
 	frameStepEnded(renderer.observing, LoopStep::DrawFrame, corePlugin, tiles, begun);
 }
 
-void deliveredTo(Renderer& renderer, const Plugin& plugin, const Image& shown) {
+static void deliveredTo(Renderer& renderer, const Plugin& plugin, const Image& shown) {
 	const std::uint32_t index = pluginIndex(plugin.name);
 	const double begun        = frameStepBegun(renderer.observing, LoopStep::DeliverFrame, index, 0);
 	plugin.hooks.deliverFrame(renderer, shown);
 	frameStepEnded(renderer.observing, LoopStep::DeliverFrame, index, 0, begun);
 }
 
-void deliverFrame(Renderer& renderer) {
+static void deliverFrame(Renderer& renderer) {
 	const Image shown = std::move(renderer.drawn.image);
 	for (const std::vector<Plugin>* plugins : { &renderer.sinks, &renderer.observers }) {
 		for (const Plugin& plugin : *plugins) {
@@ -254,7 +254,7 @@ void deliverFrame(Renderer& renderer) {
 	renderer.frame.index += 1;
 }
 
-int closeRenderer(Renderer& renderer) {
+static int closeRenderer(Renderer& renderer) {
 	renderer.world.reset();
 	for (const std::vector<Plugin>* plugins : loopPlugins(renderer)) {
 		for (const Plugin& plugin : *plugins) {

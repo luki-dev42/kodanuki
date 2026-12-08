@@ -11,7 +11,7 @@ struct CoarseChild {
 	int octant;
 };
 
-Met walkNode(const Walker& walker, const PackedNode& node, const CellSpan& span);
+static Met walkNode(const Walker& walker, const PackedNode& node, const CellSpan& span);
 
 Met walkSlot(const Walker& walker, const CellEntry& entry, const CellSpan& span) {
 	switch (entry.kind) {
@@ -24,7 +24,7 @@ Met walkSlot(const Walker& walker, const CellEntry& entry, const CellSpan& span)
 	return missedMet();
 }
 
-Met walkCoarse(const Walker& walker, const CoarseChild& coarse, const CellSpan& span) {
+static Met walkCoarse(const Walker& walker, const CoarseChild& coarse, const CellSpan& span) {
 	const Middles middles = middlesOf(span);
 	for (int step = 0; step < 8; ++step) {
 		const CellEntry entry = slotEntry(coarse.node, coarse.octant * 8 + (step ^ walker.descending));
@@ -43,14 +43,14 @@ Met walkCoarse(const Walker& walker, const CoarseChild& coarse, const CellSpan& 
 	return missedMet();
 }
 
-Met walkChild(const Walker& walker, const CoarseChild& coarse, const CellSpan& span) {
+static Met walkChild(const Walker& walker, const CoarseChild& coarse, const CellSpan& span) {
 	if (((coarse.node.coarse >> coarse.octant) & 1) != 0) {
 		return walkSlot(walker, slotEntry(coarse.node, coarse.octant * 8), span);
 	}
 	return walkCoarse(walker, coarse, span);
 }
 
-Met walkNode(const Walker& walker, const PackedNode& node, const CellSpan& span) {
+static Met walkNode(const Walker& walker, const PackedNode& node, const CellSpan& span) {
 	const Middles middles = middlesOf(span);
 	for (int step = 0; step < 8; ++step) {
 		const int octant = step ^ walker.descending;
@@ -86,10 +86,6 @@ Geometry treeGeometry(const Scene& scene, const Tree& tree) {
 
 const Tree& treeOf(const Geometry& geometry) {
 	return *static_cast<const Tree*>(geometry.world);
-}
-
-bool holdsTree(const Geometry& geometry) {
-	return geometry.kernel == firstHit;
 }
 
 Met firstMet(const Geometry& geometry, const Ray& ray) {

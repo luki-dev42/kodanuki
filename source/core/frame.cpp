@@ -14,18 +14,18 @@
 
 namespace kodanuki {
 
-Estimate sumStart(const PixelSum& sum) {
+static Estimate sumStart(const PixelSum& sum) {
 	Estimate start = emptyEstimate();
 	start.total    = sum.total;
 	start.taken    = sum.taken;
 	return start;
 }
 
-std::size_t pixelAt(const Renderer& renderer, int x, int y) {
+static std::size_t pixelAt(const Renderer& renderer, int x, int y) {
 	return std::size_t(y) * std::size_t(renderer.step.lens.width) + std::size_t(x);
 }
 
-PixelJob trialJob(const FrameDrawing& drawing, int x, int y) {
+static PixelJob trialJob(const FrameDrawing& drawing, int x, int y) {
 	return PixelJob {
 		.x     = x,
 		.y     = y,
@@ -38,7 +38,7 @@ PixelJob trialJob(const FrameDrawing& drawing, int x, int y) {
 	};
 }
 
-PixelJob countJob(const Renderer& renderer, int x, int y) {
+static PixelJob countJob(const Renderer& renderer, int x, int y) {
 	const FrameDrawing& drawing = renderer.drawing;
 	const Trial& trial          = drawing.trial;
 
@@ -61,7 +61,7 @@ PixelJob countJob(const Renderer& renderer, int x, int y) {
 	};
 }
 
-PixelJob fixedJob(const Renderer& renderer, int x, int y) {
+static PixelJob fixedJob(const Renderer& renderer, int x, int y) {
 	const FrameDrawing& drawing = renderer.drawing;
 	const PixelSum& sum         = drawing.estimates[pixelAt(renderer, x, y)];
 	const Stopping& stopping    = drawing.stopping;
@@ -80,27 +80,27 @@ PixelJob fixedJob(const Renderer& renderer, int x, int y) {
 	};
 }
 
-PixelJob pixelJob(const Renderer& renderer, int x, int y) {
+static PixelJob pixelJob(const Renderer& renderer, int x, int y) {
 	if (renderer.drawing.trial.samples <= 0) {
 		return fixedJob(renderer, x, y);
 	}
 	return renderer.drawing.round == 0 ? trialJob(renderer.drawing, x, y) : countJob(renderer, x, y);
 }
 
-std::size_t pixelOf(const Tile& tile, std::size_t k, int width) {
+static std::size_t pixelOf(const Tile& tile, std::size_t k, int width) {
 	const int x = tile.x + int(k) % tile.width;
 	const int y = tile.y + int(k) / tile.width;
 	return std::size_t(y) * std::size_t(width) + std::size_t(x);
 }
 
-Preparations framePreparations(Renderer& renderer) {
+static Preparations framePreparations(Renderer& renderer) {
 	return Preparations {
 		.plugins = renderer.preparations,
 		.states  = renderer.history.states,
 	};
 }
 
-void judgedPixel(Renderer& renderer, const Estimate& estimate, std::size_t pixel) {
+static void judgedPixel(Renderer& renderer, const Estimate& estimate, std::size_t pixel) {
 	const Preparations prepared = framePreparations(renderer);
 	FrameDrawing& drawing       = renderer.drawing;
 
@@ -114,12 +114,12 @@ void judgedPixel(Renderer& renderer, const Estimate& estimate, std::size_t pixel
 	drawing.trial.spreads[pixel] = splitSpread(estimate, drawing.stopping.batch, drawing.trial.split);
 }
 
-Colour pixelColour(const PixelSum& estimate, const Preparations& prepared, std::size_t pixel) {
+static Colour pixelColour(const PixelSum& estimate, const Preparations& prepared, std::size_t pixel) {
 	const Colour mean = estimate.taken > 0 ? estimate.total * (1.0 / estimate.taken) : Colour { 0, 0, 0 };
 	return mean + preparedLight(prepared, pixel);
 }
 
-void placedPixel(Renderer& renderer, const Worker& worker, std::size_t k) {
+static void placedPixel(Renderer& renderer, const Worker& worker, std::size_t k) {
 	FrameDrawing& drawing    = renderer.drawing;
 	const std::size_t pixel  = pixelOf(worker.tile, k, renderer.step.lens.width);
 	const Estimate& estimate = worker.pixels.estimates[k];
@@ -129,7 +129,7 @@ void placedPixel(Renderer& renderer, const Worker& worker, std::size_t k) {
 	}
 }
 
-void openedPixels(const Renderer& renderer, Worker& worker) {
+static void openedPixels(const Renderer& renderer, Worker& worker) {
 	PixelWork& pixels = worker.pixels;
 	pixels.jobs.clear();
 	for (int y = worker.tile.y; y < worker.tile.y + worker.tile.height; ++y) {
@@ -141,7 +141,7 @@ void openedPixels(const Renderer& renderer, Worker& worker) {
 	pixels.next = 0;
 }
 
-void launchedSlot(const Renderer& renderer, std::uint32_t slot, Worker& worker) {
+static void launchedSlot(const Renderer& renderer, std::uint32_t slot, Worker& worker) {
 	PixelSlot& held     = worker.pixels.slots[slot];
 	const PixelJob& job = worker.pixels.jobs[held.job];
 	const int count     = std::min(slotSamples, job.first + job.count - held.launched);
@@ -155,7 +155,7 @@ void launchedSlot(const Renderer& renderer, std::uint32_t slot, Worker& worker) 
 	held.owing = count;
 }
 
-void takenPixel(const Renderer& renderer, std::uint32_t slot, Worker& worker) {
+static void takenPixel(const Renderer& renderer, std::uint32_t slot, Worker& worker) {
 	PixelWork& pixels = worker.pixels;
 	while (pixels.next < pixels.jobs.size()) {
 		const std::uint32_t job = pixels.next;
@@ -178,13 +178,13 @@ void takenPixel(const Renderer& renderer, std::uint32_t slot, Worker& worker) {
 	}
 }
 
-void branchedWalks(const Renderer& renderer, std::uint32_t token, Worker& worker) {
+static void branchedWalks(const Renderer& renderer, std::uint32_t token, Worker& worker) {
 	const std::uint32_t branches = worker.pool.samples[token].branches;
 	std::fill_n(worker.pixels.shared.begin() + token, branches, Colour { 0, 0, 0 });
 	worker.pixels.shared[token] = renderer.transport.hooks.branchWalks(renderer, worker, token);
 }
 
-void branchedGroups(const Renderer& renderer, Worker& worker) {
+static void branchedGroups(const Renderer& renderer, Worker& worker) {
 	for (std::uint32_t token = 0; token < std::uint32_t(worker.pool.capacity); ++token) {
 		if (worker.pool.phases[token] == WalkPhase::Branching) {
 			branchedWalks(renderer, token, worker);
@@ -192,7 +192,7 @@ void branchedGroups(const Renderer& renderer, Worker& worker) {
 	}
 }
 
-bool launchedPixel(const Renderer& renderer, std::uint32_t slot, Worker& worker) {
+static bool launchedPixel(const Renderer& renderer, std::uint32_t slot, Worker& worker) {
 	const PixelSlot& held = worker.pixels.slots[slot];
 	if (held.job == noJob) {
 		takenPixel(renderer, slot, worker);
@@ -204,7 +204,7 @@ bool launchedPixel(const Renderer& renderer, std::uint32_t slot, Worker& worker)
 	return true;
 }
 
-bool launchPixels(const Renderer& renderer, Worker& worker) {
+static bool launchPixels(const Renderer& renderer, Worker& worker) {
 	branchedGroups(renderer, worker);
 	bool alive = false;
 	for (std::uint32_t slot = 0; slot < worker.pixels.slots.size(); ++slot) {
@@ -213,7 +213,7 @@ bool launchPixels(const Renderer& renderer, Worker& worker) {
 	return alive;
 }
 
-void foldedPixel(std::uint32_t slot, Worker& worker) {
+static void foldedPixel(std::uint32_t slot, Worker& worker) {
 	PixelWork& pixels   = worker.pixels;
 	PixelSlot& held     = pixels.slots[slot];
 	const PixelJob& job = pixels.jobs[held.job];
@@ -234,7 +234,7 @@ void foldedPixel(std::uint32_t slot, Worker& worker) {
 	held.job                   = noJob;
 }
 
-void settledWalks(std::uint32_t token, int count, Worker& worker) {
+static void settledWalks(std::uint32_t token, int count, Worker& worker) {
 	const std::uint32_t slot = token / std::uint32_t(slotSamples);
 	worker.pixels.slots[slot].owing -= count;
 	if (worker.pixels.slots[slot].owing == 0) {
@@ -242,7 +242,7 @@ void settledWalks(std::uint32_t token, int count, Worker& worker) {
 	}
 }
 
-void endedStem(const Renderer& renderer, std::uint32_t token, Worker& worker) {
+static void endedStem(const Renderer& renderer, std::uint32_t token, Worker& worker) {
 	PixelWork& pixels            = worker.pixels;
 	const std::uint32_t branches = worker.pool.samples[token].branches;
 	std::fill_n(pixels.colours.begin() + token, branches, Colour { 0, 0, 0 });
@@ -252,7 +252,7 @@ void endedStem(const Renderer& renderer, std::uint32_t token, Worker& worker) {
 	settledWalks(token, int(branches), worker);
 }
 
-void endedSlot(const Renderer& renderer, std::uint32_t token, Worker& worker) {
+static void endedSlot(const Renderer& renderer, std::uint32_t token, Worker& worker) {
 	worker.pool.phases[token] = WalkPhase::Free;
 	if (!renderer.transport.hooks.walkBranched(worker, token)) {
 		endedStem(renderer, token, worker);
@@ -262,7 +262,7 @@ void endedSlot(const Renderer& renderer, std::uint32_t token, Worker& worker) {
 	settledWalks(token, 1, worker);
 }
 
-void foldPixels(const Renderer& renderer, Worker& worker) {
+static void foldPixels(const Renderer& renderer, Worker& worker) {
 	for (std::uint32_t token = 0; token < std::uint32_t(worker.pool.capacity); ++token) {
 		if (worker.pool.phases[token] == WalkPhase::Done) {
 			endedSlot(renderer, token, worker);
@@ -270,13 +270,13 @@ void foldPixels(const Renderer& renderer, Worker& worker) {
 	}
 }
 
-void placedPixels(Renderer& renderer, const Worker& worker) {
+static void placedPixels(Renderer& renderer, const Worker& worker) {
 	for (std::size_t k = 0; k < worker.pixels.estimates.size(); ++k) {
 		placedPixel(renderer, worker, k);
 	}
 }
 
-Pass pixelPass() {
+static Pass pixelPass() {
 	return Pass {
 		.opened = openedPixels,
 		.launch = launchPixels,
@@ -285,7 +285,7 @@ Pass pixelPass() {
 	};
 }
 
-int fittedSplit(int split, int batch) {
+static int fittedSplit(int split, int batch) {
 	if (split > 0 && batch % split != 0) {
 		std::fprintf(stderr, "kodanuki: a split of %d needs batches of a multiple of it, not %d\n", split, batch);
 		std::exit(1);
@@ -293,7 +293,7 @@ int fittedSplit(int split, int batch) {
 	return split;
 }
 
-Stopping frameStopping(const Renderer& renderer) {
+static Stopping frameStopping(const Renderer& renderer) {
 	const Shot& shot     = renderer.file.shot;
 	const Render& render = shot.render;
 	const Effort effort  = effortFor(render.tolerance);
@@ -309,7 +309,7 @@ Stopping frameStopping(const Renderer& renderer) {
 	};
 }
 
-std::shared_ptr<void> frameTransport(Renderer& renderer) {
+static std::shared_ptr<void> frameTransport(Renderer& renderer) {
 	const TransportFrame frame = {
 		.world    = stateOf(renderer, renderer.transport.name),
 		.geometry = renderer.world->geometry,
@@ -323,7 +323,7 @@ std::shared_ptr<void> frameTransport(Renderer& renderer) {
 	return renderer.transport.hooks.openFrame(frame);
 }
 
-void preparedBy(Renderer& renderer, const Plugin& plugin) {
+static void preparedBy(Renderer& renderer, const Plugin& plugin) {
 	renderer.drawing.transported = frameTransport(renderer);
 	const std::uint32_t index    = pluginIndex(plugin.name);
 	const double begun           = frameStepBegun(renderer.observing, LoopStep::Preparations, index, 0);
@@ -332,7 +332,7 @@ void preparedBy(Renderer& renderer, const Plugin& plugin) {
 	renderer.drawing.transported = nullptr;
 }
 
-void preparedFrame(Renderer& renderer) {
+static void preparedFrame(Renderer& renderer) {
 	for (const Plugin& plugin : renderer.preparations) {
 		if (preparesAgain(plugin, renderer.step.change)) {
 			preparedBy(renderer, plugin);
@@ -340,15 +340,15 @@ void preparedFrame(Renderer& renderer) {
 	}
 }
 
-std::size_t lensPixels(const Lens& lens) {
+static std::size_t lensPixels(const Lens& lens) {
 	return std::size_t(lens.width) * std::size_t(lens.height);
 }
 
-bool continuesEstimates(const Renderer& renderer) {
+static bool continuesEstimates(const Renderer& renderer) {
 	return renderer.step.change == Change::None && renderer.history.estimates.size() == lensPixels(renderer.step.lens);
 }
 
-Trial openedTrial(const Stopping& stopping, const Lens& lens) {
+static Trial openedTrial(const Stopping& stopping, const Lens& lens) {
 	const int samples        = trialSamples(stopping);
 	const std::size_t pixels = samples > 0 ? lensPixels(lens) : 0;
 	return Trial {
@@ -361,7 +361,7 @@ Trial openedTrial(const Stopping& stopping, const Lens& lens) {
 	};
 }
 
-Trial noTrial() {
+static Trial noTrial() {
 	return Trial {
 		.samples = 0,
 		.width   = 0,
@@ -372,7 +372,7 @@ Trial noTrial() {
 	};
 }
 
-Stopping noStopping() {
+static Stopping noStopping() {
 	const Grade grade = {
 		.exposure = 1,
 		.curve    = Curve::Filmic,
@@ -410,7 +410,7 @@ void passedTiles(Renderer& renderer, const Pass& pass, std::vector<Tile> tiles, 
 	renderer.drawing.gathered = nullptr;
 }
 
-int roundsOwed(const Stopping& stopping, bool continued) {
+static int roundsOwed(const Stopping& stopping, bool continued) {
 	int rounds = 0;
 	while (nextRound(stopping, rounds, continued)) {
 		rounds += 1;
@@ -424,12 +424,12 @@ std::uint32_t frameTiles(const Renderer& renderer) {
 	return std::uint32_t(tilesOf(lens.width, lens.height, 16).size()) * std::uint32_t(rounds);
 }
 
-std::uint32_t sampleOffset(const Renderer& renderer) {
+static std::uint32_t sampleOffset(const Renderer& renderer) {
 	const FrameStep& step = renderer.step;
 	return (step.index - step.still) * std::uint32_t(renderer.drawing.stopping.samples);
 }
 
-int drawnPixels(Renderer& renderer, bool continued) {
+static int drawnPixels(Renderer& renderer, bool continued) {
 	FrameDrawing& drawing         = renderer.drawing;
 	const Lens& lens              = renderer.step.lens;
 	const std::vector<Tile> tiles = tilesOf(lens.width, lens.height, 16);
@@ -444,7 +444,7 @@ int drawnPixels(Renderer& renderer, bool continued) {
 	return rounds;
 }
 
-std::vector<PixelSum> startedEstimates(Renderer& renderer, bool continued) {
+static std::vector<PixelSum> startedEstimates(Renderer& renderer, bool continued) {
 	std::vector<PixelSum> estimates = std::move(renderer.history.estimates);
 	if (!continued) {
 		estimates.assign(lensPixels(renderer.step.lens), PixelSum { { 0, 0, 0 }, 0 });
@@ -452,7 +452,7 @@ std::vector<PixelSum> startedEstimates(Renderer& renderer, bool continued) {
 	return estimates;
 }
 
-double meanSamples(const std::vector<PixelSum>& estimates) {
+static double meanSamples(const std::vector<PixelSum>& estimates) {
 	double total = 0;
 	for (const PixelSum& sum : estimates) {
 		total += sum.taken;
@@ -460,7 +460,7 @@ double meanSamples(const std::vector<PixelSum>& estimates) {
 	return estimates.empty() ? 0 : total / double(estimates.size());
 }
 
-void openedPixelFrame(Renderer& renderer, bool continued) {
+static void openedPixelFrame(Renderer& renderer, bool continued) {
 	FrameDrawing& drawing = renderer.drawing;
 	const double begun    = frameStepBegun(renderer.observing, LoopStep::Preparations, corePlugin, 0);
 	drawing.transported   = frameTransport(renderer);
@@ -468,7 +468,7 @@ void openedPixelFrame(Renderer& renderer, bool continued) {
 	frameStepEnded(renderer.observing, LoopStep::Preparations, corePlugin, 0, begun);
 }
 
-Image shownImage(const Lens& lens, const std::vector<PixelSum>& estimates, const Preparations& prepared) {
+static Image shownImage(const Lens& lens, const std::vector<PixelSum>& estimates, const Preparations& prepared) {
 	Image image = blankImage(lens.width, lens.height);
 	for (std::size_t pixel = 0; pixel < estimates.size(); ++pixel) {
 		const Colour value       = pixelColour(estimates[pixel], prepared, pixel);

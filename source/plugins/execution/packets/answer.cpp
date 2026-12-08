@@ -13,7 +13,7 @@
 
 namespace kodanuki {
 
-Hit bareHit(const Met& met) {
+static Hit bareHit(const Met& met) {
 	Hit hit  = missedHit();
 	hit.kind = met.kind == MetKind::Solid ? HitKind::Solid : HitKind::Surface;
 	return hit;
@@ -22,7 +22,7 @@ Hit bareHit(const Met& met) {
 constexpr int groupedHitsFrom = 3;
 constexpr int dualBatchFrom   = 4;
 
-Walker answerWalker(const Geometry& geometry, const Packet& packet, int lane) {
+static Walker answerWalker(const Geometry& geometry, const Packet& packet, int lane) {
 	return Walker {
 		.geometry   = geometry,
 		.ray        = packet.rays[std::size_t(lane)],
@@ -42,20 +42,20 @@ struct GroupPoints {
 	Inputs<math::Batch> inputs;
 };
 
-LandedFace laneLanded(const Geometry& geometry, const Met& met) {
+static LandedFace laneLanded(const Geometry& geometry, const Met& met) {
 	return passLandedFace(treeOf(geometry).runs.data() + treeOf(geometry).surfaces[met.payload].run, met.face, nullptr);
 }
 
-std::uint32_t laneOwner(const Geometry& geometry, const Met& met) {
+static std::uint32_t laneOwner(const Geometry& geometry, const Met& met) {
 	const std::uint32_t owner = laneLanded(geometry, met).owner;
 	return owner < treeOf(geometry).lists[treeOf(geometry).surfaces[met.payload].programs].count ? owner : noFaceOwner;
 }
 
-bool laneFaced(const Geometry& geometry, const Met& met) {
+static bool laneFaced(const Geometry& geometry, const Met& met) {
 	return met.kind == MetKind::Surface && laneLanded(geometry, met).exact;
 }
 
-GroupPoints groupPoints(const SurfaceGroup& group) {
+static GroupPoints groupPoints(const SurfaceGroup& group) {
 	GroupPoints points = {
 		.at = {},
 
@@ -79,7 +79,7 @@ GroupPoints groupPoints(const SurfaceGroup& group) {
 	return points;
 }
 
-const std::array<std::vector<double>, packetWidth>& groupValues(const FieldQuery& query, const GroupPoints& points) {
+static const std::array<std::vector<double>, packetWidth>& groupValues(const FieldQuery& query, const GroupPoints& points) {
 	thread_local std::vector<math::Batch> registers;
 	thread_local std::array<std::vector<double>, packetWidth> values;
 	for (std::vector<double>& lane : values) {
@@ -102,11 +102,11 @@ struct GroupHits {
 	std::uint32_t list;
 };
 
-HitQuery laneHitQuery(const SurfaceGroup& group, int lane) {
+static HitQuery laneHitQuery(const SurfaceGroup& group, int lane) {
 	return hitQueryOf(answerWalker(group.geometry, group.packet, lane), group.met.lanes[std::size_t(lane)]);
 }
 
-Inputs<math::DualBatch> dualInputs(const GroupPoints& points) {
+static Inputs<math::DualBatch> dualInputs(const GroupPoints& points) {
 	Inputs<math::DualBatch> inputs = {
 		.arguments = nullptr,
 		.p         = {},
@@ -121,7 +121,7 @@ Inputs<math::DualBatch> dualInputs(const GroupPoints& points) {
 	return inputs;
 }
 
-Sourced laneSourced(const KeptSteps& program, const std::vector<math::DualBatch>& registers, int lane) {
+static Sourced laneSourced(const KeptSteps& program, const std::vector<math::DualBatch>& registers, int lane) {
 	const math::Dual& value = registers[program.result].at[lane];
 	const Source source     = keptBatchSourceOf(program, registers, lane);
 	return Sourced {
@@ -133,7 +133,7 @@ Sourced laneSourced(const KeptSteps& program, const std::vector<math::DualBatch>
 	};
 }
 
-void winnerHits(const GroupHits& asked, const NearestProgram& nearest, unsigned lanes, std::array<Hit, packetWidth>& hits) {
+static void winnerHits(const GroupHits& asked, const NearestProgram& nearest, unsigned lanes, std::array<Hit, packetWidth>& hits) {
 	const int first = std::countr_zero(lanes);
 	if (std::popcount(lanes) < dualBatchFrom) {
 		for (unsigned bits = lanes; bits != 0; bits &= bits - 1) {
@@ -159,7 +159,7 @@ void winnerHits(const GroupHits& asked, const NearestProgram& nearest, unsigned 
 	}
 }
 
-unsigned ownedLanes(const GroupHits& asked, std::array<std::uint32_t, packetWidth>& winners) {
+static unsigned ownedLanes(const GroupHits& asked, std::array<std::uint32_t, packetWidth>& winners) {
 	unsigned owned = 0;
 	for (unsigned bits = asked.group.lanes; bits != 0; bits &= bits - 1) {
 		const int lane             = std::countr_zero(bits);
@@ -170,7 +170,7 @@ unsigned ownedLanes(const GroupHits& asked, std::array<std::uint32_t, packetWidt
 	return owned;
 }
 
-std::array<std::uint32_t, packetWidth> laneWinners(const GroupHits& asked) {
+static std::array<std::uint32_t, packetWidth> laneWinners(const GroupHits& asked) {
 	std::array<std::uint32_t, packetWidth> winners = {};
 	const int first                                = std::countr_zero(asked.group.lanes);
 	const FieldQuery listed                        = fieldQuery(laneHitQuery(asked.group, first), asked.list, asked.points.at[std::size_t(first)]);
@@ -191,7 +191,7 @@ std::array<std::uint32_t, packetWidth> laneWinners(const GroupHits& asked) {
 	return winners;
 }
 
-unsigned sameWinnerLanes(const std::array<std::uint32_t, packetWidth>& winners, unsigned lanes, std::uint32_t winner) {
+static unsigned sameWinnerLanes(const std::array<std::uint32_t, packetWidth>& winners, unsigned lanes, std::uint32_t winner) {
 	unsigned same = 0;
 	for (unsigned bits = lanes; bits != 0; bits &= bits - 1) {
 		const int lane = std::countr_zero(bits);
@@ -200,7 +200,7 @@ unsigned sameWinnerLanes(const std::array<std::uint32_t, packetWidth>& winners, 
 	return same;
 }
 
-void groupedHits(const SurfaceGroup& group, std::array<Hit, packetWidth>& hits) {
+static void groupedHits(const SurfaceGroup& group, std::array<Hit, packetWidth>& hits) {
 	const std::uint32_t surface = group.met.lanes[std::size_t(std::countr_zero(group.lanes))].payload;
 	const GroupPoints points    = groupPoints(group);
 
@@ -226,7 +226,7 @@ void groupedHits(const SurfaceGroup& group, std::array<Hit, packetWidth>& hits) 
 	}
 }
 
-unsigned facedLanes(const Geometry& geometry, const PacketMet& met) {
+static unsigned facedLanes(const Geometry& geometry, const PacketMet& met) {
 	unsigned faced = 0;
 	for (unsigned bits = met.found; bits != 0; bits &= bits - 1) {
 		const int lane = std::countr_zero(bits);
@@ -235,7 +235,7 @@ unsigned facedLanes(const Geometry& geometry, const PacketMet& met) {
 	return faced;
 }
 
-unsigned surfaceLanesOf(const PacketMet& met, unsigned lanes, std::uint32_t surface) {
+static unsigned surfaceLanesOf(const PacketMet& met, unsigned lanes, std::uint32_t surface) {
 	unsigned same = 0;
 	for (unsigned bits = lanes; bits != 0; bits &= bits - 1) {
 		const int lane = std::countr_zero(bits);
@@ -245,11 +245,11 @@ unsigned surfaceLanesOf(const PacketMet& met, unsigned lanes, std::uint32_t surf
 	return same;
 }
 
-bool isGrouped(const Geometry& geometry, std::uint32_t surface, unsigned lanes) {
+static bool isGrouped(const Geometry& geometry, std::uint32_t surface, unsigned lanes) {
 	return std::popcount(lanes) >= groupedHitsFrom && treeOf(geometry).lists[treeOf(geometry).surfaces[surface].programs].count >= 1;
 }
 
-unsigned groupedSurfaces(const Geometry& geometry, const Packet& packet, const PacketMet& met, std::array<Hit, packetWidth>& hits) {
+static unsigned groupedSurfaces(const Geometry& geometry, const Packet& packet, const PacketMet& met, std::array<Hit, packetWidth>& hits) {
 	const unsigned faced = facedLanes(geometry, met);
 	unsigned done        = 0;
 	for (unsigned bits = met.found & ~faced; bits != 0; bits &= bits - 1) {
@@ -277,7 +277,7 @@ unsigned groupedSurfaces(const Geometry& geometry, const Packet& packet, const P
 
 constexpr std::uint64_t noReference = ~std::uint64_t(0);
 
-std::uint64_t ownedReference(const Geometry& geometry, const Met& met) {
+static std::uint64_t ownedReference(const Geometry& geometry, const Met& met) {
 	const SurfaceLeaf& leaf   = treeOf(geometry).surfaces[met.payload];
 	const ProgramList& list   = treeOf(geometry).lists[leaf.programs];
 	const std::uint32_t owner = list.count == 1 ? 0 : laneOwner(geometry, met);
@@ -288,7 +288,7 @@ std::uint64_t ownedReference(const Geometry& geometry, const Met& met) {
 	return (std::uint64_t(reference.index) << 1) | (reference.source == ProgramSource::Cut ? 1u : 0u);
 }
 
-std::array<std::uint64_t, packetWidth> laneReferences(const Geometry& geometry, const PacketMet& met) {
+static std::array<std::uint64_t, packetWidth> laneReferences(const Geometry& geometry, const PacketMet& met) {
 	std::array<std::uint64_t, packetWidth> references;
 	references.fill(noReference);
 	for (unsigned bits = met.found; bits != 0; bits &= bits - 1) {
@@ -299,7 +299,7 @@ std::array<std::uint64_t, packetWidth> laneReferences(const Geometry& geometry, 
 	return references;
 }
 
-unsigned sameReferenceLanes(const std::array<std::uint64_t, packetWidth>& references, unsigned lanes, std::uint64_t reference) {
+static unsigned sameReferenceLanes(const std::array<std::uint64_t, packetWidth>& references, unsigned lanes, std::uint64_t reference) {
 	unsigned same = 0;
 	for (unsigned bits = lanes; bits != 0; bits &= bits - 1) {
 		const int lane = std::countr_zero(bits);
@@ -308,7 +308,7 @@ unsigned sameReferenceLanes(const std::array<std::uint64_t, packetWidth>& refere
 	return same;
 }
 
-void referencedHits(const SurfaceGroup& group, std::array<Hit, packetWidth>& hits) {
+static void referencedHits(const SurfaceGroup& group, std::array<Hit, packetWidth>& hits) {
 	thread_local std::vector<math::DualBatch> registers;
 	const int first                   = std::countr_zero(group.lanes);
 	const Met& at                     = group.met.lanes[std::size_t(first)];
@@ -332,7 +332,7 @@ void referencedHits(const SurfaceGroup& group, std::array<Hit, packetWidth>& hit
 	}
 }
 
-unsigned referencedSurfaces(const Geometry& geometry, const Packet& packet, const PacketMet& met, std::array<Hit, packetWidth>& hits) {
+static unsigned referencedSurfaces(const Geometry& geometry, const Packet& packet, const PacketMet& met, std::array<Hit, packetWidth>& hits) {
 	const std::array<std::uint64_t, packetWidth> references = laneReferences(geometry, met);
 	unsigned done                                           = 0;
 	for (unsigned bits = met.found; bits != 0; bits &= bits - 1) {
@@ -359,7 +359,7 @@ unsigned referencedSurfaces(const Geometry& geometry, const Packet& packet, cons
 	return done;
 }
 
-unsigned groupedLanes(const Geometry& geometry, const Packet& packet, const PacketMet& met, std::array<Hit, packetWidth>& hits) {
+static unsigned groupedLanes(const Geometry& geometry, const Packet& packet, const PacketMet& met, std::array<Hit, packetWidth>& hits) {
 	const unsigned referenced = referencedSurfaces(geometry, packet, met, hits);
 	PacketMet rest            = met;
 	rest.found &= ~referenced;

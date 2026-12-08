@@ -8,11 +8,11 @@
 
 namespace kodanuki {
 
-math::Vector regionMiddle(const Region& region) {
+static math::Vector regionMiddle(const Region& region) {
 	return { region.lower[0] + 0.5 * region.size[0], region.lower[1] + 0.5 * region.size[1], region.lower[2] + 0.5 * region.size[2] };
 }
 
-void chartedSkyPrepared(Renderer& renderer) {
+static void chartedSkyPrepared(Renderer& renderer) {
 	const Tracing& tracing = tracingOf(renderer.drawing.transported.get());
 
 	const SkyChartQuery chart = {
@@ -25,7 +25,7 @@ void chartedSkyPrepared(Renderer& renderer) {
 	skyChartState(renderer.history.states) = std::move(charted);
 }
 
-Hooks chartedSkyPreparedHooks() {
+static Hooks chartedSkyPreparedHooks() {
 	Hooks hooks        = noHooks();
 	hooks.prepareFrame = chartedSkyPrepared;
 	return hooks;

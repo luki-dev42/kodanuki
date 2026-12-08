@@ -118,7 +118,7 @@ struct LaneLeaf {
 	return unsigned((node.lowerKinds | node.upperKinds) >> (octant * 8)) & 0xFFu;
 }
 
-PacketMet nothingMet() {
+static PacketMet nothingMet() {
 	PacketMet met = {
 		.lanes = {},
 		.found = 0,
@@ -159,7 +159,7 @@ struct ChildPlanes {
 	return half;
 }
 
-CellSpan laneSpan(const PacketSpan& span, int lane) {
+static CellSpan laneSpan(const PacketSpan& span, int lane) {
 	return CellSpan {
 		.near  = { span.near[0][lane], span.near[1][lane], span.near[2][lane] },
 		.lower = span.lower[lane],
@@ -168,7 +168,7 @@ CellSpan laneSpan(const PacketSpan& span, int lane) {
 	};
 }
 
-Walker laneWalker(const PacketWalker& walker, int lane) {
+static Walker laneWalker(const PacketWalker& walker, int lane) {
 	return Walker {
 		.geometry   = walker.geometry,
 		.ray        = walker.packet.rays[std::size_t(lane)],
@@ -176,7 +176,7 @@ Walker laneWalker(const PacketWalker& walker, int lane) {
 	};
 }
 
-void keptMet(PacketMet& met, int lane, const Met& stop) {
+static void keptMet(PacketMet& met, int lane, const Met& stop) {
 	if (stop.kind == MetKind::Missed) {
 		return;
 	}
@@ -184,7 +184,7 @@ void keptMet(PacketMet& met, int lane, const Met& stop) {
 	met.found                    = std::uint8_t(met.found | (1u << lane));
 }
 
-void solidLanes(const PacketWalker& walker, std::uint32_t solid, const PacketCell& cell, PacketMet& met) {
+static void solidLanes(const PacketWalker& walker, std::uint32_t solid, const PacketCell& cell, PacketMet& met) {
 	for (unsigned bits = cell.lanes; bits != 0; bits &= bits - 1) {
 		const int lane      = std::countr_zero(bits);
 		const Walker scalar = laneWalker(walker, lane);
@@ -194,11 +194,11 @@ void solidLanes(const PacketWalker& walker, std::uint32_t solid, const PacketCel
 	}
 }
 
-bool isBare(const PacketWalker& walker, const Walker& lane) {
+static bool isBare(const PacketWalker& walker, const Walker& lane) {
 	return walker.tricks.bareShadows && walker.packet.kind == RayKind::Shadow && !lane.ray.inside;
 }
 
-Met reachedMet(std::uint32_t surface) {
+static Met reachedMet(std::uint32_t surface) {
 	return Met {
 		.kind     = MetKind::Surface,
 		.distance = 0,
@@ -210,11 +210,11 @@ Met reachedMet(std::uint32_t surface) {
 	};
 }
 
-Met bareSurfaceMet(const Walker& lane, const SurfaceRun& leaf, const CellSpan& span) {
+static Met bareSurfaceMet(const Walker& lane, const SurfaceRun& leaf, const CellSpan& span) {
 	return surfaceReached(lane, leaf, span) ? reachedMet(leaf.surface) : missedMet();
 }
 
-Met laneSurfaceMet(const PacketWalker& walker, const LaneLeaf& leaf, const CellSpan& span) {
+static Met laneSurfaceMet(const PacketWalker& walker, const LaneLeaf& leaf, const CellSpan& span) {
 	const Walker lane = laneWalker(walker, leaf.lane);
 	if (isBare(walker, lane)) {
 		return bareSurfaceMet(lane, leaf.leaf, span);
@@ -222,7 +222,7 @@ Met laneSurfaceMet(const PacketWalker& walker, const LaneLeaf& leaf, const CellS
 	return surfaceRunMet(lane, leaf.leaf, span);
 }
 
-LegLanes legLanes(const PacketSpan& span, int descending) {
+static LegLanes legLanes(const PacketSpan& span, int descending) {
 	LegLanes legs = {
 		.base = {},
 		.rate = {},
@@ -241,7 +241,7 @@ LegLanes legLanes(const PacketSpan& span, int descending) {
 	return legs;
 }
 
-LaneVerdicts settledLanes(const PacketWalker& walker, const LeafRun& run, const PacketCell& cell) {
+static LaneVerdicts settledLanes(const PacketWalker& walker, const LeafRun& run, const PacketCell& cell) {
 	const unsigned lanes = cell.lanes & belowLanes(Lanes(0.0f), cell.span.lower);
 	if (std::popcount(lanes) < walker.verdictsFrom) {
 		return LaneVerdicts {
@@ -277,7 +277,7 @@ struct LandedLanes {
 // As landingMet for lanes the verdicts landed, all lanes at once with the
 // same bits: the leg is legLanes', the side smallestSide's from the root's
 // slopes.
-void landedLanes(const PacketWalker& walker, const LandedLanes& landed, unsigned lanes, PacketMet& met) {
+static void landedLanes(const PacketWalker& walker, const LandedLanes& landed, unsigned lanes, PacketMet& met) {
 	const PacketSpan& span = landed.cell.span;
 	const LegLanes legs    = legLanes(span, walker.packet.descending);
 	const Lanes found      = std::simd::unchecked_load<Lanes>(landed.verdicts.at.data(), packetWidth);
@@ -316,7 +316,7 @@ void landedLanes(const PacketWalker& walker, const LandedLanes& landed, unsigned
 	}
 }
 
-void surfaceLanes(const PacketWalker& walker, std::uint32_t surface, const PacketCell& cell, PacketMet& met) {
+static void surfaceLanes(const PacketWalker& walker, std::uint32_t surface, const PacketCell& cell, PacketMet& met) {
 	const LeafRun run = surfaceLeafRun(treeOf(walker.geometry), surface);
 
 	const SurfaceRun leaf = {
@@ -349,7 +349,7 @@ void surfaceLanes(const PacketWalker& walker, std::uint32_t surface, const Packe
 	}
 }
 
-void packetNode(const PacketWalker& walker, const PackedNode& node, const PacketCell& cell, PacketMet& met);
+static void packetNode(const PacketWalker& walker, const PackedNode& node, const PacketCell& cell, PacketMet& met);
 
 // A lone lane walks a branch on its own: the scalar walk takes the same
 // steps and costs one lane, not eight. Bare shadow packets stay packets.
@@ -411,7 +411,7 @@ void packetNode(const PacketWalker& walker, const PackedNode& node, const Packet
 	packetCoarse(walker, coarse, cell, met);
 }
 
-void packetNode(const PacketWalker& walker, const PackedNode& node, const PacketCell& cell, PacketMet& met) {
+static void packetNode(const PacketWalker& walker, const PackedNode& node, const PacketCell& cell, PacketMet& met) {
 	const PacketMiddles middles = packetMiddles(cell.span);
 	const PacketBounds bounds   = packetBounds(cell.span, middles);
 
@@ -468,7 +468,7 @@ struct RootRays {
 	return _mm256_blendv_pd(least, whole, _mm256_cmp_pd(_mm256_andnot_pd(sign, part), _mm256_set1_pd(leastPart), _CMP_GE_OQ));
 }
 
-RootRays rootRays(const Packet& packet) {
+static RootRays rootRays(const Packet& packet) {
 	RootRays rays = {};
 	for (unsigned bits = packet.present; bits != 0; bits &= bits - 1) {
 		const std::size_t k = std::size_t(std::countr_zero(bits));
@@ -482,7 +482,7 @@ RootRays rootRays(const Packet& packet) {
 	return rays;
 }
 
-LaneSlopes laneSlopes(const RootRays& rays) {
+static LaneSlopes laneSlopes(const RootRays& rays) {
 	LaneSlopes slopes;
 	for (int axis = 0; axis < 3; ++axis) {
 		for (int at = 0; at < packetWidth; at += 4) {
@@ -497,7 +497,7 @@ LaneSlopes laneSlopes(const RootRays& rays) {
 }
 
 // As rootSpan, eight lanes at once, with the same bits.
-RootPacket rootPacket(const PacketWalker& walker, const RootRays& rays) {
+static RootPacket rootPacket(const PacketWalker& walker, const RootRays& rays) {
 	alignas(32) double planes[2][packetWidth];
 	PacketSpan span;
 	span.lower = Lanes(0.0f);
@@ -523,7 +523,7 @@ RootPacket rootPacket(const PacketWalker& walker, const RootRays& rays) {
 	};
 }
 
-unsigned outsideLanes(const Packet& packet) {
+static unsigned outsideLanes(const Packet& packet) {
 	unsigned lanes = 0;
 	for (int lane = 0; lane < packetWidth; ++lane) {
 		lanes |= packet.rays[std::size_t(lane)].inside ? 0u : 1u << lane;
@@ -531,7 +531,7 @@ unsigned outsideLanes(const Packet& packet) {
 	return lanes;
 }
 
-bool anySharp(const Packet& packet) {
+static bool anySharp(const Packet& packet) {
 	bool sharp = false;
 	for (int lane = 0; lane < packetWidth; ++lane) {
 		sharp = sharp || (((packet.present >> lane) & 1) != 0 && packet.rays[std::size_t(lane)].sharp != 0);

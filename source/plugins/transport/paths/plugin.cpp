@@ -22,7 +22,7 @@ struct PathsCounts {
 	std::atomic<std::uint64_t> lines;
 };
 
-PathsCounts& pathsCounts() {
+static PathsCounts& pathsCounts() {
 	static PathsCounts counts = {
 		.arrivals = 0,
 		.lines    = 0,
@@ -31,7 +31,7 @@ PathsCounts& pathsCounts() {
 	return counts;
 }
 
-State* pathsState(Renderer& renderer) {
+static State* pathsState(Renderer& renderer) {
 	for (State& state : renderer.states.held) {
 		if (state.name == "transport/paths") {
 			return &state;
@@ -41,13 +41,13 @@ State* pathsState(Renderer& renderer) {
 	return &renderer.states.held.back();
 }
 
-void pathsWorldOpened(Renderer& renderer) {
+static void pathsWorldOpened(Renderer& renderer) {
 	State* state = pathsState(renderer);
 	state->data  = nullptr;
 	state->data  = std::make_shared<PathsWorld>(pathsWorldOf(renderer.file, renderer.options.choices));
 }
 
-Tracing frameTracing(const TransportFrame& frame, const PathsFrame& opened) {
+static Tracing frameTracing(const TransportFrame& frame, const PathsFrame& opened) {
 	const PathsWorld& world = pathsWorld(frame.world);
 	return Tracing {
 		.geometry   = frame.geometry,
@@ -64,7 +64,7 @@ Tracing frameTracing(const TransportFrame& frame, const PathsFrame& opened) {
 	};
 }
 
-std::shared_ptr<void> pathsFrameOpened(const TransportFrame& frame) {
+static std::shared_ptr<void> pathsFrameOpened(const TransportFrame& frame) {
 	const PathsWorld& world = pathsWorld(frame.world);
 	const Sampling sampling = preparedSampling(world.sampling, frame.states);
 	const Lights lights     = lightsOf(frame.lighting);
@@ -82,17 +82,16 @@ std::shared_ptr<void> pathsFrameOpened(const TransportFrame& frame) {
 	return opened;
 }
 
-std::shared_ptr<void> pathsWorkerOpened() {
+static std::shared_ptr<void> pathsWorkerOpened() {
 	std::shared_ptr<PathsWorker> held = std::make_shared_for_overwrite<PathsWorker>();
 	for (std::uint32_t slot = 0; slot < std::uint32_t(poolCapacity); ++slot) {
 		guideForgotten(held->walks[slot].companions.guide);
 		held->walks[slot].lead = slot;
-		held->walks[slot].led  = false;
 	}
 	return held;
 }
 
-Answer takenAnswer(Worker& worker, std::uint32_t slot) {
+static Answer takenAnswer(Worker& worker, std::uint32_t slot) {
 	worker.pool.answered[slot] = 0;
 	return Answer {
 		.hit       = worker.pool.hits[slot],
@@ -101,7 +100,7 @@ Answer takenAnswer(Worker& worker, std::uint32_t slot) {
 	};
 }
 
-void pathsArrived(const Renderer& renderer, Worker& worker) {
+static void pathsArrived(const Renderer& renderer, Worker& worker) {
 	const Tracing& tracing = tracingOf(renderer.drawing.transported.get());
 	Walk* walks            = walksOf(worker);
 	const Pool& pool       = worker.pool;
@@ -116,7 +115,7 @@ void pathsArrived(const Renderer& renderer, Worker& worker) {
 	pathsCounts().arrivals.fetch_add(arrived, std::memory_order_relaxed);
 }
 
-void pathsConnected(const Renderer& renderer, Worker& worker) {
+static void pathsConnected(const Renderer& renderer, Worker& worker) {
 	const Tracing& tracing = tracingOf(renderer.drawing.transported.get());
 	Walk* walks            = walksOf(worker);
 	const Pool& pool       = worker.pool;
@@ -131,7 +130,7 @@ void pathsConnected(const Renderer& renderer, Worker& worker) {
 	pathsCounts().lines.fetch_add(answered, std::memory_order_relaxed);
 }
 
-void pathsScattered(const Renderer& renderer, Worker& worker) {
+static void pathsScattered(const Renderer& renderer, Worker& worker) {
 	const Tracing& tracing = tracingOf(renderer.drawing.transported.get());
 	Walk* walks            = walksOf(worker);
 	const Pool& pool       = worker.pool;
@@ -143,20 +142,20 @@ void pathsScattered(const Renderer& renderer, Worker& worker) {
 	}
 }
 
-void pathsStarted(const Renderer& renderer, Worker& worker, std::uint32_t slot) {
+static void pathsStarted(const Renderer& renderer, Worker& worker, std::uint32_t slot) {
 	const Tracing& tracing = tracingOf(renderer.drawing.transported.get());
 	walkRestarted(tracing, worker.pool.samples[slot], walksOf(worker)[slot]);
 	waitingSlot(tracing, slot, worker);
 }
 
-Colour pathsBranched(const Renderer& renderer, Worker& worker, std::uint32_t slot) {
+static Colour pathsBranched(const Renderer& renderer, Worker& worker, std::uint32_t slot) {
 	const Tracing& tracing       = tracingOf(renderer.drawing.transported.get());
 	Walk* walks                  = walksOf(worker);
 	const Walk& stem             = walks[slot];
 	const std::uint32_t branches = stem.path.numbers.branches;
 	const Colour shared          = sharedColour(stem);
 	for (std::uint32_t k = branches; k-- > 0;) {
-		branchedFrom(tracing, stem, stem.path.numbers.index + k, walks[slot + k], leadsOf(worker));
+		branchedFrom(tracing, stem, stem.path.numbers.index + k, walks[slot + k]);
 	}
 	for (std::uint32_t k = 0; k < branches; ++k) {
 		waitingSlot(tracing, slot + k, worker);
@@ -164,15 +163,15 @@ Colour pathsBranched(const Renderer& renderer, Worker& worker, std::uint32_t slo
 	return shared;
 }
 
-Colour pathsColour(const Worker& worker, std::uint32_t slot) {
+static Colour pathsColour(const Worker& worker, std::uint32_t slot) {
 	return walkColour(walksOf(worker)[slot]);
 }
 
-bool pathsWalkBranched(const Worker& worker, std::uint32_t slot) {
+static bool pathsWalkBranched(const Worker& worker, std::uint32_t slot) {
 	return walksOf(worker)[slot].path.branched;
 }
 
-std::vector<Counter> pathsPublished(const Renderer& renderer) {
+static std::vector<Counter> pathsPublished(const Renderer& renderer) {
 	const double walks = double(sizeof(PathsWorker)) * double(renderer.options.choices.threads);
 	return {
 		Counter { .name = "arrivals", .value = double(pathsCounts().arrivals.load()) },

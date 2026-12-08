@@ -19,7 +19,7 @@ constexpr double leastNoise     = 1e-9;
 constexpr double leastFootprint = 0.02;
 constexpr double mostFootprint  = 0.25;
 
-DetailAnswer shareAnswer(double share) {
+static DetailAnswer shareAnswer(double share) {
 	return DetailAnswer {
 		.share   = share,
 		.limit   = std::numeric_limits<double>::infinity(),
@@ -27,7 +27,7 @@ DetailAnswer shareAnswer(double share) {
 	};
 }
 
-DetailAnswer verdictAnswer(bool split) {
+static DetailAnswer verdictAnswer(bool split) {
 	return DetailAnswer {
 		.share   = 0,
 		.limit   = std::numeric_limits<double>::infinity(),
@@ -35,7 +35,7 @@ DetailAnswer verdictAnswer(bool split) {
 	};
 }
 
-DetailAnswer hiddenAnswer(const Detail& detail, const DetailQuery& query) {
+static DetailAnswer hiddenAnswer(const Detail& detail, const DetailQuery& query) {
 	if (query.question != DetailQuestion::Verdict) {
 		return verdictAnswer(false);
 	}
@@ -49,7 +49,7 @@ DetailAnswer hiddenAnswer(const Detail& detail, const DetailQuery& query) {
 	return verdictAnswer(hidesLeaf(detail.hidden, asked));
 }
 
-DetailAnswer crowdedAnswer(const DetailQuery& query) {
+static DetailAnswer crowdedAnswer(const DetailQuery& query) {
 	if (query.question != DetailQuestion::Verdict) {
 		return verdictAnswer(false);
 	}
@@ -63,7 +63,7 @@ DetailAnswer crowdedAnswer(const DetailQuery& query) {
 	return verdictAnswer(crowdsLeaf(asked));
 }
 
-DetailAnswer answerDetail(DetailMember member, const Detail& detail, const DetailQuery& query) {
+static DetailAnswer answerDetail(DetailMember member, const Detail& detail, const DetailQuery& query) {
 	switch (member) {
 		case DetailMember::ByDistance: return shareAnswer(detail.share);
 		case DetailMember::FocusOnView: return shareAnswer(focusOnViewShare(detail.screen, query.box));
@@ -74,11 +74,11 @@ DetailAnswer answerDetail(DetailMember member, const Detail& detail, const Detai
 	return shareAnswer(0);
 }
 
-bool hasMember(const Detail& detail, DetailMember member) {
+static bool hasMember(const Detail& detail, DetailMember member) {
 	return std::find(detail.members.begin(), detail.members.end(), member) != detail.members.end();
 }
 
-double foldedTolerance(const Detail& detail, const Box& box, bool sharp) {
+static double foldedTolerance(const Detail& detail, const Box& box, bool sharp) {
 	if (!hasMember(detail, DetailMember::ByDistance)) {
 		return detail.least;
 	}
@@ -113,7 +113,7 @@ double sharpTolerance(const Detail& detail, const Box& box) {
 	return foldedTolerance(detail, box, true);
 }
 
-math::Interval pointSpan(double x) {
+static math::Interval pointSpan(double x) {
 	return math::Interval {
 		.lower = x,
 		.upper = x,
@@ -171,7 +171,7 @@ Plan pendingPlan() {
 	};
 }
 
-math::Vector nearestPoint(const View& view, const Box& box) {
+static math::Vector nearestPoint(const View& view, const Box& box) {
 	return {
 		std::clamp(view.eye.x, box.axes[0].lower, box.axes[0].upper),
 		std::clamp(view.eye.y, box.axes[1].lower, box.axes[1].upper),
@@ -179,12 +179,12 @@ math::Vector nearestPoint(const View& view, const Box& box) {
 	};
 }
 
-double boxRadius(const Box& box) {
+static double boxRadius(const Box& box) {
 	const math::Vector extent = { 2 * boxHalf(box, 0), 2 * boxHalf(box, 1), 2 * boxHalf(box, 2) };
 	return 0.5 * math::length(extent);
 }
 
-double widestCosine(const View& view, const Box& box, const math::Vector& towards) {
+static double widestCosine(const View& view, const Box& box, const math::Vector& towards) {
 	const double middle = math::length(towards);
 	const double off    = std::acos(std::clamp(math::dot(towards, view.forward) / middle, -1.0, 1.0));
 	const double widest = off + std::asin(std::min(boxRadius(box) / middle, 1.0));
@@ -205,7 +205,7 @@ double footprintOver(const View& view, const Box& box) {
 	return closest * view.spread * std::max(cosine * cosine, view.corner);
 }
 
-View sceneView(const Shot& shot) {
+static View sceneView(const Shot& shot) {
 	const math::Vector forward = math::normalized(shot.camera.target - shot.camera.eye);
 	const math::Vector right   = math::normalized(math::cross(forward, shot.camera.up));
 	const double reach         = std::tan(double(shot.camera.fov) / 2);
@@ -223,7 +223,7 @@ View sceneView(const Shot& shot) {
 	};
 }
 
-double footprintShare(double noise) {
+static double footprintShare(double noise) {
 	const double tolerance = std::max(noise, leastNoise);
 	return std::min(std::max(usualShare * std::sqrt(tolerance / usualNoise), leastFootprint), mostFootprint);
 }
@@ -242,7 +242,7 @@ std::optional<DetailMember> detailMemberNamed(const std::string& name) {
 	return std::nullopt;
 }
 
-double longestSide(const Region& region) {
+static double longestSide(const Region& region) {
 	return std::max({ region.size[0], region.size[1], region.size[2] });
 }
 

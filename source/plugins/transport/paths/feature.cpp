@@ -13,7 +13,7 @@ constexpr int ambientTurns    = 8;
 constexpr double ambientTilt  = 0.2;
 constexpr double ambientShare = 0.5;
 
-Spectrum4 absorbedAlong(const Features& features, const MediumQuery& query) {
+static Spectrum4 absorbedAlong(const Features& features, const MediumQuery& query) {
 	const AbsorbedStretch stretch = {
 		.material    = query.material,
 		.distance    = query.distance,
@@ -23,7 +23,7 @@ Spectrum4 absorbedAlong(const Features& features, const MediumQuery& query) {
 	return keptThrough(features.absorption, stretch);
 }
 
-Spectrum4 veiledSky(const Features& features, const SkyQuery& query, const Spectrum4& behind) {
+static Spectrum4 veiledSky(const Features& features, const SkyQuery& query, const Spectrum4& behind) {
 	const Veil veil = veiled(features.clouds, query.direction, query.exact);
 	return behind * veil.through + spectrumOf(veil.shown, query.wavelengths);
 }
@@ -49,7 +49,7 @@ Spectrum4 skyAt(const Features& features, const SkyQuery& query) {
 	return radiance;
 }
 
-double thinnedBy(const Cloudscape& clouds, const LampQuery& query) {
+static double thinnedBy(const Cloudscape& clouds, const LampQuery& query) {
 	const bool thinned = query.light < clouds.thinned.size() && clouds.thinned[query.light];
 	return thinned ? overcast(clouds, query.point, query.toward) : 1.0;
 }
@@ -75,7 +75,7 @@ Spectrum4 lampAt(const Features& features, const LampQuery& query) {
 	return radiance;
 }
 
-bool skyMember(FeatureMember member) {
+static bool skyMember(FeatureMember member) {
 	switch (member) {
 		case FeatureMember::Atmosphere:
 		case FeatureMember::PaintedSky:
@@ -94,7 +94,7 @@ bool skyMember(FeatureMember member) {
 	return false;
 }
 
-bool skyFeatured(const Features& features) {
+static bool skyFeatured(const Features& features) {
 	return std::any_of(features.members.begin(), features.members.end(), skyMember);
 }
 
@@ -118,7 +118,7 @@ Colour skyColourAt(const Features& features, const GradientSky& sky, const math:
 	return gathered * (1.0 / colourDraws);
 }
 
-Colour ambientColour(const Features& features, const Lighting& lighting) {
+static Colour ambientColour(const Features& features, const Lighting& lighting) {
 	const GradientSky sky   = lightsOf(lighting).sky;
 	const math::Basis basis = math::basisAround(sky.up);
 	Colour ambient          = skyColourAt(features, sky, sky.up) * ambientShare;
@@ -130,11 +130,11 @@ Colour ambientColour(const Features& features, const Lighting& lighting) {
 	return ambient;
 }
 
-Spectrum4 lampTint(const Features& features, std::uint32_t light, const Wavelengths& wavelengths) {
+static Spectrum4 lampTint(const Features& features, std::uint32_t light, const Wavelengths& wavelengths) {
 	return sunPassed(features.atmosphere, light, wavelengths) * settingTint(features.layers, light, wavelengths);
 }
 
-Colour lampArriving(const Features& features, const Lighting& lighting, std::uint32_t light) {
+static Colour lampArriving(const Features& features, const Lighting& lighting, std::uint32_t light) {
 	Colour gathered = { 0, 0, 0 };
 	for (int draw = 0; draw < colourDraws; ++draw) {
 		const Wavelengths wavelengths = spreadWavelengths((double(draw) + 0.5) / colourDraws);
@@ -144,7 +144,7 @@ Colour lampArriving(const Features& features, const Lighting& lighting, std::uin
 	return gathered * (1.0 / colourDraws);
 }
 
-std::uint32_t firstMoon(const Lighting& lighting) {
+static std::uint32_t firstMoon(const Lighting& lighting) {
 	for (std::uint32_t light = 0; light < lighting.lights.size(); ++light) {
 		if (lighting.lights[light].kind == LightKind::Moon) {
 			return light;
@@ -153,7 +153,7 @@ std::uint32_t firstMoon(const Lighting& lighting) {
 	return std::uint32_t(lighting.lights.size());
 }
 
-std::uint32_t cloudLamp(const Features& features, const Lighting& lighting) {
+static std::uint32_t cloudLamp(const Features& features, const Lighting& lighting) {
 	const std::uint32_t sun  = firstSun(lighting);
 	const std::uint32_t moon = firstMoon(lighting);
 	const std::uint32_t none = std::uint32_t(lighting.lights.size());
@@ -163,7 +163,7 @@ std::uint32_t cloudLamp(const Features& features, const Lighting& lighting) {
 	return moon;
 }
 
-Colour cloudLamplight(const Features& features, const Lighting& lighting, std::uint32_t lamp) {
+static Colour cloudLamplight(const Features& features, const Lighting& lighting, std::uint32_t lamp) {
 	const Colour arriving = lampArriving(features, lighting, lamp);
 	if (lighting.lights[lamp].kind != LightKind::Moon || firstSun(lighting) >= lighting.lights.size()) {
 		return arriving;
@@ -172,7 +172,7 @@ Colour cloudLamplight(const Features& features, const Lighting& lighting, std::u
 	return arriving * (0.5 * (1.0 - math::dot(moon, features.layers.sun)));
 }
 
-CloudLight cloudLightOf(const Features& features, const Lighting& lighting, int threads) {
+static CloudLight cloudLightOf(const Features& features, const Lighting& lighting, int threads) {
 	const std::uint32_t lamp = cloudLamp(features, lighting);
 	const bool lit           = lamp < lighting.lights.size() && lighting.clouds.present;
 	const math::Vector up    = { 0, 0, 1 };
@@ -185,7 +185,7 @@ CloudLight cloudLightOf(const Features& features, const Lighting& lighting, int 
 	};
 }
 
-std::uint32_t firstRung(const Features& features, const Looks& looks) {
+static std::uint32_t firstRung(const Features& features, const Looks& looks) {
 	const bool scattering = std::find(features.members.begin(), features.members.end(), FeatureMember::Scattering) != features.members.end();
 	std::uint32_t phases  = 0;
 	for (const std::uint32_t phase : features.scattering.phases) {
@@ -262,7 +262,7 @@ Features featuresOf(const FeatureQuery& query) {
 	return features;
 }
 
-CoatWear coatWear(const WearQuery& query, const Shaded& shaded) {
+static CoatWear coatWear(const WearQuery& query, const Shaded& shaded) {
 	return CoatWear {
 		.shading   = query.shading,
 		.hit       = query.hit,
@@ -298,7 +298,7 @@ std::uint32_t mediumBody(const Features& features, std::uint32_t material) {
 	return ladderBody(features.coats, material);
 }
 
-DispersedQuery dispersedQuery(const Features& features, const InterfaceQuery& query, const Sides& sides) {
+static DispersedQuery dispersedQuery(const Features& features, const InterfaceQuery& query, const Sides& sides) {
 	return DispersedQuery {
 		.material    = mediumBody(features, query.material),
 		.medium      = mediumBody(features, query.medium),
@@ -328,7 +328,7 @@ Sides sidesAt(const Features& features, const InterfaceQuery& query) {
 	return sides;
 }
 
-ScatteredStretch scatteredStretch(const Features& features, const MediumQuery& query) {
+static ScatteredStretch scatteredStretch(const Features& features, const MediumQuery& query) {
 	return ScatteredStretch {
 		.material = mediumBody(features, query.material),
 		.distance = query.distance,
@@ -337,7 +337,7 @@ ScatteredStretch scatteredStretch(const Features& features, const MediumQuery& q
 	};
 }
 
-MediumAnswer collisionAlong(const Features& features, const MediumQuery& query) {
+static MediumAnswer collisionAlong(const Features& features, const MediumQuery& query) {
 	MediumAnswer answer = {
 		.kept     = query.kept,
 		.collided = false,
@@ -397,7 +397,7 @@ Materials featuredMaterials(const Features& features, const Materials& materials
 	return featured;
 }
 
-double tableMean(const SpectrumTable& table) {
+static double tableMean(const SpectrumTable& table) {
 	double total = 0;
 	for (const double value : table.values) {
 		total += value;
@@ -405,11 +405,11 @@ double tableMean(const SpectrumTable& table) {
 	return total / tablePlaces;
 }
 
-double passedMean(const Atmosphere& atmosphere, std::uint32_t light) {
+static double passedMean(const Atmosphere& atmosphere, std::uint32_t light) {
 	return atmosphere.present && light == atmosphere.sunLight ? tableMean(atmosphere.passed) : 1.0;
 }
 
-double settingMean(const SkyLayers& layers, std::uint32_t light) {
+static double settingMean(const SkyLayers& layers, std::uint32_t light) {
 	return layers.lamps[light].tinted ? tableMean(layers.lamps[light].tint) : 1.0;
 }
 

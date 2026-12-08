@@ -8,7 +8,7 @@
 
 namespace kodanuki {
 
-void checkLeafWords() {
+static void checkLeafWords() {
 	const SceneFile file = sceneOrExit(writeScene("placed_patterns", R"(
 		surface sphere(r) {
 			return length(p) - r;

@@ -48,19 +48,15 @@ struct CellStep {
 	Box box;
 };
 
-double cutShare() {
-	return keptShare;
-}
-
-std::size_t wholeCount(const Cutting& cutting, std::uint32_t object) {
+static std::size_t wholeCount(const Cutting& cutting, std::uint32_t object) {
 	return slotProgram(cutting.context.scene, cutting.context.slots, object).steps.size();
 }
 
-bool cutsObject(const Cutting& cutting, std::uint32_t object) {
+static bool cutsObject(const Cutting& cutting, std::uint32_t object) {
 	return wholeCount(cutting, object) <= mostSteps;
 }
 
-KeptSteps carriedSteps(const Cutting& cutting, const CarriedCut& carried) {
+static KeptSteps carriedSteps(const Cutting& cutting, const CarriedCut& carried) {
 	const Program& whole = slotProgram(cutting.context.scene, cutting.context.slots, carried.object);
 	if (!carried.entries) {
 		return wholeSteps(whole);
@@ -74,7 +70,7 @@ KeptSteps carriedSteps(const Cutting& cutting, const CarriedCut& carried) {
 	};
 }
 
-Inputs<math::Interval> boxPoints(const Box& box) {
+static Inputs<math::Interval> boxPoints(const Box& box) {
 	const math::Interval zero = {
 		.lower = 0,
 		.upper = 0,
@@ -87,7 +83,7 @@ Inputs<math::Interval> boxPoints(const Box& box) {
 	};
 }
 
-std::optional<std::uint32_t> apartMinimum(const Step& step, const std::vector<math::Interval>& intervals) {
+static std::optional<std::uint32_t> apartMinimum(const Step& step, const std::vector<math::Interval>& intervals) {
 	const math::Interval& a = intervals[step.a];
 	const math::Interval& b = intervals[step.b];
 	if (a.upper < b.lower) {
@@ -99,7 +95,7 @@ std::optional<std::uint32_t> apartMinimum(const Step& step, const std::vector<ma
 	return std::nullopt;
 }
 
-std::optional<std::uint32_t> apartMaximum(const Step& step, const std::vector<math::Interval>& intervals) {
+static std::optional<std::uint32_t> apartMaximum(const Step& step, const std::vector<math::Interval>& intervals) {
 	const math::Interval& a = intervals[step.a];
 	const math::Interval& b = intervals[step.b];
 	if (a.lower > b.upper) {
@@ -111,7 +107,7 @@ std::optional<std::uint32_t> apartMaximum(const Step& step, const std::vector<ma
 	return std::nullopt;
 }
 
-std::optional<std::uint32_t> settledSelect(const Step& step, const std::vector<math::Interval>& intervals) {
+static std::optional<std::uint32_t> settledSelect(const Step& step, const std::vector<math::Interval>& intervals) {
 	const math::Interval& condition = intervals[step.a];
 	if (condition.lower > 0 || condition.upper < 0) {
 		return step.b;
@@ -122,7 +118,7 @@ std::optional<std::uint32_t> settledSelect(const Step& step, const std::vector<m
 	return std::nullopt;
 }
 
-std::optional<std::uint32_t> decidedJoin(const Step& step, const std::vector<math::Interval>& intervals) {
+static std::optional<std::uint32_t> decidedJoin(const Step& step, const std::vector<math::Interval>& intervals) {
 	switch (step.opcode) {
 		case Opcode::Minimum: return apartMinimum(step, intervals);
 		case Opcode::Maximum: return apartMaximum(step, intervals);
@@ -131,11 +127,11 @@ std::optional<std::uint32_t> decidedJoin(const Step& step, const std::vector<mat
 	}
 }
 
-bool decidableJoin(Opcode opcode) {
+static bool decidableJoin(Opcode opcode) {
 	return opcode == Opcode::Minimum || opcode == Opcode::Maximum || opcode == Opcode::Select;
 }
 
-void fillTargets(const KeptSteps& steps, std::vector<std::uint32_t>& targets) {
+static void fillTargets(const KeptSteps& steps, std::vector<std::uint32_t>& targets) {
 	targets.assign(steps.program.steps.size(), unstored);
 	if (steps.entries == nullptr) {
 		std::iota(targets.begin(), targets.end(), 0u);
@@ -150,7 +146,7 @@ void fillTargets(const KeptSteps& steps, std::vector<std::uint32_t>& targets) {
 	}
 }
 
-void fillShortcuts(const KeptSteps& steps, const Box& box, Shortcuts& shortcuts) {
+static void fillShortcuts(const KeptSteps& steps, const Box& box, Shortcuts& shortcuts) {
 	fillTargets(steps, shortcuts.alias);
 	evaluateKept(steps, boxPoints(box), shortcuts.intervals);
 	for (std::uint32_t i = 0; i < shortcuts.alias.size(); ++i) {
@@ -170,7 +166,7 @@ void fillShortcuts(const KeptSteps& steps, const Box& box, Shortcuts& shortcuts)
 	}
 }
 
-std::uint32_t fillReads(const Program& program, Shortcuts& shortcuts, std::uint32_t result) {
+static std::uint32_t fillReads(const Program& program, Shortcuts& shortcuts, std::uint32_t result) {
 	std::vector<std::uint32_t>& read = shortcuts.read;
 	read.assign(program.steps.size(), unstored);
 	read[result] = result;
@@ -194,7 +190,7 @@ std::uint32_t fillReads(const Program& program, Shortcuts& shortcuts, std::uint3
 	return kept;
 }
 
-CarriedCut cutFromReads(std::uint32_t object, const std::vector<std::uint32_t>& read, std::uint32_t result) {
+static CarriedCut cutFromReads(std::uint32_t object, const std::vector<std::uint32_t>& read, std::uint32_t result) {
 	std::vector<std::uint16_t> entries;
 
 	CarriedCut cut = {
@@ -230,11 +226,11 @@ CarriedCut cutFromReads(std::uint32_t object, const std::vector<std::uint32_t>& 
 	return cut;
 }
 
-std::size_t keptCount(const Cutting& cutting, const CarriedCut& cut) {
+static std::size_t keptCount(const Cutting& cutting, const CarriedCut& cut) {
 	return !cut.entries ? wholeCount(cutting, cut.object) : cut.kept;
 }
 
-CarriedCut acceptedCut(const Cutting& cutting, const CarriedCut& reference, const Box& box) {
+static CarriedCut acceptedCut(const Cutting& cutting, const CarriedCut& reference, const Box& box) {
 	if (!cutsObject(cutting, reference.object)) {
 		return reference;
 	}
@@ -255,7 +251,7 @@ CarriedCut acceptedCut(const Cutting& cutting, const CarriedCut& reference, cons
 	return own;
 }
 
-CarriedCut wholeCut(std::uint32_t object) {
+static CarriedCut wholeCut(std::uint32_t object) {
 	const math::Interval everywhere = {
 		.lower = -std::numeric_limits<double>::infinity(),
 		.upper = std::numeric_limits<double>::infinity(),
@@ -273,7 +269,7 @@ CarriedCut wholeCut(std::uint32_t object) {
 	};
 }
 
-std::vector<CarriedCut> carriedBelow(const Cutting& cutting, const std::vector<CarriedCut>& carried, const Box& box) {
+static std::vector<CarriedCut> carriedBelow(const Cutting& cutting, const std::vector<CarriedCut>& carried, const Box& box) {
 	std::vector<CarriedCut> cuts;
 	double lowest = std::numeric_limits<double>::infinity();
 	for (const CarriedCut& reference : carried) {
@@ -289,7 +285,7 @@ std::vector<CarriedCut> carriedBelow(const Cutting& cutting, const std::vector<C
 	return deciding;
 }
 
-std::uint32_t storedCut(const Cutting& cutting, const CarriedCut& carried) {
+static std::uint32_t storedCut(const Cutting& cutting, const CarriedCut& carried) {
 	if (cutting.stored[carried.id] != unstored) {
 		return cutting.stored[carried.id];
 	}
@@ -308,7 +304,7 @@ std::uint32_t storedCut(const Cutting& cutting, const CarriedCut& carried) {
 	return cutting.stored[carried.id];
 }
 
-ProgramReference cutReference(const Cutting& cutting, const std::vector<CarriedCut>& carried, std::uint32_t object) {
+static ProgramReference cutReference(const Cutting& cutting, const std::vector<CarriedCut>& carried, std::uint32_t object) {
 	const ProgramReference whole = {
 		.index  = object,
 		.source = ProgramSource::Object,
@@ -327,7 +323,7 @@ ProgramReference cutReference(const Cutting& cutting, const std::vector<CarriedC
 	};
 }
 
-bool sameReferences(const Subtree& subtree, const ProgramList& list, const std::vector<ProgramReference>& references) {
+static bool sameReferences(const Subtree& subtree, const ProgramList& list, const std::vector<ProgramReference>& references) {
 	if (list.count != references.size()) {
 		return false;
 	}
@@ -340,7 +336,7 @@ bool sameReferences(const Subtree& subtree, const ProgramList& list, const std::
 	return true;
 }
 
-std::uint32_t writtenList(Subtree& subtree, const std::vector<ProgramReference>& references) {
+static std::uint32_t writtenList(Subtree& subtree, const std::vector<ProgramReference>& references) {
 	const std::size_t count = subtree.lists.size();
 	for (std::size_t back = 1; back <= std::min(count, recentLists); ++back) {
 		if (sameReferences(subtree, subtree.lists[count - back], references)) {
@@ -358,7 +354,7 @@ std::uint32_t writtenList(Subtree& subtree, const std::vector<ProgramReference>&
 	return std::uint32_t(count);
 }
 
-std::uint32_t cutList(const Cutting& cutting, const CellStep& at, std::uint32_t list) {
+static std::uint32_t cutList(const Cutting& cutting, const CellStep& at, std::uint32_t list) {
 	const ProgramList& objects = cutting.grown.lists[list];
 	std::vector<ProgramReference> references;
 	for (std::uint32_t k = 0; k < objects.count; ++k) {
@@ -367,7 +363,7 @@ std::uint32_t cutList(const Cutting& cutting, const CellStep& at, std::uint32_t 
 	return writtenList(cutting.cut, references);
 }
 
-void cutBelow(const Cutting& cutting, const CellStep& at) {
+static void cutBelow(const Cutting& cutting, const CellStep& at) {
 	const CellEntry entry = cutting.grown.cells[at.cell];
 	if (entry.kind == CellKind::Empty) {
 		return;
@@ -398,7 +394,7 @@ void cutBelow(const Cutting& cutting, const CellStep& at) {
 	}
 }
 
-std::vector<CarriedCut> wholeCuts(const CellPrograms& programs) {
+static std::vector<CarriedCut> wholeCuts(const CellPrograms& programs) {
 	std::vector<CarriedCut> whole;
 	for (const std::uint32_t object : programs.objects) {
 		whole.push_back(wholeCut(object));

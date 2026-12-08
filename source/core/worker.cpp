@@ -30,7 +30,7 @@ std::vector<Tile> tilesOf(int width, int height, int size) {
 	return tiles;
 }
 
-void tracedTile(const Renderer& renderer, const Pass& pass, Worker& worker) {
+static void tracedTile(const Renderer& renderer, const Pass& pass, Worker& worker) {
 	while (launchWalks(renderer, pass, worker)) {
 		extendRays(renderer, worker);
 		arriveAtHits(renderer, worker);
@@ -40,7 +40,7 @@ void tracedTile(const Renderer& renderer, const Pass& pass, Worker& worker) {
 	}
 }
 
-PixelWork idlePixels(int capacity) {
+static PixelWork idlePixels(int capacity) {
 	const std::size_t walks = std::size_t(capacity);
 	return PixelWork {
 		.jobs      = {},
@@ -52,7 +52,7 @@ PixelWork idlePixels(int capacity) {
 	};
 }
 
-Worker freshWorker(const Renderer& renderer, int index, std::uint32_t executor, std::uint32_t transporter) {
+static Worker freshWorker(const Renderer& renderer, int index, std::uint32_t executor, std::uint32_t transporter) {
 	const Tile none = {
 		.x      = 0,
 		.y      = 0,
@@ -74,7 +74,7 @@ Worker freshWorker(const Renderer& renderer, int index, std::uint32_t executor, 
 	};
 }
 
-void hostedWorkers(int count, const std::function<void(int worker)>& run) {
+static void hostedWorkers(int count, const std::function<void(int worker)>& run) {
 	std::vector<std::thread> threads;
 	for (int worker = 0; worker < count; ++worker) {
 		threads.emplace_back(run, worker);

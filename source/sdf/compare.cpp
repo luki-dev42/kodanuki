@@ -8,7 +8,7 @@
 
 namespace kodanuki {
 
-std::vector<double> placedNumbers(const Leaf& leaf) {
+static std::vector<double> placedNumbers(const Leaf& leaf) {
 	const Placement& place      = leaf.placement;
 	std::vector<double> numbers = { double(leaf.material), double(leaf.rules), place.stretch };
 	numbers.insert(numbers.end(), &place.linear[0][0], &place.linear[0][0] + 9);
@@ -17,42 +17,42 @@ std::vector<double> placedNumbers(const Leaf& leaf) {
 	return numbers;
 }
 
-std::vector<double> leafNumbers(const Leaf& leaf) {
+static std::vector<double> leafNumbers(const Leaf& leaf) {
 	std::vector<double> numbers      = { double(leaf.program), double(leaf.arguments) };
 	const std::vector<double> placed = placedNumbers(leaf);
 	numbers.insert(numbers.end(), placed.begin(), placed.end());
 	return numbers;
 }
 
-bool sameLeaf(const Leaf& a, const Leaf& b) {
+static bool sameLeaf(const Leaf& a, const Leaf& b) {
 	return a.groups == b.groups && leafNumbers(a) == leafNumbers(b);
 }
 
-bool sameNode(const Node& a, const Node& b) {
+static bool sameNode(const Node& a, const Node& b) {
 	return a.join == b.join && a.radius == b.radius && a.leaf == b.leaf && a.children == b.children;
 }
 
-bool samePrograms(const std::vector<Program>& a, const std::vector<Program>& b) {
+static bool samePrograms(const std::vector<Program>& a, const std::vector<Program>& b) {
 	return std::equal(a.begin(), a.end(), b.begin(), b.end(), sameProgram);
 }
 
-bool sameSteps(const TileBlock& a, const TileBlock& b) {
+static bool sameSteps(const TileBlock& a, const TileBlock& b) {
 	const bool steps = a.step[0] == b.step[0] && a.step[1] == b.step[1] && a.step[2] == b.step[2];
 	return steps && std::equal(a.from, a.from + 3, b.from) && std::equal(a.to, a.to + 3, b.to);
 }
 
-bool sameTileLayout(const std::vector<TileBlock>& a, const std::vector<TileBlock>& b) {
+static bool sameTileLayout(const std::vector<TileBlock>& a, const std::vector<TileBlock>& b) {
 	return std::equal(a.begin(), a.end(), b.begin(), b.end(), sameSteps);
 }
 
-bool sameBinding(const TileBlock& a, const TileBlock& b, const std::string& name) {
+static bool sameBinding(const TileBlock& a, const TileBlock& b, const std::string& name) {
 	const auto first  = a.bindings.find(name);
 	const auto second = b.bindings.find(name);
 	const bool absent = first == a.bindings.end();
 	return absent == (second == b.bindings.end()) && (absent || first->second == second->second);
 }
 
-bool sameTileBlock(const TileBlock& a, const TileBlock& b) {
+static bool sameTileBlock(const TileBlock& a, const TileBlock& b) {
 	if (a.source != b.source) {
 		return false;
 	}
@@ -61,7 +61,7 @@ bool sameTileBlock(const TileBlock& a, const TileBlock& b) {
 	});
 }
 
-bool sameTiles(const std::vector<TileBlock>& a, const std::vector<TileBlock>& b) {
+static bool sameTiles(const std::vector<TileBlock>& a, const std::vector<TileBlock>& b) {
 	return sameTileLayout(a, b) && std::equal(a.begin(), a.end(), b.begin(), b.end(), sameTileBlock);
 }
 
@@ -88,7 +88,7 @@ std::uint64_t mixedKey(std::uint64_t key, std::uint64_t word) {
 	return mixed ^ (mixed >> 29);
 }
 
-std::uint64_t leafKey(std::uint64_t key, const Leaf& leaf) {
+static std::uint64_t leafKey(std::uint64_t key, const Leaf& leaf) {
 	std::uint64_t mixed = mixedKey(key, leaf.groups);
 	for (const double number : placedNumbers(leaf)) {
 		mixed = mixedKey(mixed, std::bit_cast<std::uint64_t>(number));
@@ -96,12 +96,12 @@ std::uint64_t leafKey(std::uint64_t key, const Leaf& leaf) {
 	return mixed;
 }
 
-std::uint64_t stepKey(std::uint64_t key, const Step& step, std::uint32_t leaf) {
+static std::uint64_t stepKey(std::uint64_t key, const Step& step, std::uint32_t leaf) {
 	const std::uint64_t operands = std::uint64_t(step.opcode) | std::uint64_t(step.a) << 16 | std::uint64_t(step.b) << 32 | std::uint64_t(step.c) << 48;
 	return mixedKey(mixedKey(mixedKey(key, operands), std::bit_cast<std::uint64_t>(step.value)), leaf);
 }
 
-std::uint64_t headKey(const Program& program) {
+static std::uint64_t headKey(const Program& program) {
 	return mixedKey(program.steps.size(), std::uint64_t(program.result) << 32 | program.arguments);
 }
 
@@ -142,15 +142,15 @@ std::vector<std::uint64_t> objectKeys(const Scene& scene) {
 	return keys;
 }
 
-std::vector<double> colourNumbers(const Colour& colour) {
+static std::vector<double> colourNumbers(const Colour& colour) {
 	return { colour.red, colour.green, colour.blue };
 }
 
-std::vector<double> vectorNumbers(const math::Vector& vector) {
+static std::vector<double> vectorNumbers(const math::Vector& vector) {
 	return { vector.x, vector.y, vector.z };
 }
 
-std::vector<double> joinedNumbers(const std::vector<std::vector<double>>& parts) {
+static std::vector<double> joinedNumbers(const std::vector<std::vector<double>>& parts) {
 	std::vector<double> numbers;
 	for (const std::vector<double>& part : parts) {
 		numbers.insert(numbers.end(), part.begin(), part.end());
@@ -158,26 +158,26 @@ std::vector<double> joinedNumbers(const std::vector<std::vector<double>>& parts)
 	return numbers;
 }
 
-std::vector<double> albedoNumbers(const Albedo& albedo) {
+static std::vector<double> albedoNumbers(const Albedo& albedo) {
 	const std::vector<double> stops = { albedo.stops.begin(), albedo.stops.end() };
 	return joinedNumbers({ { double(albedo.program), double(albedo.arguments), double(albedo.world), double(stops.size()) }, stops });
 }
 
-std::vector<double> materialNumbers(const Material& material) {
+static std::vector<double> materialNumbers(const Material& material) {
 	const std::vector<double> fields = { double(material.kind), material.roughness, material.refraction, material.dispersion, material.scatter, material.lean, material.strength, material.film[0], material.film[1], double(material.guided), double(material.relays), double(material.aimed) };
 	return joinedNumbers({ fields, albedoNumbers(material.albedo), colourNumbers(material.absorb), colourNumbers(material.glow) });
 }
 
-bool sameMaterial(const Material& a, const Material& b) {
+static bool sameMaterial(const Material& a, const Material& b) {
 	return materialNumbers(a) == materialNumbers(b);
 }
 
-std::vector<double> coatNumbers(const Coat& coat) {
+static std::vector<double> coatNumbers(const Coat& coat) {
 	const std::vector<double> fields = { double(coat.mask), double(coat.effect), coat.level, coat.width, coat.soft, double(coat.material), coat.amount, coat.ragged, coat.grain, double(coat.relief), coat.span };
 	return joinedNumbers({ fields, vectorNumbers(coat.axis), vectorNumbers(coat.along), colourNumbers(coat.colour), albedoNumbers(coat.pattern), albedoNumbers(coat.height) });
 }
 
-bool sameCoat(const Coat& a, const Coat& b) {
+static bool sameCoat(const Coat& a, const Coat& b) {
 	return coatNumbers(a) == coatNumbers(b);
 }
 
@@ -187,16 +187,16 @@ bool sameLooks(const Looks& a, const Looks& b) {
 	return materials && coats && a.groups == b.groups;
 }
 
-std::vector<double> lightNumbers(const Light& light) {
+static std::vector<double> lightNumbers(const Light& light) {
 	const std::vector<double> fields = { double(light.kind), light.radius, light.angle, double(light.caustics) };
 	return joinedNumbers({ fields, vectorNumbers(light.at), vectorNumbers(light.direction), vectorNumbers(light.along), vectorNumbers(light.across), colourNumbers(light.power) });
 }
 
-bool sameLight(const Light& a, const Light& b) {
+static bool sameLight(const Light& a, const Light& b) {
 	return a.reaches == b.reaches && lightNumbers(a) == lightNumbers(b);
 }
 
-std::vector<double> stopsNumbers(const std::vector<SkyStop>& stops) {
+static std::vector<double> stopsNumbers(const std::vector<SkyStop>& stops) {
 	std::vector<double> numbers = { double(stops.size()) };
 	for (const SkyStop& stop : stops) {
 		numbers.push_back(stop.height);
@@ -206,17 +206,17 @@ std::vector<double> stopsNumbers(const std::vector<SkyStop>& stops) {
 	return numbers;
 }
 
-std::vector<double> skyNumbers(const Sky& sky) {
+static std::vector<double> skyNumbers(const Sky& sky) {
 	const std::vector<double> fields  = { double(sky.kind), sky.haze, sky.strength, sky.spread };
 	const std::vector<double> colours = joinedNumbers({ colourNumbers(sky.zenith), colourNumbers(sky.horizon), colourNumbers(sky.ground), colourNumbers(sky.glow) });
 	return joinedNumbers({ fields, colours, stopsNumbers(sky.painted.day), stopsNumbers(sky.painted.dusk), stopsNumbers(sky.painted.night) });
 }
 
-std::vector<double> cloudsNumbers(const Clouds& clouds) {
+static std::vector<double> cloudsNumbers(const Clouds& clouds) {
 	return { double(clouds.present), clouds.height, clouds.thickness, clouds.cover, clouds.density, clouds.span };
 }
 
-std::vector<double> starsNumbers(const Stars& stars) {
+static std::vector<double> starsNumbers(const Stars& stars) {
 	return joinedNumbers({ { double(stars.present), stars.count, stars.strength, stars.angle }, vectorNumbers(stars.axis) });
 }
 
@@ -226,7 +226,7 @@ bool sameLighting(const Lighting& a, const Lighting& b) {
 	return lights && sky && cloudsNumbers(a.clouds) == cloudsNumbers(b.clouds) && starsNumbers(a.stars) == starsNumbers(b.stars);
 }
 
-std::vector<double> renderNumbers(const Render& render) {
+static std::vector<double> renderNumbers(const Render& render) {
 	return { double(render.width), double(render.height), render.tolerance, render.margin, double(render.seed), render.far, render.coarseness, double(render.samples), double(render.batch), double(render.split), double(render.surfaces), double(render.collisions) };
 }
 

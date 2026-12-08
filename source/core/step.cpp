@@ -34,17 +34,17 @@ double secondsOf(const StepSeconds& seconds, LoopStep step) {
 	return seconds.seconds[std::size_t(step)];
 }
 
-double clockSeconds() {
+static double clockSeconds() {
 	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-void told(const std::vector<Watcher>& watchers, const StepEvent& event) {
+static void told(const std::vector<Watcher>& watchers, const StepEvent& event) {
 	for (const Watcher& watcher : watchers) {
 		watcher.observed(watcher.state, event);
 	}
 }
 
-StepEvent stepEvent(LoopStep step, std::uint32_t plugin, int worker, std::uint32_t items) {
+static StepEvent stepEvent(LoopStep step, std::uint32_t plugin, int worker, std::uint32_t items) {
 	return StepEvent {
 		.step    = step,
 		.plugin  = plugin,
@@ -73,14 +73,14 @@ void frameStepEnded(const Observing& observing, LoopStep step, std::uint32_t plu
 	told(observing.frames, event);
 }
 
-void workerStepEnded(const Renderer& renderer, const Worker& worker, StepEvent event, double begun) {
+static void workerStepEnded(const Renderer& renderer, const Worker& worker, StepEvent event, double begun) {
 	event.worker  = worker.index;
 	event.seconds = clockSeconds() - begun;
 	event.done    = true;
 	told(renderer.observing.workers, event);
 }
 
-std::uint32_t tilePixels(const Worker& worker) {
+static std::uint32_t tilePixels(const Worker& worker) {
 	return std::uint32_t(worker.tile.width * worker.tile.height);
 }
 
@@ -104,7 +104,7 @@ bool launchWalks(const Renderer& renderer, const Pass& pass, Worker& worker) {
 	return alive;
 }
 
-std::uint32_t answeredSlots(const Pool& pool) {
+static std::uint32_t answeredSlots(const Pool& pool) {
 	std::uint32_t answered = 0;
 	for (const std::uint8_t flag : pool.answered) {
 		answered += flag;
@@ -122,19 +122,19 @@ void extendRays(const Renderer& renderer, Worker& worker) {
 	workerStepEnded(renderer, worker, stepEvent(LoopStep::ExtendRays, worker.executor, 0, answeredSlots(worker.pool)), begun);
 }
 
-bool arrives(const Pool& pool, std::uint32_t slot) {
+static bool arrives(const Pool& pool, std::uint32_t slot) {
 	return pool.answered[slot] != 0 && (pool.phases[slot] == WalkPhase::Flying || pool.phases[slot] == WalkPhase::Leading);
 }
 
-bool connects(const Pool& pool, std::uint32_t slot) {
+static bool connects(const Pool& pool, std::uint32_t slot) {
 	return pool.answered[slot] != 0 && pool.phases[slot] == WalkPhase::Lighting;
 }
 
-bool scatters(const Pool& pool, std::uint32_t slot) {
+static bool scatters(const Pool& pool, std::uint32_t slot) {
 	return pool.phases[slot] == WalkPhase::Scattering;
 }
 
-std::uint32_t slotsThat(const Pool& pool, bool (*takes)(const Pool& pool, std::uint32_t slot)) {
+static std::uint32_t slotsThat(const Pool& pool, bool (*takes)(const Pool& pool, std::uint32_t slot)) {
 	std::uint32_t slots = 0;
 	for (std::uint32_t slot = 0; slot < std::uint32_t(pool.capacity); ++slot) {
 		slots += takes(pool, slot) ? 1 : 0;

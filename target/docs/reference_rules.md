@@ -82,8 +82,12 @@ a dropped rule is deleted.
     function declarations, each group ordered by readability (what a
     reader needs first comes first). A source file is bottom-up: helpers
     before their callers.
-29. Helpers used by one file are not marked (no `static`, no anonymous
-    namespace); every function name is unique across the project.
+29. A function used only inside its own `.cpp` is `static` (no
+    anonymous namespace) and is not declared in a header. The name of a
+    function declared in a header is unique across the project, but for
+    the overloads of one operation over the number types (rule 34); a
+    `static` function's name is unique in its file and may repeat in
+    another.
 30. A function takes at most 3 parameters. More are bundled into a
     struct passed by `const&`, filled with designated initialisers.
     Output parameters (non-`const` references and
@@ -168,8 +172,9 @@ a dropped rule is deleted.
     documentation comment in good grammar: one short line saying what it
     is, then any number of lines describing it in more depth, then one
     `@param name` line per parameter. No `@returns`: the description
-    says what comes back. The headers alone are enough to understand
-    the renderer.
+    says what comes back. The headers document everything a file shows
+    to the others, and they alone are enough to understand the
+    renderer; a `static` function (rule 29) is read in its source.
 44. A function reads gist first, so the reader may stop early: special
     cases leave by early returns at the top, then the main line follows,
     with the details in named helpers.
@@ -246,7 +251,11 @@ a dropped rule is deleted.
     `output/build-<names>/` for each set of plugins built off (named by
     their names without the point), frames to
     `output/<scene>.ppm` and `.pfm`, the portable zip to
-    `output/kodanuki-<version>.zip`. `target/` holds the rest: the CMake
+    `output/kodanuki-<version>.zip`. A build compiles without `-g`;
+    `KODANUKI_DEBUG=1` in the environment turns it on, never for the
+    zip. A build directory keeps the incremental link-time optimisation
+    cache in its `lto-cache/`, which goes with the directory; the zip's
+    builds keep none. `target/` holds the rest: the CMake
     file, `.clang-format`, the configs, the docs, the tests, the tools,
     the workflow and the files the zip carries (`target/export/`).
 

@@ -36,7 +36,7 @@ struct CloudSpan {
 	double leave;
 };
 
-std::uint32_t latticeHash(std::int64_t x, std::int64_t y, std::int64_t z) {
+static std::uint32_t latticeHash(std::int64_t x, std::int64_t y, std::int64_t z) {
 	std::uint64_t key = std::uint64_t(x) * 0x9e3779b97f4a7c15ULL ^ std::uint64_t(y) * 0xc2b2ae3d27d4eb4fULL ^ std::uint64_t(z) * 0x165667b19e3779f9ULL;
 	key ^= key >> 31;
 	key *= 0xbf58476d1ce4e5b9ULL;
@@ -44,19 +44,19 @@ std::uint32_t latticeHash(std::int64_t x, std::int64_t y, std::int64_t z) {
 	return std::uint32_t(key >> 32);
 }
 
-double latticeCorner(std::int64_t x, std::int64_t y, std::int64_t z) {
+static double latticeCorner(std::int64_t x, std::int64_t y, std::int64_t z) {
 	return double(latticeHash(x, y, z)) * noiseUnit;
 }
 
-double quinticEase(double t) {
+static double quinticEase(double t) {
 	return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 }
 
-double straightMix(double a, double b, double t) {
+static double straightMix(double a, double b, double t) {
 	return a + (b - a) * t;
 }
 
-double valueNoise(const math::Vector& at) {
+static double valueNoise(const math::Vector& at) {
 	const double fx      = std::floor(at.x);
 	const double fy      = std::floor(at.y);
 	const double fz      = std::floor(at.z);
@@ -71,21 +71,21 @@ double valueNoise(const math::Vector& at) {
 	return straightMix(near, far, w);
 }
 
-double easedShare(double from, double to, double value) {
+static double easedShare(double from, double to, double value) {
 	const double share = std::clamp((value - from) / (to - from), 0.0, 1.0);
 	return share * share * (3.0 - 2.0 * share);
 }
 
-double cloudHeight(const Cloudscape& scape, const math::Vector& at) {
+static double cloudHeight(const Cloudscape& scape, const math::Vector& at) {
 	return math::length(at + scape.up * cloudPlanet) - cloudPlanet;
 }
 
-math::Vector finerSpot(const math::Vector& spot) {
+static math::Vector finerSpot(const math::Vector& spot) {
 	const math::Vector scaled = spot * 2.03;
 	return { scaled.x + 17.1, scaled.y - 5.3, scaled.z + 9.7 };
 }
 
-double cloudShell(const Cloudscape& scape, const math::Vector& from, const math::Vector& direction, double radius) {
+static double cloudShell(const Cloudscape& scape, const math::Vector& from, const math::Vector& direction, double radius) {
 	const math::Vector centred = from + scape.up * cloudPlanet;
 	const double along         = math::dot(centred, direction);
 	const double inside        = math::dot(centred, centred) - radius * radius;
@@ -96,12 +96,12 @@ double cloudShell(const Cloudscape& scape, const math::Vector& from, const math:
 	return -along + std::sqrt(under);
 }
 
-double cloudPhase(double cosine, double lean) {
+static double cloudPhase(double cosine, double lean) {
 	const double squared = lean * lean;
 	return (1.0 - squared) / (4.0 * math::pi * std::pow(1.0 + squared - 2.0 * lean * cosine, 1.5));
 }
 
-double cloudBeam(double cosine, double depth) {
+static double cloudBeam(double cosine, double depth) {
 	double total    = 0.0;
 	double weight   = 1.0;
 	double lean     = 1.0;
@@ -116,11 +116,11 @@ double cloudBeam(double cosine, double depth) {
 	return total;
 }
 
-bool cloudsVisible(const Clouds& clouds) {
+static bool cloudsVisible(const Clouds& clouds) {
 	return clouds.cover > 0 && clouds.density > 0;
 }
 
-double cloudThickness(const Cloudscape& scape, const math::Vector& at, int octaves) {
+static double cloudThickness(const Cloudscape& scape, const math::Vector& at, int octaves) {
 	const Clouds& clouds = scape.clouds;
 	const double through = (cloudHeight(scape, at) - clouds.height) / clouds.thickness;
 	if (through <= 0.0 || through >= 1.0) {
@@ -151,7 +151,7 @@ double cloudThickness(const Cloudscape& scape, const math::Vector& at, int octav
 	return clouds.density * filled * easedShare(0.0, cloudFloorEasing, through);
 }
 
-double depthTowardLight(const Cloudscape& scape, const math::Vector& at) {
+static double depthTowardLight(const Cloudscape& scape, const math::Vector& at) {
 	const double reach = 0.8 * scape.clouds.thickness;
 	double depth       = 0.0;
 	double walked      = 0.0;
@@ -164,7 +164,7 @@ double depthTowardLight(const Cloudscape& scape, const math::Vector& at) {
 	return depth;
 }
 
-double directionJitter(const math::Vector& direction) {
+static double directionJitter(const math::Vector& direction) {
 	std::uint64_t bits[3] = { 0, 0, 0 };
 	std::memcpy(&bits[0], &direction.x, sizeof(double));
 	std::memcpy(&bits[1], &direction.y, sizeof(double));
@@ -172,27 +172,27 @@ double directionJitter(const math::Vector& direction) {
 	return double(latticeHash(std::int64_t(bits[0]), std::int64_t(bits[1]), std::int64_t(bits[2]))) * noiseUnit;
 }
 
-Veil clearVeil() {
+static Veil clearVeil() {
 	return Veil {
 		.shown   = { 0, 0, 0 },
 		.through = 1.0,
 	};
 }
 
-CloudSpan layerSpan(const Cloudscape& scape, const math::Vector& from, const math::Vector& direction) {
+static CloudSpan layerSpan(const Cloudscape& scape, const math::Vector& from, const math::Vector& direction) {
 	return CloudSpan {
 		.enter = cloudShell(scape, from, direction, cloudPlanet + scape.clouds.height),
 		.leave = cloudShell(scape, from, direction, cloudPlanet + scape.clouds.height + scape.clouds.thickness),
 	};
 }
 
-Colour sentAt(const Cloudscape& scape, const math::Vector& at, double cosine) {
+static Colour sentAt(const Cloudscape& scape, const math::Vector& at, double cosine) {
 	const double rise = (cloudHeight(scape, at) - scape.clouds.height) / scape.clouds.thickness;
 	const double lit  = cloudBeam(cosine, depthTowardLight(scape, at));
 	return scape.light * lit + scape.ambient * (0.25 + 0.5 * rise);
 }
 
-Veil marchedVeil(const Cloudscape& scape, const math::Vector& direction, const CloudMarch& march) {
+static Veil marchedVeil(const Cloudscape& scape, const math::Vector& direction, const CloudMarch& march) {
 	const math::Vector origin = { 0, 0, 0 };
 	const CloudSpan span      = layerSpan(scape, origin, direction);
 	const double far          = 20.0 * (scape.clouds.height + scape.clouds.thickness);
@@ -221,7 +221,7 @@ Veil marchedVeil(const Cloudscape& scape, const math::Vector& direction, const C
 	};
 }
 
-math::Vector tableDirection(const Cloudscape& scape, std::size_t row, std::size_t column) {
+static math::Vector tableDirection(const Cloudscape& scape, std::size_t row, std::size_t column) {
 	const double along = double(row) / double(cloudRows - 1);
 	const double rise  = std::sin(0.5 * math::pi * along * along);
 	const double level = std::sqrt(std::max(1.0 - rise * rise, 0.0));
@@ -229,7 +229,7 @@ math::Vector tableDirection(const Cloudscape& scape, std::size_t row, std::size_
 	return scape.level * (level * std::cos(turn)) + scape.aside * (level * std::sin(turn)) + scape.up * rise;
 }
 
-Veil tableVeil(const Cloudscape& scape, const math::Vector& direction) {
+static Veil tableVeil(const Cloudscape& scape, const math::Vector& direction) {
 	const double rise = math::dot(direction, scape.up);
 	if (rise <= 0.0) {
 		return clearVeil();
@@ -259,7 +259,7 @@ Veil tableVeil(const Cloudscape& scape, const math::Vector& direction) {
 	return read;
 }
 
-void laidOutRows(Cloudscape& scape, std::size_t first, std::size_t stride) {
+static void laidOutRows(Cloudscape& scape, std::size_t first, std::size_t stride) {
 	const CloudMarch march = {
 		.steps   = tableSteps,
 		.octaves = tableOctaves,
@@ -274,7 +274,7 @@ void laidOutRows(Cloudscape& scape, std::size_t first, std::size_t stride) {
 	}
 }
 
-void laidOut(Cloudscape& scape, int threads) {
+static void laidOut(Cloudscape& scape, int threads) {
 	const std::size_t workers = std::size_t(std::max(1, threads));
 	std::vector<std::thread> crew;
 	for (std::size_t worker = 1; worker < workers; ++worker) {

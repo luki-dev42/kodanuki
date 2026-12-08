@@ -144,23 +144,6 @@ Materials withRungs(const CoatLadders& ladders, const Materials& materials, Smoo
 std::uint32_t ladderBody(const CoatLadders& ladders, std::uint32_t material);
 
 /**
- * Return how much of a coat a point wears, from 0 to 1.
- *
- * The mask's reach plus the ragged noise is faded over soft by a smooth
- * step, or a hard edge where soft is 0; a pattern mask's value is
- * clamped to 0..1 instead. The reach is the shape's distance turned
- * around (inside), the band's half width less the distance's size
- * (along), the normal's cosine to the axis less the level (facing), the
- * point's height along the axis less the level (above), or the
- * pattern's value; the noise is ragged times twice the grain's value
- * noise less one.
- *
- * @param probe The point, its normal, its leaf and the registers.
- * @param coat The coat.
- */
-double coatWeight(const CoatProbe& probe, const Coat& coat);
-
-/**
  * Return the rung either side of a roughness, picked by a hash of the
  * point: the upper one at the share the roughness lies past the
  * lower. A material with no ladder, or at its own roughness, stays

@@ -33,7 +33,7 @@ constexpr std::uint32_t paintOnly = 0x800000u;
 
 constexpr double exactShare = 1e-3;
 
-bool blends(const Program& program) {
+static bool blends(const Program& program) {
 	for (const Step& step : program.steps) {
 		if (step.opcode == Opcode::SmoothMinimum) {
 			return true;
@@ -51,7 +51,7 @@ struct SurfaceSample {
 	double gradient[3];
 };
 
-SurfaceSample projectedOnto(const Program& program, const Box& box, const double* start) {
+static SurfaceSample projectedOnto(const Program& program, const Box& box, const double* start) {
 	thread_local std::vector<math::Dual> registers;
 	SurfaceSample sample  = { .found = false, .p = { start[0], start[1], start[2] }, .gradient = { 0, 0, 0 } };
 	const math::Dual zero = math::constantAs<math::Dual>(0);
@@ -85,7 +85,7 @@ SurfaceSample projectedOnto(const Program& program, const Box& box, const double
 	return sample;
 }
 
-std::uint32_t tracedLeaf(const Program& program, const std::vector<double>& values, double band) {
+static std::uint32_t tracedLeaf(const Program& program, const std::vector<double>& values, double band) {
 	std::uint32_t at = program.result;
 	for (;;) {
 		const Step& step = program.steps[at];
@@ -121,7 +121,7 @@ struct SourceReading {
 	double value;
 };
 
-SourceReading sourceAt(const RunQuery& query, const double* p, bool settled) {
+static SourceReading sourceAt(const RunQuery& query, const double* p, bool settled) {
 	thread_local std::vector<double> registers;
 	const double band       = settled ? -1.0 : sourceBand * (1 + std::max({ std::abs(p[0]), std::abs(p[1]), std::abs(p[2]) }));
 	const Inputs<double> in = {
@@ -150,7 +150,7 @@ struct LeafSamples {
 	bool mixed;
 };
 
-void sampledFrom(const RunQuery& query, const Face& face, const double* start, LeafSamples& samples) {
+static void sampledFrom(const RunQuery& query, const Face& face, const double* start, LeafSamples& samples) {
 	const SurfaceSample sample = projectedOnto(face.program, query.box, start);
 	if (!sample.found || samples.mixed) {
 		return;
@@ -175,7 +175,7 @@ void sampledFrom(const RunQuery& query, const Face& face, const double* start, L
 	samples.found += 1;
 }
 
-std::uint32_t sampledLeaf(const RunQuery& query, const Face& face) {
+static std::uint32_t sampledLeaf(const RunQuery& query, const Face& face) {
 	const Box& box           = query.box;
 	LeafSamples samples      = { .leaf = noLeaf, .found = 0, .mixed = false };
 	constexpr int corners[5] = { 8, 0, 3, 5, 6 };
@@ -200,7 +200,7 @@ std::uint32_t sampledLeaf(const RunQuery& query, const Face& face) {
 	return samples.mixed || samples.found == 0 ? noLeaf : samples.leaf;
 }
 
-void tallied(std::vector<std::pair<std::uint32_t, int>>& tally, std::uint32_t leaf) {
+static void tallied(std::vector<std::pair<std::uint32_t, int>>& tally, std::uint32_t leaf) {
 	auto at = std::find_if(tally.begin(), tally.end(), [&](const auto& t) {
 		return t.first == leaf;
 	});
@@ -211,7 +211,7 @@ void tallied(std::vector<std::pair<std::uint32_t, int>>& tally, std::uint32_t le
 	tally.emplace_back(leaf, 1);
 }
 
-std::array<double, 3> gridStart(const Box& box, int k) {
+static std::array<double, 3> gridStart(const Box& box, int k) {
 	std::array<double, 3> start = {};
 	int rest                    = k;
 	for (int axis = 0; axis < 3; ++axis) {
@@ -221,7 +221,7 @@ std::array<double, 3> gridStart(const Box& box, int k) {
 	return start;
 }
 
-void talliedPieces(const RunQuery& query, const double* p, double band, std::uint32_t owner, std::vector<std::pair<std::uint32_t, int>>& tally) {
+static void talliedPieces(const RunQuery& query, const double* p, double band, std::uint32_t owner, std::vector<std::pair<std::uint32_t, int>>& tally) {
 	thread_local std::vector<double> registers;
 	const Inputs<double> in = {
 		.arguments = nullptr,
@@ -240,7 +240,7 @@ void talliedPieces(const RunQuery& query, const double* p, double band, std::uin
 	}
 }
 
-void talliedNear(const RunQuery& query, const double* p, std::uint32_t owner, std::vector<std::pair<std::uint32_t, int>>& tally) {
+static void talliedNear(const RunQuery& query, const double* p, std::uint32_t owner, std::vector<std::pair<std::uint32_t, int>>& tally) {
 	const double size = query.box.axes[0].upper - query.box.axes[0].lower;
 	if (owner < query.programs.size()) {
 		talliedPieces(query, p, 0.05 * size, owner, tally);
@@ -252,12 +252,12 @@ void talliedNear(const RunQuery& query, const double* p, std::uint32_t owner, st
 	}
 }
 
-bool flatFace(const Face& face) {
+static bool flatFace(const Face& face) {
 	const double* q = face.quadric.coefficients;
 	return face.proven && face.bound == 0 && q[0] == 0 && q[1] == 0 && q[2] == 0 && q[3] == 0 && q[4] == 0 && q[5] == 0;
 }
 
-bool insideBox(const Box& box, const std::array<double, 3>& p) {
+static bool insideBox(const Box& box, const std::array<double, 3>& p) {
 	bool inside = true;
 	for (int axis = 0; axis < 3; ++axis) {
 		inside = inside && p[std::size_t(axis)] >= box.axes[axis].lower && p[std::size_t(axis)] <= box.axes[axis].upper;
@@ -265,18 +265,18 @@ bool insideBox(const Box& box, const std::array<double, 3>& p) {
 	return inside;
 }
 
-std::array<double, 3> onPlane(const SurfaceSample& plane, const std::array<double, 3>& start) {
+static std::array<double, 3> onPlane(const SurfaceSample& plane, const std::array<double, 3>& start) {
 	const double along = (start[0] - plane.p[0]) * plane.gradient[0] + (start[1] - plane.p[1]) * plane.gradient[1] + (start[2] - plane.p[2]) * plane.gradient[2];
 	return { start[0] - along * plane.gradient[0], start[1] - along * plane.gradient[1], start[2] - along * plane.gradient[2] };
 }
 
-void addedPoint(std::vector<std::array<double, 3>>& points, const std::array<double, 3>& p) {
+static void addedPoint(std::vector<std::array<double, 3>>& points, const std::array<double, 3>& p) {
 	if (std::find(points.begin(), points.end(), p) == points.end()) {
 		points.push_back(p);
 	}
 }
 
-std::vector<std::array<double, 3>> facePoints(const RunQuery& query, const Face& face) {
+static std::vector<std::array<double, 3>> facePoints(const RunQuery& query, const Face& face) {
 	std::vector<std::array<double, 3>> points;
 	const std::array<double, 3> centre = gridStart(query.box, 13);
 	const SurfaceSample plane          = flatFace(face) ? projectedOnto(face.program, query.box, centre.data()) : SurfaceSample { .found = false, .p = {}, .gradient = {} };
@@ -292,7 +292,7 @@ std::vector<std::array<double, 3>> facePoints(const RunQuery& query, const Face&
 	return points;
 }
 
-std::vector<std::pair<std::uint32_t, int>> leafTally(const RunQuery& query, const std::vector<std::array<double, 3>>& points, std::uint32_t owner, bool near) {
+static std::vector<std::pair<std::uint32_t, int>> leafTally(const RunQuery& query, const std::vector<std::array<double, 3>>& points, std::uint32_t owner, bool near) {
 	const double band = 1e-7 * (query.box.axes[0].upper - query.box.axes[0].lower);
 	std::vector<std::pair<std::uint32_t, int>> tally;
 	for (const std::array<double, 3>& p : points) {
@@ -305,7 +305,7 @@ std::vector<std::pair<std::uint32_t, int>> leafTally(const RunQuery& query, cons
 	return tally;
 }
 
-std::uint32_t unseenLeaf(const RunQuery& query, const Face& face, const std::vector<std::array<double, 3>>& points) {
+static std::uint32_t unseenLeaf(const RunQuery& query, const Face& face, const std::vector<std::array<double, 3>>& points) {
 	std::vector<std::pair<std::uint32_t, int>> tally = leafTally(query, points, face.owner, false);
 	tally                                            = tally.empty() ? leafTally(query, points, face.owner, true) : tally;
 	auto most                                        = std::max_element(tally.begin(), tally.end(), [](const auto& a, const auto& b) {
@@ -314,7 +314,7 @@ std::uint32_t unseenLeaf(const RunQuery& query, const Face& face, const std::vec
 	return most == tally.end() ? noLeaf : most->first;
 }
 
-bool sameSurface(const Face& a, const Face& b) {
+static bool sameSurface(const Face& a, const Face& b) {
 	double largestA = 0;
 	double largestB = 0;
 	for (int k = 0; k < 10; ++k) {
@@ -335,7 +335,7 @@ bool sameSurface(const Face& a, const Face& b) {
 	return same || opposite;
 }
 
-bool duplicated(const std::vector<Face>& faces, std::uint32_t j) {
+static bool duplicated(const std::vector<Face>& faces, std::uint32_t j) {
 	for (std::uint32_t k = 0; k < faces.size(); ++k) {
 		if (k != j && sameSurface(faces[j], faces[k])) {
 			return true;
@@ -344,7 +344,7 @@ bool duplicated(const std::vector<Face>& faces, std::uint32_t j) {
 	return false;
 }
 
-std::uint32_t onePaint(const RunQuery& query) {
+static std::uint32_t onePaint(const RunQuery& query) {
 	std::uint32_t leaf = noLeaf;
 	for (const std::shared_ptr<const Program>& program : query.programs) {
 		for (const Step& step : program->steps) {
@@ -357,13 +357,13 @@ std::uint32_t onePaint(const RunQuery& query) {
 	return leaf;
 }
 
-bool namesLeaf(const Program& program, std::uint32_t leaf) {
+static bool namesLeaf(const Program& program, std::uint32_t leaf) {
 	return std::any_of(program.steps.begin(), program.steps.end(), [&](const Step& step) {
 		return step.leaf == leaf;
 	});
 }
 
-std::uint32_t paintOf(const RunQuery& query, std::uint32_t leaf) {
+static std::uint32_t paintOf(const RunQuery& query, std::uint32_t leaf) {
 	for (std::uint32_t k = 0; k < query.programs.size() && leaf != noLeaf; ++k) {
 		if (!namesLeaf(*query.programs[k], leaf)) {
 			continue;
@@ -374,19 +374,19 @@ std::uint32_t paintOf(const RunQuery& query, std::uint32_t leaf) {
 	return noPaint;
 }
 
-std::uint32_t describedWord(std::uint32_t exact, std::uint32_t paint) {
+static std::uint32_t describedWord(std::uint32_t exact, std::uint32_t paint) {
 	return (exact & 0xFFu) | paint << 8;
 }
 
-std::uint32_t describedExact(std::uint32_t word) {
+static std::uint32_t describedExact(std::uint32_t word) {
 	return word & 0xFFu;
 }
 
-std::uint32_t describedPaint(std::uint32_t word) {
+static std::uint32_t describedPaint(std::uint32_t word) {
 	return word >> 8;
 }
 
-std::uint32_t ownersWord(const std::vector<Face>& faces) {
+static std::uint32_t ownersWord(const std::vector<Face>& faces) {
 	std::uint32_t owners = 0xFFFFFFFFu;
 	for (std::size_t j = 0; j < faces.size(); ++j) {
 		const std::uint32_t owner = faces[j].owner < unknownOwner ? faces[j].owner : unknownOwner;
@@ -395,7 +395,7 @@ std::uint32_t ownersWord(const std::vector<Face>& faces) {
 	return owners;
 }
 
-std::uint32_t lastLeaf(const RunQuery& query, std::uint32_t k) {
+static std::uint32_t lastLeaf(const RunQuery& query, std::uint32_t k) {
 	if (query.slots.empty()) {
 		return noLeaf;
 	}
@@ -410,11 +410,11 @@ std::uint32_t lastLeaf(const RunQuery& query, std::uint32_t k) {
 	return most;
 }
 
-std::uint32_t shownLeaf(const RunQuery& query, const Face& face, std::uint32_t leaf) {
+static std::uint32_t shownLeaf(const RunQuery& query, const Face& face, std::uint32_t leaf) {
 	return leaf == lastLeaf(query, face.owner < query.programs.size() ? face.owner : 0) ? noLeaf : leaf;
 }
 
-void described(std::uint32_t own, std::uint32_t j, std::uint32_t* leaves, std::uint32_t* masks) {
+static void described(std::uint32_t own, std::uint32_t j, std::uint32_t* leaves, std::uint32_t* masks) {
 	int slot = -1;
 	for (int k = mostDescriptions - 1; k >= 0 && own != noPaint; --k) {
 		slot = leaves[k] == noPaint || leaves[k] == own ? k : slot;
@@ -425,12 +425,12 @@ void described(std::uint32_t own, std::uint32_t j, std::uint32_t* leaves, std::u
 	}
 }
 
-bool exactFace(const Face& face, double tolerance) {
+static bool exactFace(const Face& face, double tolerance) {
 	const bool proven = face.proven ? face.bound <= exactShare * tolerance * face.scale : face.ring.has_value();
 	return proven && !face.shared && !blends(face.program);
 }
 
-std::array<double, 3> sidePoint(const Box& box, int side, int k) {
+static std::array<double, 3> sidePoint(const Box& box, int side, int k) {
 	const int axis          = side / 2;
 	const int across        = (axis + 1) % 3;
 	const int along         = (axis + 2) % 3;
@@ -441,7 +441,7 @@ std::array<double, 3> sidePoint(const Box& box, int side, int k) {
 	return p;
 }
 
-std::uint32_t sideLeaf(const RunQuery& query, int side) {
+static std::uint32_t sideLeaf(const RunQuery& query, int side) {
 	const double size                  = query.box.axes[0].upper - query.box.axes[0].lower;
 	const std::array<double, 3> centre = sidePoint(query.box, side, 4);
 	if (std::abs(sourceAt(query, centre.data(), true).value) > 0.76 * size) {
@@ -461,7 +461,7 @@ std::uint32_t sideLeaf(const RunQuery& query, int side) {
 	return most == tally.end() ? noLeaf : most->first;
 }
 
-std::uint32_t sideWord(std::uint32_t paint, std::uint32_t mask) {
+static std::uint32_t sideWord(std::uint32_t paint, std::uint32_t mask) {
 	return mask != 0 ? (paint & 0xFFFFFFu) | mask << 24 : 0xFFFFFFFFu;
 }
 
@@ -493,7 +493,7 @@ struct SplitSample {
 	std::uint32_t leaf;
 };
 
-std::vector<SplitSample> splitSamples(const RunQuery& query, const std::vector<std::array<double, 3>>& points) {
+static std::vector<SplitSample> splitSamples(const RunQuery& query, const std::vector<std::array<double, 3>>& points) {
 	const double band = 1e-7 * (query.box.axes[0].upper - query.box.axes[0].lower);
 	std::vector<SplitSample> samples;
 	for (const std::array<double, 3>& p : points) {
@@ -505,7 +505,7 @@ std::vector<SplitSample> splitSamples(const RunQuery& query, const std::vector<s
 	return samples;
 }
 
-void signedSamples(const RunQuery& query, std::vector<SplitSample>& samples) {
+static void signedSamples(const RunQuery& query, std::vector<SplitSample>& samples) {
 	thread_local std::vector<double> registers;
 	for (SplitSample& sample : samples) {
 		const Inputs<double> in = {
@@ -524,14 +524,14 @@ struct LeafCount {
 	int count;
 };
 
-LeafCount mostOf(const std::vector<std::pair<std::uint32_t, int>>& tally) {
+static LeafCount mostOf(const std::vector<std::pair<std::uint32_t, int>>& tally) {
 	auto most = std::max_element(tally.begin(), tally.end(), [](const auto& a, const auto& b) {
 		return a.second < b.second;
 	});
 	return most == tally.end() ? LeafCount { .leaf = noLeaf, .count = 0 } : LeafCount { .leaf = most->first, .count = most->second };
 }
 
-LeafCount sideMost(const std::vector<SplitSample>& samples, std::uint32_t other, std::uint32_t side) {
+static LeafCount sideMost(const std::vector<SplitSample>& samples, std::uint32_t other, std::uint32_t side) {
 	std::vector<std::pair<std::uint32_t, int>> tally;
 	for (const SplitSample& sample : samples) {
 		if (((sample.signs >> other) & 1u) == side) {
@@ -541,7 +541,7 @@ LeafCount sideMost(const std::vector<SplitSample>& samples, std::uint32_t other,
 	return mostOf(tally);
 }
 
-std::vector<std::pair<std::uint32_t, int>> sampleTally(const std::vector<SplitSample>& samples) {
+static std::vector<std::pair<std::uint32_t, int>> sampleTally(const std::vector<SplitSample>& samples) {
 	std::vector<std::pair<std::uint32_t, int>> tally;
 	for (const SplitSample& sample : samples) {
 		tallied(tally, sample.leaf);
@@ -549,7 +549,7 @@ std::vector<std::pair<std::uint32_t, int>> sampleTally(const std::vector<SplitSa
 	return tally;
 }
 
-std::optional<FaceSplit> faceSplit(const RunQuery& query, std::vector<SplitSample> samples, std::uint32_t face) {
+static std::optional<FaceSplit> faceSplit(const RunQuery& query, std::vector<SplitSample> samples, std::uint32_t face) {
 	const std::uint32_t faces = std::uint32_t(query.faces.faces.size());
 	int best                  = mostOf(sampleTally(samples)).count;
 	if (best == int(samples.size())) {
@@ -567,7 +567,7 @@ std::optional<FaceSplit> faceSplit(const RunQuery& query, std::vector<SplitSampl
 	return found;
 }
 
-std::uint32_t paintWordAt(const std::vector<std::uint32_t>& words, std::uint32_t face, std::uint32_t paint) {
+static std::uint32_t paintWordAt(const std::vector<std::uint32_t>& words, std::uint32_t face, std::uint32_t paint) {
 	for (std::uint32_t k = 1; k < words.size(); ++k) {
 		if (((describedExact(words[k]) >> face) & 1u) != 0 && (describedPaint(words[k]) & ~paintOnly) == paint) {
 			return k;
@@ -576,7 +576,7 @@ std::uint32_t paintWordAt(const std::vector<std::uint32_t>& words, std::uint32_t
 	return 0;
 }
 
-std::uint32_t splitWord(const std::vector<std::uint32_t>& words, const std::vector<FaceSplit>& splits, const RunQuery& query) {
+static std::uint32_t splitWord(const std::vector<std::uint32_t>& words, const std::vector<FaceSplit>& splits, const RunQuery& query) {
 	std::uint32_t word = 0;
 	for (std::size_t k = 0; k < splits.size() && k < mostSplits; ++k) {
 		const std::uint32_t at = paintWordAt(words, splits[k].face, paintOf(query, splits[k].above));
@@ -638,7 +638,7 @@ std::vector<std::uint32_t> facedWords(const RunQuery& query) {
 	return words;
 }
 
-std::uint32_t keptBits(std::uint32_t mask, std::uint32_t kept) {
+static std::uint32_t keptBits(std::uint32_t mask, std::uint32_t kept) {
 	std::uint32_t packed = 0;
 	int next             = 0;
 	for (std::uint32_t rest = kept; rest != 0; rest &= rest - 1) {
@@ -648,7 +648,7 @@ std::uint32_t keptBits(std::uint32_t mask, std::uint32_t kept) {
 	return packed;
 }
 
-std::uint32_t keptOwners(std::uint32_t owners, std::uint32_t kept) {
+static std::uint32_t keptOwners(std::uint32_t owners, std::uint32_t kept) {
 	std::uint32_t packed = 0xFFFFFFFFu;
 	int next             = 0;
 	for (std::uint32_t rest = kept; rest != 0; rest &= rest - 1) {
@@ -659,11 +659,11 @@ std::uint32_t keptOwners(std::uint32_t owners, std::uint32_t kept) {
 	return packed;
 }
 
-std::uint32_t keptFace(std::uint32_t face, std::uint32_t kept) {
+static std::uint32_t keptFace(std::uint32_t face, std::uint32_t kept) {
 	return ((kept >> face) & 1u) != 0 ? std::uint32_t(std::popcount(kept & ((1u << face) - 1u))) : 8u;
 }
 
-std::uint32_t keptSplits(std::uint32_t word, std::uint32_t kept) {
+static std::uint32_t keptSplits(std::uint32_t word, std::uint32_t kept) {
 	std::uint32_t folded = 0;
 	for (std::size_t k = 0; k < mostSplits; ++k) {
 		const std::uint32_t slot  = (word >> (8 + 10 * k)) & 0x3FFu;
@@ -675,7 +675,7 @@ std::uint32_t keptSplits(std::uint32_t word, std::uint32_t kept) {
 	return folded;
 }
 
-std::uint32_t foldedWord(std::uint32_t word, std::uint32_t kept) {
+static std::uint32_t foldedWord(std::uint32_t word, std::uint32_t kept) {
 	if (describedExact(word) == 0) {
 		return keptSplits(word, kept);
 	}
@@ -719,7 +719,7 @@ FacedFace facedFace(const std::uint32_t* run, std::uint32_t face) {
 	return known;
 }
 
-bool runTableBit(const std::uint32_t* run, std::uint32_t count, std::uint32_t bits) {
+static bool runTableBit(const std::uint32_t* run, std::uint32_t count, std::uint32_t bits) {
 	return count == 1 ? bits == 1 : ((run[1 + bits / 32] >> (bits % 32)) & 1u) != 0;
 }
 
@@ -743,7 +743,7 @@ bool facedBorder(const std::uint32_t* run, std::uint32_t face, std::uint32_t bit
 	return runTableBit(run, header.count, at) != runTableBit(run, header.count, at ^ (1u << face));
 }
 
-const float* faceWords(const std::uint32_t* run, std::uint32_t face) {
+static const float* faceWords(const std::uint32_t* run, std::uint32_t face) {
 	const RunHeader header = runHeader(run[0]);
 	std::uint32_t at       = firstFaceWord(header);
 	for (std::uint32_t k = 0; k < face; ++k) {
@@ -752,7 +752,7 @@ const float* faceWords(const std::uint32_t* run, std::uint32_t face) {
 	return reinterpret_cast<const float*>(run + at);
 }
 
-std::array<float, 3> ringGradient(const float* ring, const float* u) {
+static std::array<float, 3> ringGradient(const float* ring, const float* u) {
 	float v[3];
 	for (int k = 0; k < 3; ++k) {
 		v[k] = ring[k] + ring[3 + k] * u[0] + ring[6 + k] * u[1] + ring[9 + k] * u[2];

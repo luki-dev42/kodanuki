@@ -26,16 +26,16 @@ using Grid    = std::array<std::array<std::array<double, 3>, 3>, 3>;
 
 constexpr Powers powers = { { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 1, 1, 0 }, { 0, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 1, 1, 1 }, { 2, 0, 0 }, { 2, 1, 0 }, { 2, 0, 1 }, { 2, 1, 1 }, { 0, 2, 0 }, { 1, 2, 0 }, { 0, 2, 1 }, { 1, 2, 1 }, { 0, 0, 2 }, { 1, 0, 2 }, { 0, 1, 2 }, { 1, 1, 2 } } };
 
-double raised(double value, int power) {
+static double raised(double value, int power) {
 	return power == 0 ? 1.0 : (power == 1 ? value : value * value);
 }
 
-double monomial(const Unit& u, int index) {
+static double monomial(const Unit& u, int index) {
 	const std::array<int, 3>& power = powers[std::size_t(index)];
 	return raised(u[0], power[0]) * raised(u[1], power[1]) * raised(u[2], power[2]);
 }
 
-Unit edgeMiddle(int axis, int side) {
+static Unit edgeMiddle(int axis, int side) {
 	Unit node   = { 0, 0, 0 };
 	int counted = 0;
 	for (int k = 0; k < 3; ++k) {
@@ -44,7 +44,7 @@ Unit edgeMiddle(int axis, int side) {
 	return node;
 }
 
-std::array<Unit, bentCount> nodeSites() {
+static std::array<Unit, bentCount> nodeSites() {
 	std::array<Unit, bentCount> nodes = {};
 	for (int corner = 0; corner < 8; ++corner) {
 		nodes[std::size_t(corner)] = { double(corner & 1), double((corner >> 1) & 1), double((corner >> 2) & 1) };
@@ -57,7 +57,7 @@ std::array<Unit, bentCount> nodeSites() {
 	return nodes;
 }
 
-std::array<Unit, watchCount> watchSites() {
+static std::array<Unit, watchCount> watchSites() {
 	std::array<Unit, watchCount> where = { { { 0.5, 0.5, 0.5 }, { 0, 0.5, 0.5 }, { 1, 0.5, 0.5 }, { 0.5, 0, 0.5 }, { 0.5, 1, 0.5 }, { 0.5, 0.5, 0 }, { 0.5, 0.5, 1 } } };
 	for (int octant = 0; octant < 8; ++octant) {
 		where[std::size_t(7 + octant)] = { (octant & 1) != 0 ? 0.75 : 0.25, (octant & 2) != 0 ? 0.75 : 0.25, (octant & 4) != 0 ? 0.75 : 0.25 };
@@ -65,7 +65,7 @@ std::array<Unit, watchCount> watchSites() {
 	return where;
 }
 
-Matrix nodeMatrix() {
+static Matrix nodeMatrix() {
 	const std::array<Unit, bentCount> nodes = nodeSites();
 	Matrix matrix                           = {};
 	for (std::size_t row = 0; row < bentCount; ++row) {
@@ -76,7 +76,7 @@ Matrix nodeMatrix() {
 	return matrix;
 }
 
-Matrix identityMatrix() {
+static Matrix identityMatrix() {
 	Matrix identity = {};
 	for (std::size_t k = 0; k < bentCount; ++k) {
 		identity[k][k] = 1;
@@ -84,7 +84,7 @@ Matrix identityMatrix() {
 	return identity;
 }
 
-std::size_t pivotRow(const Matrix& left, std::size_t column) {
+static std::size_t pivotRow(const Matrix& left, std::size_t column) {
 	std::size_t best = column;
 	for (std::size_t row = column + 1; row < bentCount; ++row) {
 		best = std::abs(left[row][column]) > std::abs(left[best][column]) ? row : best;
@@ -92,7 +92,7 @@ std::size_t pivotRow(const Matrix& left, std::size_t column) {
 	return best;
 }
 
-void eliminate(Matrix& left, Matrix& right, std::size_t column) {
+static void eliminate(Matrix& left, Matrix& right, std::size_t column) {
 	for (std::size_t row = 0; row < bentCount; ++row) {
 		const double factor = left[row][column];
 		if (row == column || factor == 0) {
@@ -105,7 +105,7 @@ void eliminate(Matrix& left, Matrix& right, std::size_t column) {
 	}
 }
 
-Matrix invertedNodes() {
+static Matrix invertedNodes() {
 	Matrix left  = nodeMatrix();
 	Matrix right = identityMatrix();
 	for (std::size_t column = 0; column < bentCount; ++column) {
@@ -122,22 +122,22 @@ Matrix invertedNodes() {
 	return right;
 }
 
-const Matrix& fitMatrix() {
+static const Matrix& fitMatrix() {
 	static const Matrix matrix = invertedNodes();
 	return matrix;
 }
 
-const std::array<Unit, bentCount>& nodes() {
+static const std::array<Unit, bentCount>& nodes() {
 	static const std::array<Unit, bentCount> sites = nodeSites();
 	return sites;
 }
 
-const std::array<Unit, watchCount>& watchers() {
+static const std::array<Unit, watchCount>& watchers() {
 	static const std::array<Unit, watchCount> sites = watchSites();
 	return sites;
 }
 
-double placedCoordinate(const Box& box, const Unit& u, int axis) {
+static double placedCoordinate(const Box& box, const Unit& u, int axis) {
 	const math::Interval& span = box.axes[axis];
 	return span.lower + (span.upper - span.lower) * u[std::size_t(axis)];
 }
@@ -177,7 +177,7 @@ std::array<double, 35> fieldReadings(const PatchQuery& query) {
 	return values;
 }
 
-std::int16_t countedSteps(double value, float step) {
+static std::int16_t countedSteps(double value, float step) {
 	if (!(step > 0.0f)) {
 		return 0;
 	}
@@ -185,7 +185,7 @@ std::int16_t countedSteps(double value, float step) {
 	return std::int16_t(std::clamp(steps, double(-mostSteps), double(mostSteps)));
 }
 
-Weights solvedWeights(const std::array<double, 35>& values) {
+static Weights solvedWeights(const std::array<double, 35>& values) {
 	Weights totals = {};
 	for (std::size_t row = 0; row < bentCount; ++row) {
 		for (std::size_t column = 0; column < bentCount; ++column) {
@@ -195,7 +195,7 @@ Weights solvedWeights(const std::array<double, 35>& values) {
 	return totals;
 }
 
-Patch roundedPatch(const Weights& totals) {
+static Patch roundedPatch(const Weights& totals) {
 	double largest = 0;
 	for (const double total : totals) {
 		largest = std::max(largest, std::abs(total));
@@ -214,11 +214,11 @@ Patch roundedPatch(const Weights& totals) {
 	return patch;
 }
 
-double patchValueAt(const Patch& patch, const Unit& u) {
+static double patchValueAt(const Patch& patch, const Unit& u) {
 	return patchValue(patch, u.data());
 }
 
-double strayOf(const Patch& patch, const std::array<double, 35>& values) {
+static double strayOf(const Patch& patch, const std::array<double, 35>& values) {
 	double stray = 0;
 	for (std::size_t k = 0; k < watchCount; ++k) {
 		stray = std::max(stray, std::abs(values[bentCount + k] - patchValueAt(patch, watchers()[k])));
@@ -238,7 +238,7 @@ Fitted fitPatch(const PatchQuery& query) {
 	return fittedTo(fieldReadings(query));
 }
 
-double joinedStray(const SeamFit& fit, const std::array<double, 35>& whole, bool larger) {
+static double joinedStray(const SeamFit& fit, const std::array<double, 35>& whole, bool larger) {
 	double stray = 0;
 	for (std::size_t k = 0; k < watchCount; ++k) {
 		const double left  = patchValueAt(fit.left, watchers()[k]);
@@ -282,11 +282,11 @@ double patchValue(const Patch& patch, const double* u) {
 	return total;
 }
 
-double& gridAt(Grid& grid, const std::array<int, 3>& at) {
+static double& gridAt(Grid& grid, const std::array<int, 3>& at) {
 	return grid[std::size_t(at[0])][std::size_t(at[1])][std::size_t(at[2])];
 }
 
-std::array<int, 3> gridIndex(int axis, int step, const std::array<int, 2>& across) {
+static std::array<int, 3> gridIndex(int axis, int step, const std::array<int, 2>& across) {
 	switch (axis) {
 		case 0: return { step, across[0], across[1] };
 		case 1: return { across[0], step, across[1] };
@@ -294,7 +294,7 @@ std::array<int, 3> gridIndex(int axis, int step, const std::array<int, 2>& acros
 	}
 }
 
-void bernsteinAlong(Grid& grid, int axis) {
+static void bernsteinAlong(Grid& grid, int axis) {
 	for (int first = 0; first < 3; ++first) {
 		for (int second = 0; second < 3; ++second) {
 			double& a0      = gridAt(grid, gridIndex(axis, 0, { first, second }));
@@ -346,11 +346,11 @@ math::Interval patchNet(const Patch& patch) {
 	return triquadraticNet(patchTriquadratic(patch));
 }
 
-std::uint32_t floatWord(float value) {
+static std::uint32_t floatWord(float value) {
 	return std::bit_cast<std::uint32_t>(value);
 }
 
-std::uint32_t stepsWord(const Patch& patch, int first) {
+static std::uint32_t stepsWord(const Patch& patch, int first) {
 	const std::uint16_t a = std::uint16_t(countedSteps(double(patch.weights[first]), patch.step));
 	const std::uint16_t b = std::uint16_t(countedSteps(double(patch.weights[first + 1]), patch.step));
 	return std::uint32_t(a) | (std::uint32_t(b) << 16);
@@ -366,7 +366,7 @@ std::vector<std::uint32_t> patchWords(const Patch& patch) {
 	return words;
 }
 
-float wordSteps(std::uint32_t word, int half, float step) {
+static float wordSteps(std::uint32_t word, int half, float step) {
 	const std::int16_t steps = std::bit_cast<std::int16_t>(std::uint16_t(word >> (16 * half)));
 	return float(steps) * step;
 }

@@ -92,16 +92,16 @@ struct GenericRun {
 	std::vector<std::string> flags;
 };
 
-std::string genericPath(const std::string& name) {
+static std::string genericPath(const std::string& name) {
 	const char* directory = std::getenv("TMPDIR");
 	return std::string(directory ? directory : "/tmp") + "/kodanuki_generic_" + name;
 }
 
-std::vector<std::string> referenceUses() {
+static std::vector<std::string> referenceUses() {
 	return { "geometry=sphere_trace", "execution=single", "stopping=fixed_count", "detail=none", "build=none", "strategy=none", "sampler=none", "observer=none" };
 }
 
-Image readPfm(const std::string& path) {
+static Image readPfm(const std::string& path) {
 	std::ifstream in(path, std::ios::binary);
 	std::string magic;
 	int width    = 0;
@@ -114,7 +114,7 @@ Image readPfm(const std::string& path) {
 	return image;
 }
 
-std::vector<std::string> runWords(const GenericRun& run, int seed) {
+static std::vector<std::string> runWords(const GenericRun& run, int seed) {
 	std::vector<std::string> words = { "kodanuki_tests", genericPath("scene.sdf"), "--seed", std::to_string(seed), "--threads", "4" };
 	for (const std::string& use : referenceUses()) {
 		words.insert(words.end(), { "--use", use });
@@ -126,7 +126,7 @@ std::vector<std::string> runWords(const GenericRun& run, int seed) {
 	return words;
 }
 
-void drawnRun(const GenericRun& run, int seed) {
+static void drawnRun(const GenericRun& run, int seed) {
 	std::vector<std::string> words = runWords(run, seed);
 	std::vector<char*> values      = wordValues(words);
 	const CommandLine arguments    = {
@@ -139,20 +139,20 @@ void drawnRun(const GenericRun& run, int seed) {
 	runFrames(renderer);
 }
 
-Image stillOf(const GenericRun& run, int seed) {
+static Image stillOf(const GenericRun& run, int seed) {
 	GenericRun still = run;
 	still.flags.insert(still.flags.end(), { "--out", genericPath("image.ppm"), "--pfm", genericPath("image.pfm") });
 	drawnRun(still, seed);
 	return readPfm(genericPath("image.pfm"));
 }
 
-bool finiteImage(const Image& image) {
+static bool finiteImage(const Image& image) {
 	return !image.rgb.empty() && std::all_of(image.rgb.begin(), image.rgb.end(), [](float value) {
 		return std::isfinite(value);
 	});
 }
 
-GenericSpread spreadOf(const Image& a, const Image& b) {
+static GenericSpread spreadOf(const Image& a, const Image& b) {
 	GenericSpread spread = {
 		.mean     = { 0, 0, 0 },
 		.variance = { 0, 0, 0 },
@@ -167,11 +167,11 @@ GenericSpread spreadOf(const Image& a, const Image& b) {
 	return spread;
 }
 
-GenericSpread stillSpread(const GenericRun& run) {
+static GenericSpread stillSpread(const GenericRun& run) {
 	return spreadOf(stillOf(run, 1), stillOf(run, 2));
 }
 
-double farthestErrors(const GenericSpread& a, const GenericSpread& b) {
+static double farthestErrors(const GenericSpread& a, const GenericSpread& b) {
 	double farthest = 0;
 	for (int c = 0; c < 3; ++c) {
 		const double error = std::sqrt(a.variance[c] + b.variance[c]) + 1e-9;
@@ -181,11 +181,11 @@ double farthestErrors(const GenericSpread& a, const GenericSpread& b) {
 	return farthest;
 }
 
-bool sameMeans(const GenericSpread& a, const GenericSpread& b) {
+static bool sameMeans(const GenericSpread& a, const GenericSpread& b) {
 	return a.mean == b.mean;
 }
 
-void checkAgrees(const char* what, const GenericSpread& on, const GenericSpread& base) {
+static void checkAgrees(const char* what, const GenericSpread& on, const GenericSpread& base) {
 	const double errors = farthestErrors(on, base);
 	std::printf("generic %s: means %.4f %.4f %.4f against %.4f %.4f %.4f, %.2f standard errors apart\n", what, on.mean[0], on.mean[1], on.mean[2], base.mean[0], base.mean[1], base.mean[2], errors);
 	check(errors <= genericErrors, what);
@@ -196,20 +196,20 @@ struct GenericSets {
 	GenericSpread tree;
 };
 
-void checkExecutionPoint(const GenericSets& sets) {
+static void checkExecutionPoint(const GenericSets& sets) {
 	checkAgrees("Execution: execution/packets keeps the mean of the reference set with geometry/tree", stillSpread(GenericRun { .uses = { "geometry=tree", "execution=packets" }, .flags = {} }), sets.tree);
 }
 
-void checkChanged(const char* what, const GenericSpread& on, const GenericSpread& base) {
+static void checkChanged(const char* what, const GenericSpread& on, const GenericSpread& base) {
 	checkAgrees(what, on, base);
 	check(!sameMeans(on, base), "a Stopping, Sampler or Strategy plugin changes the frame it is compared on");
 }
 
-void checkStoppingPoint(const GenericSets& sets) {
+static void checkStoppingPoint(const GenericSets& sets) {
 	checkChanged("Stopping: stopping/confidence_interval keeps the mean of the reference set", stillSpread(GenericRun { .uses = { "stopping=confidence_interval" }, .flags = {} }), sets.reference);
 }
 
-void checkSamplerPoint(const GenericSets& sets) {
+static void checkSamplerPoint(const GenericSets& sets) {
 	for (const std::string member : { "sobol", "highlight_guide", "each_lamp_first", "sky_map" }) {
 		const std::string what = "Sampler: sampler/" + member + " keeps the mean of the reference set";
 		checkChanged(what.c_str(), stillSpread(GenericRun { .uses = { "sampler=" + member }, .flags = {} }), sets.reference);
@@ -217,15 +217,15 @@ void checkSamplerPoint(const GenericSets& sets) {
 	checkChanged("Sampler: sampler/glowing_surfaces keeps the mean of the reference set with geometry/tree", stillSpread(GenericRun { .uses = { "geometry=tree", "sampler=glowing_surfaces" }, .flags = {} }), sets.tree);
 }
 
-void checkStrategyPoint(const GenericSets& sets) {
+static void checkStrategyPoint(const GenericSets& sets) {
 	checkChanged("Strategy: strategy/join keeps the mean of the reference set with geometry/tree and sampler/toward_mirrors", stillSpread(GenericRun { .uses = { "geometry=tree", "sampler=toward_mirrors", "strategy=join" }, .flags = {} }), sets.tree);
 }
 
-void checkGeometryImage(const GenericSets& sets) {
+static void checkGeometryImage(const GenericSets& sets) {
 	checkAgrees("Geometry: geometry/tree keeps the mean of the reference set", sets.tree, sets.reference);
 }
 
-Image lastClipFrame(int frames, int seed) {
+static Image lastClipFrame(int frames, int seed) {
 	std::ofstream(genericPath("scene.sdf")) << genericText << "\nclip {\n\tduration = " << frames << ";\n\trate     = 1;\n}\n";
 	const GenericRun run = {
 		.uses  = {},
@@ -238,7 +238,7 @@ Image lastClipFrame(int frames, int seed) {
 	return readPfm(genericPath("frames") + name);
 }
 
-void checkClipContinues() {
+static void checkClipContinues() {
 	constexpr int frames        = 16;
 	const GenericSpread clipped = spreadOf(lastClipFrame(frames, 1), lastClipFrame(frames, 2));
 	const GenericSpread still   = stillSpread(GenericRun { .uses = {}, .flags = { "--samples", std::to_string(frames) } });
@@ -246,12 +246,12 @@ void checkClipContinues() {
 	check(sameMeans(clipped, still), "Clip: each frame of an unchanged clip continues every pixel's estimate, so its last frame of 16 is the still of 16 samples");
 }
 
-void checkBiasedRun(const std::string& name) {
+static void checkBiasedRun(const std::string& name) {
 	const std::string what = "Biased: " + name + " runs and its frame stays finite";
 	check(finiteImage(stillOf(GenericRun { .uses = {}, .flags = {} }, 1)), what.c_str());
 }
 
-void checkBiasedPlugins() {
+static void checkBiasedPlugins() {
 	for (const Plugin& plugin : everyPlugin()) {
 		if (plugin.effect == Effect::Biased) {
 			checkBiasedRun(plugin.name);
@@ -269,7 +269,7 @@ struct GenericHits {
 	std::size_t apart;
 };
 
-std::vector<Ray> genericRays(const SceneFile& file) {
+static std::vector<Ray> genericRays(const SceneFile& file) {
 	const Lens lens = lensOf(file.shot.camera, file.shot.render);
 	std::vector<Ray> rays;
 	std::mt19937 random(5);
@@ -280,7 +280,7 @@ std::vector<Ray> genericRays(const SceneFile& file) {
 	return rays;
 }
 
-void scoredRay(GenericHits& score, const Geometry& tree, const Geometry& traced, const Ray& ray) {
+static void scoredRay(GenericHits& score, const Geometry& tree, const Geometry& traced, const Ray& ray) {
 	const Hit a = intersect(tree, ray);
 	const Hit b = intersect(traced, ray);
 	score.rays += 1;
@@ -290,7 +290,7 @@ void scoredRay(GenericHits& score, const Geometry& tree, const Geometry& traced,
 	score.apart += neither || (both && std::abs(a.distance - b.distance) <= 2e-3) ? 0 : 1;
 }
 
-GenericHits hitScore(const SceneFile& file, const TestTree& tree) {
+static GenericHits hitScore(const SceneFile& file, const TestTree& tree) {
 	const Geometry built    = treeGeometry(file.scene, tree.tree);
 	const SphereWorld world = openWorld(file.scene);
 	const Geometry traced   = sphereGeometry(file.scene, treeOf(built).region, world);
@@ -301,13 +301,13 @@ GenericHits hitScore(const SceneFile& file, const TestTree& tree) {
 	return score;
 }
 
-void checkHits(const std::string& what, const SceneFile& file, const TestTree& tree) {
+static void checkHits(const std::string& what, const SceneFile& file, const TestTree& tree) {
 	const GenericHits score = hitScore(file, tree);
 	std::printf("generic Geometry %s: %zu of %zu rays hit, %zu apart from sphere tracing\n", what.c_str(), score.hits, score.rays, score.apart);
 	check(score.hits > score.rays / 2 && score.apart * 500 <= score.rays, ("Geometry: geometry/tree with " + what + " meets what sphere tracing meets, within the tolerance").c_str());
 }
 
-TestTree detailedTree(const SceneFile& file, const std::vector<DetailMember>& members) {
+static TestTree detailedTree(const SceneFile& file, const std::vector<DetailMember>& members) {
 	const ObjectBoxes boxes = objectBoxes(file.scene, 4);
 	const Region region     = boxedRegion(boxes.boxes, file.shot);
 	const Detail detail     = testDetail(file, region, members);
@@ -336,7 +336,7 @@ TestTree detailedTree(const SceneFile& file, const std::vector<DetailMember>& me
 	};
 }
 
-void checkGeometryPoint() {
+static void checkGeometryPoint() {
 	SceneFile file          = sceneOrExit(genericPath("scene.sdf"));
 	file.shot.render.width  = 320;
 	file.shot.render.height = 200;
@@ -357,7 +357,7 @@ struct ConfigPlugin {
 	bool on;
 };
 
-std::vector<ConfigPlugin> configPlugins(const std::filesystem::path& path) {
+static std::vector<ConfigPlugin> configPlugins(const std::filesystem::path& path) {
 	std::ifstream in(path);
 	std::vector<ConfigPlugin> named;
 	std::string line;
@@ -370,27 +370,27 @@ std::vector<ConfigPlugin> configPlugins(const std::filesystem::path& path) {
 	return named;
 }
 
-bool namedIn(const std::vector<ConfigPlugin>& named, const std::string& name) {
+static bool namedIn(const std::vector<ConfigPlugin>& named, const std::string& name) {
 	return std::any_of(named.begin(), named.end(), [&](const ConfigPlugin& one) {
 		return one.name == name;
 	});
 }
 
-bool onWith(const std::vector<ConfigPlugin>& named, bool (*refused)(const Plugin& plugin)) {
+static bool onWith(const std::vector<ConfigPlugin>& named, bool (*refused)(const Plugin& plugin)) {
 	return std::any_of(named.begin(), named.end(), [&](const ConfigPlugin& one) {
 		return one.on && pluginBuilt(one.name) && refused(pluginNamed(one.name));
 	});
 }
 
-bool biased(const Plugin& plugin) {
+static bool biased(const Plugin& plugin) {
 	return plugin.effect == Effect::Biased;
 }
 
-bool preparing(const Plugin& plugin) {
+static bool preparing(const Plugin& plugin) {
 	return plugin.hooks.prepareFrame != nullptr;
 }
 
-void checkConfig(const std::filesystem::path& path) {
+static void checkConfig(const std::filesystem::path& path) {
 	const std::vector<ConfigPlugin> named = configPlugins(path);
 	const std::string name                = path.filename().string();
 	for (const Plugin& plugin : everyPlugin()) {
@@ -404,7 +404,7 @@ void checkConfig(const std::filesystem::path& path) {
 	}
 }
 
-void checkConfigs() {
+static void checkConfigs() {
 	const std::filesystem::path configs = "target/configs";
 	check(std::filesystem::is_regular_file(configs / "reference.toml"), "the tests run in the repository, which holds target/configs/reference.toml");
 	for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(configs)) {

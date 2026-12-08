@@ -232,15 +232,6 @@ template <typename T>
 T evaluateKept(const KeptSteps& kept, const Inputs<T>& inputs, std::vector<T>& registers);
 
 /**
- * Return the step a rerouted step stands for, or the step itself where
- * it is not rerouted.
- *
- * @param kept The program and the steps it keeps.
- * @param step The step.
- */
-std::uint32_t reroutedStep(const KeptSteps& kept, std::uint32_t step);
-
-/**
  * Find where a program's value comes from over its kept steps, given the
  * registers of every kept step at the point, as sourceOf does, passing
  * over every rerouted step to the one it stands for. Only the registers'

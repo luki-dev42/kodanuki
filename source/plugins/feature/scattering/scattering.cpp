@@ -4,7 +4,7 @@
 
 namespace kodanuki {
 
-bool scatters(const Material& material) {
+static bool scatters(const Material& material) {
 	return material.kind == MaterialKind::Glass && material.scatter > 0;
 }
 

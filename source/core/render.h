@@ -187,8 +187,9 @@ int runFrames(Renderer& renderer);
 
 /**
  * Set the frame's time and take the scene at it: a file that read
- * `time` is evaluated again where the time differs from the frame's
- * (sceneTaken()); one that did not stays as it is. A scene whose
+ * `time` is evaluated again where the time differs from the frame's,
+ * and what differs from the scene before (its lights, looks and
+ * shapes) joins the frame's change; one that did not stays as it is. A scene whose
  * `render` or `clip` differs from the frame before's stops the run with
  * an error, as does an error of the file at that time. The core times
  * the evaluation as its step Evaluate.
@@ -197,20 +198,6 @@ int runFrames(Renderer& renderer);
  * @param time The time, in seconds.
  */
 void sceneAt(Renderer& renderer, double time);
-
-/**
- * Take a scene evaluated anew as the renderer's, adding to the frame's
- * change what differs from the scene before, part by part: Lights,
- * Looks and Shapes. The shapes are kept where they are the same, so the
- * world built of them stays valid; their tiles blocks are then the new
- * scene's, which make the same tiles where the tiles read so far
- * (sameShapes()), and the new scene takes over what the tiles gathered
- * (carriedTiles()).
- *
- * @param renderer The renderer.
- * @param next The scene, the command line's settings applied.
- */
-void sceneTaken(Renderer& renderer, SceneFile next);
 
 /**
  * Return a plugin's state, null where it keeps none.

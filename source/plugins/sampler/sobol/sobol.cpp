@@ -5,7 +5,7 @@
 
 namespace kodanuki {
 
-std::uint32_t stirred(std::uint32_t value) {
+static std::uint32_t stirred(std::uint32_t value) {
 	value ^= value >> 16;
 	value *= 0x7FEB352DU;
 	value ^= value >> 15;
@@ -13,7 +13,7 @@ std::uint32_t stirred(std::uint32_t value) {
 	return value ^ (value >> 16);
 }
 
-std::uint32_t reversedBits(std::uint32_t value) {
+static std::uint32_t reversedBits(std::uint32_t value) {
 	value = (value << 16) | (value >> 16);
 	value = ((value & 0x00FF00FFU) << 8) | ((value & 0xFF00FF00U) >> 8);
 	value = ((value & 0x0F0F0F0FU) << 4) | ((value & 0xF0F0F0F0U) >> 4);
@@ -21,14 +21,14 @@ std::uint32_t reversedBits(std::uint32_t value) {
 	return ((value & 0x55555555U) << 1) | ((value & 0xAAAAAAAAU) >> 1);
 }
 
-std::uint32_t reversedSixteen(std::uint32_t value) {
+static std::uint32_t reversedSixteen(std::uint32_t value) {
 	value = ((value & 0x00FFU) << 8) | ((value & 0xFF00U) >> 8);
 	value = ((value & 0x0F0FU) << 4) | ((value & 0xF0F0U) >> 4);
 	value = ((value & 0x3333U) << 2) | ((value & 0xCCCCU) >> 2);
 	return ((value & 0x5555U) << 1) | ((value & 0xAAAAU) >> 1);
 }
 
-std::uint32_t laineKarras(std::uint32_t value, std::uint32_t seed) {
+static std::uint32_t laineKarras(std::uint32_t value, std::uint32_t seed) {
 	value += seed;
 	value ^= value * 0x6C50B47CU;
 	value ^= value * 0xB82F1E52U;
@@ -36,7 +36,7 @@ std::uint32_t laineKarras(std::uint32_t value, std::uint32_t seed) {
 	return value ^ (value * 0x8D22F6E6U);
 }
 
-std::uint32_t shuffledIndex(std::uint32_t index, std::uint32_t seed) {
+static std::uint32_t shuffledIndex(std::uint32_t index, std::uint32_t seed) {
 	return reversedSixteen(laineKarras(reversedSixteen(index & 0xFFFFU), seed) & 0xFFFFU);
 }
 
@@ -82,7 +82,7 @@ const std::array<SobolRule, sobolDimensions> sobolRules = { {
 	{ 7, 31, { 1, 1, 7, 13, 1, 19, 1 } },
 } };
 
-std::uint32_t nextDirection(const SobolRule& rule, const SobolColumns& numbers, int bit) {
+static std::uint32_t nextDirection(const SobolRule& rule, const SobolColumns& numbers, int bit) {
 	const int degree     = rule.degree;
 	std::uint32_t number = numbers[std::size_t(bit - degree)] ^ (numbers[std::size_t(bit - degree)] << degree);
 	for (int k = 1; k < degree; ++k) {
@@ -92,7 +92,7 @@ std::uint32_t nextDirection(const SobolRule& rule, const SobolColumns& numbers, 
 	return number;
 }
 
-SobolColumns directionNumbers(const SobolRule& rule) {
+static SobolColumns directionNumbers(const SobolRule& rule) {
 	SobolColumns numbers = {};
 	for (int bit = 0; bit < sobolBits; ++bit) {
 		const bool given          = rule.degree == 0 || bit < rule.degree;
@@ -101,7 +101,7 @@ SobolColumns directionNumbers(const SobolRule& rule) {
 	return numbers;
 }
 
-std::uint32_t placedBits(const SobolColumns& numbers, std::uint32_t place) {
+static std::uint32_t placedBits(const SobolColumns& numbers, std::uint32_t place) {
 	std::uint32_t value = 0;
 	for (int bit = 0; bit < sobolBits; ++bit) {
 		const std::uint32_t column = reversedBits(numbers[std::size_t(bit)] << (31 - bit));
@@ -110,7 +110,7 @@ std::uint32_t placedBits(const SobolColumns& numbers, std::uint32_t place) {
 	return value;
 }
 
-SobolTable builtTable() {
+static SobolTable builtTable() {
 	SobolTable table = {};
 	for (std::size_t dimension = 0; dimension < sobolDimensions; ++dimension) {
 		const SobolColumns numbers = directionNumbers(sobolRules[dimension]);
@@ -122,21 +122,21 @@ SobolTable builtTable() {
 	return table;
 }
 
-const SobolTable& sobolTable() {
+static const SobolTable& sobolTable() {
 	static const SobolTable table = builtTable();
 	return table;
 }
 
-std::uint32_t pairPlace(const math::Key& key) {
+static std::uint32_t pairPlace(const math::Key& key) {
 	const std::uint32_t own = key.coordinate < sharedCoordinates ? 0U : 0x68E31DA4U;
 	return shuffledIndex(std::uint32_t(key.index), stirred(std::uint32_t(key.stream >> 32) + own));
 }
 
-std::uint64_t sequenceDimension(std::uint64_t coordinate) {
+static std::uint64_t sequenceDimension(std::uint64_t coordinate) {
 	return coordinate < sharedCoordinates ? coordinate : coordinate - sharedCoordinates;
 }
 
-double placedNumber(const math::Key& key, std::uint32_t place) {
+static double placedNumber(const math::Key& key, std::uint32_t place) {
 	const std::uint32_t scramble  = std::uint32_t(key.stream >> 32);
 	const std::uint32_t dimension = std::uint32_t(key.coordinate);
 	const std::uint32_t seed      = stirred(scramble + dimension * 0xA136AAADU + 0x2545F491U);

@@ -8,7 +8,7 @@
 
 namespace kodanuki {
 
-void guideSurveyPrepared(Renderer& renderer) {
+static void guideSurveyPrepared(Renderer& renderer) {
 	const GuideFrame frame = {
 		.tracing = tracingOf(renderer.drawing.transported.get()),
 		.tunings = defaultGuideTunings(),
@@ -21,7 +21,7 @@ void guideSurveyPrepared(Renderer& renderer) {
 	highlightGuidesState(renderer.history.states) = std::move(guides);
 }
 
-Hooks guideSurveyPreparedHooks() {
+static Hooks guideSurveyPreparedHooks() {
 	Hooks hooks        = noHooks();
 	hooks.prepareFrame = guideSurveyPrepared;
 	return hooks;

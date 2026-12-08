@@ -14,7 +14,7 @@ namespace kodanuki {
 
 static_assert(sizeof(PackedNode) == 32, "a packed node is half a cache line");
 
-std::uint64_t slotBit(int slot) {
+static std::uint64_t slotBit(int slot) {
 	return std::uint64_t(1) << slot;
 }
 
@@ -24,7 +24,7 @@ CellKind slotKind(const PackedNode& node, int slot) {
 	return CellKind(low | (high << 1));
 }
 
-std::uint64_t kindMask(const PackedNode& node, CellKind kind) {
+static std::uint64_t kindMask(const PackedNode& node, CellKind kind) {
 	switch (kind) {
 		case CellKind::Empty: return ~(node.lowerKinds | node.upperKinds);
 		case CellKind::Filled: return node.lowerKinds & ~node.upperKinds;
@@ -35,7 +35,7 @@ std::uint64_t kindMask(const PackedNode& node, CellKind kind) {
 	return 0;
 }
 
-std::uint32_t kindBase(const PackedNode& node, CellKind kind) {
+static std::uint32_t kindBase(const PackedNode& node, CellKind kind) {
 	switch (kind) {
 		case CellKind::Filled: return node.firstSolid;
 		case CellKind::Surface: return node.firstSurface;
@@ -87,7 +87,7 @@ FaceKind faceKind(const RunHeader& header, std::uint32_t face) {
 	return plane ? FaceKind::Plane : FaceKind::Quadric;
 }
 
-std::uint32_t bareWordCount(FaceKind kind, const std::uint32_t* words) {
+static std::uint32_t bareWordCount(FaceKind kind, const std::uint32_t* words) {
 	switch (kind) {
 		case FaceKind::Plane: return 4;
 		case FaceKind::Quadric: return 10;
@@ -132,7 +132,7 @@ double loosenedOf(const SurfaceLeaf& leaf) {
 	return double(std::bit_cast<float>(std::uint32_t(leaf.loosened) << 16));
 }
 
-TreeStats emptyStats() {
+static TreeStats emptyStats() {
 	return TreeStats {
 		.nodes     = 0,
 		.cells     = 1,
@@ -153,9 +153,9 @@ struct Counting {
 	TreeStats& stats;
 };
 
-void countBranch(const Counting& counting, std::uint32_t node);
+static void countBranch(const Counting& counting, std::uint32_t node);
 
-void countCell(const Counting& counting, const PackedNode& node, int slot) {
+static void countCell(const Counting& counting, const PackedNode& node, int slot) {
 	const CellKind kind = slotKind(node, slot);
 	counting.stats.empty += kind == CellKind::Empty ? 1 : 0;
 	if (kind == CellKind::Branch) {
@@ -163,7 +163,7 @@ void countCell(const Counting& counting, const PackedNode& node, int slot) {
 	}
 }
 
-void countNode(const Counting& counting, const PackedNode& node) {
+static void countNode(const Counting& counting, const PackedNode& node) {
 	counting.stats.branches += 1;
 	counting.stats.cells += 8;
 	for (int child = 0; child < 8; ++child) {
@@ -179,14 +179,14 @@ void countNode(const Counting& counting, const PackedNode& node) {
 	}
 }
 
-void countBranch(const Counting& counting, std::uint32_t node) {
+static void countBranch(const Counting& counting, std::uint32_t node) {
 	const std::uint32_t standing = standingNode(counting.tree, node);
 	if (standing != noNode) {
 		countNode(counting, counting.tree.nodes[standing]);
 	}
 }
 
-void countRun(const Tree& tree, const SurfaceLeaf& leaf, TreeStats& stats) {
+static void countRun(const Tree& tree, const SurfaceLeaf& leaf, TreeStats& stats) {
 	const RunHeader header = runHeader(tree.runs[leaf.run]);
 	for (std::uint32_t face = 0; face < header.count; ++face) {
 		stats.faces[std::size_t(faceKind(header, face))] += 1;
@@ -196,11 +196,11 @@ void countRun(const Tree& tree, const SurfaceLeaf& leaf, TreeStats& stats) {
 	stats.floors += leaf.kind == LeafKind::Floor ? 1 : 0;
 }
 
-std::size_t cutBytes(const Tree& tree) {
+static std::size_t cutBytes(const Tree& tree) {
 	return tree.cuts.size() * sizeof(ProgramCut) + tree.cutSteps.size() * sizeof(std::uint16_t);
 }
 
-double treeMegabytes(const Tree& tree) {
+static double treeMegabytes(const Tree& tree) {
 	const std::size_t bytes = tree.nodes.size() * sizeof(PackedNode) + tree.surfaces.size() * sizeof(SurfaceLeaf) + tree.solids.size() * sizeof(SolidLeaf) + tree.runs.size() * sizeof(std::uint32_t) + tree.lists.size() * sizeof(ProgramList) + tree.references.size() * sizeof(ProgramReference) + cutBytes(tree);
 	return double(bytes) / (1024.0 * 1024.0);
 }
@@ -227,7 +227,7 @@ TreeStats treeStats(const Tree& tree) {
 	return stats;
 }
 
-PlacedLeaf childLeaf(const PlacedLeaf& parent, const CellEntry& entry, int octant) {
+static PlacedLeaf childLeaf(const PlacedLeaf& parent, const CellEntry& entry, int octant) {
 	return PlacedLeaf {
 		.entry = entry,
 		.level = parent.level + 1,
@@ -235,7 +235,7 @@ PlacedLeaf childLeaf(const PlacedLeaf& parent, const CellEntry& entry, int octan
 	};
 }
 
-CellEntry entryAt(const PackedNode& node, int slot) {
+static CellEntry entryAt(const PackedNode& node, int slot) {
 	const CellKind kind = slotKind(node, slot);
 	return CellEntry {
 		.kind    = kind,
@@ -243,9 +243,9 @@ CellEntry entryAt(const PackedNode& node, int slot) {
 	};
 }
 
-void placeLeaf(const Tree& tree, const PlacedLeaf& leaf, std::vector<PlacedLeaf>& placed);
+static void placeLeaf(const Tree& tree, const PlacedLeaf& leaf, std::vector<PlacedLeaf>& placed);
 
-void placeNode(const Tree& tree, const PlacedLeaf& branch, std::vector<PlacedLeaf>& placed) {
+static void placeNode(const Tree& tree, const PlacedLeaf& branch, std::vector<PlacedLeaf>& placed) {
 	const std::uint32_t standing = standingNode(tree, branch.entry.payload);
 	if (standing == noNode) {
 		return;
@@ -263,7 +263,7 @@ void placeNode(const Tree& tree, const PlacedLeaf& branch, std::vector<PlacedLea
 	}
 }
 
-void placeLeaf(const Tree& tree, const PlacedLeaf& leaf, std::vector<PlacedLeaf>& placed) {
+static void placeLeaf(const Tree& tree, const PlacedLeaf& leaf, std::vector<PlacedLeaf>& placed) {
 	switch (leaf.entry.kind) {
 		case CellKind::Branch: placeNode(tree, leaf, placed); return;
 		case CellKind::Surface:

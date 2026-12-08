@@ -42,7 +42,7 @@ Tops noTops() {
 	};
 }
 
-std::array<std::uint64_t, 3> treeKey(const Tree& tree) {
+static std::array<std::uint64_t, 3> treeKey(const Tree& tree) {
 	const Growth& growth  = *tree.growth;
 	const HeldTiles& held = growth.tiles;
 	return { held.evaluated, held.numbers.size() + (held.keptBounds.size() << 32), growth.slots.size() };
@@ -52,11 +52,11 @@ bool topsChanged(const Tops& tops, const Tree& tree) {
 	return tops.key != treeKey(tree) || tops.size != topsSize;
 }
 
-int columnOf(const Tops& tops, double value, int axis) {
+static int columnOf(const Tops& tops, double value, int axis) {
 	return int(std::clamp(std::floor((value - tops.lower[axis]) / tops.cell), -1.0, double(tops.size)));
 }
 
-Columns columnsOf(const Tops& tops, const Raised& raised) {
+static Columns columnsOf(const Tops& tops, const Raised& raised) {
 	const Box& box = raised.box;
 	return Columns {
 		.x0 = std::max(0, columnOf(tops, std::max(box.axes[0].lower, -farthest), 0) - raised.widened),
@@ -66,7 +66,7 @@ Columns columnsOf(const Tops& tops, const Raised& raised) {
 	};
 }
 
-void raiseColumns(Tops& tops, const Raised& raised) {
+static void raiseColumns(Tops& tops, const Raised& raised) {
 	const Box& box = raised.box;
 	if (!(box.axes[0].upper >= box.axes[0].lower) || !(box.axes[1].upper >= box.axes[1].lower)) {
 		return;
@@ -80,7 +80,7 @@ void raiseColumns(Tops& tops, const Raised& raised) {
 	}
 }
 
-void raiseObject(Tops& tops, const Box& box, double ceiling) {
+static void raiseObject(Tops& tops, const Box& box, double ceiling) {
 	if (box.axes[2].upper < box.axes[2].lower) {
 		return;
 	}
@@ -92,7 +92,7 @@ void raiseObject(Tops& tops, const Box& box, double ceiling) {
 	raiseColumns(tops, raised);
 }
 
-void raiseSceneObjects(Tops& tops, const Tree& tree, double ceiling) {
+static void raiseSceneObjects(Tops& tops, const Tree& tree, double ceiling) {
 	const Growth& growth = *tree.growth;
 	for (std::size_t slot = 0; slot < growth.slots.size() && slot < growth.boxes.boxes.size(); ++slot) {
 		const ObjectSlot& object = growth.slots[slot];
@@ -103,7 +103,7 @@ void raiseSceneObjects(Tops& tops, const Tree& tree, double ceiling) {
 	}
 }
 
-void raiseHeldTiles(Tops& tops, const Tree& tree, double ceiling) {
+static void raiseHeldTiles(Tops& tops, const Tree& tree, double ceiling) {
 	for (const std::unique_ptr<HeldTile>& tile : tree.growth->tiles.tiles) {
 		if (!tile || tile->state != TileState::Held) {
 			continue;
@@ -114,11 +114,11 @@ void raiseHeldTiles(Tops& tops, const Tree& tree, double ceiling) {
 	}
 }
 
-std::size_t tileIndex(const BlockTiles& tiles, const std::array<std::int64_t, 3>& at) {
+static std::size_t tileIndex(const BlockTiles& tiles, const std::array<std::int64_t, 3>& at) {
 	return std::size_t((at[2] * tiles.count[1] + at[1]) * tiles.count[0] + at[0]);
 }
 
-std::vector<std::uint8_t> ranTiles(const BlockTiles& tiles, const Tree& tree) {
+static std::vector<std::uint8_t> ranTiles(const BlockTiles& tiles, const Tree& tree) {
 	const HeldTiles& held = tree.growth->tiles;
 	std::vector<std::uint8_t> ran(std::size_t(tiles.count[0] * tiles.count[1] * tiles.count[2]), 0);
 	for (const auto& [place, number] : held.numbers) {
@@ -134,7 +134,7 @@ std::vector<std::uint8_t> ranTiles(const BlockTiles& tiles, const Tree& tree) {
 	return ran;
 }
 
-Box columnBox(const TileBlock& block, const std::array<std::int64_t, 3>& tile) {
+static Box columnBox(const TileBlock& block, const std::array<std::int64_t, 3>& tile) {
 	const math::Interval alongX = {
 		.lower = block.step[0] * double(tile[0]),
 		.upper = block.step[0] * double(tile[0] + 1),
@@ -152,7 +152,7 @@ Box columnBox(const TileBlock& block, const std::array<std::int64_t, 3>& tile) {
 	};
 }
 
-void raiseUnrunTile(Tops& tops, const BlockTiles& tiles, const Tree& tree, const std::array<std::int64_t, 3>& at) {
+static void raiseUnrunTile(Tops& tops, const BlockTiles& tiles, const Tree& tree, const std::array<std::int64_t, 3>& at) {
 	const TileBlock& block                 = tiles.block;
 	const std::array<std::int64_t, 3> tile = { at[0] + block.from[0], at[1] + block.from[1], at[2] + block.from[2] };
 	const HeldTiles& held                  = tree.growth->tiles;
@@ -172,7 +172,7 @@ void raiseUnrunTile(Tops& tops, const BlockTiles& tiles, const Tree& tree, const
 	raiseColumns(tops, raised);
 }
 
-void raiseBlock(Tops& tops, const Tree& tree, const BlockTiles& tiles) {
+static void raiseBlock(Tops& tops, const Tree& tree, const BlockTiles& tiles) {
 	const std::vector<std::uint8_t> ran = ranTiles(tiles, tree);
 	for (std::int64_t z = 0; z < tiles.count[2]; ++z) {
 		for (std::int64_t y = 0; y < tiles.count[1]; ++y) {
@@ -186,7 +186,7 @@ void raiseBlock(Tops& tops, const Tree& tree, const BlockTiles& tiles) {
 	}
 }
 
-void raiseUnrunTiles(Tops& tops, const Tree& tree, const Scene& scene) {
+static void raiseUnrunTiles(Tops& tops, const Tree& tree, const Scene& scene) {
 	for (std::size_t index = 0; index < scene.tiles.size(); ++index) {
 		const TileBlock& block = scene.tiles[index];
 		const BlockTiles tiles = {
@@ -201,11 +201,11 @@ void raiseUnrunTiles(Tops& tops, const Tree& tree, const Scene& scene) {
 	}
 }
 
-float highestOfFour(const std::vector<float>& pyramid, std::size_t at, std::size_t side) {
+static float highestOfFour(const std::vector<float>& pyramid, std::size_t at, std::size_t side) {
 	return std::max(std::max(pyramid[at], pyramid[at + 1]), std::max(pyramid[at + side], pyramid[at + side + 1]));
 }
 
-void builtPyramid(Tops& tops) {
+static void builtPyramid(Tops& tops) {
 	std::size_t offset = 0;
 	std::size_t side   = std::size_t(tops.size);
 	tops.levels        = 1;

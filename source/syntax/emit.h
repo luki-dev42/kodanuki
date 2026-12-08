@@ -48,21 +48,6 @@ struct Repetition {
 };
 
 /**
- * Run a lattice's block once and emit its shapes once per copy.
- *
- * The block runs once, so everything it draws or changes happens once
- * and every copy is alike. Its nodes are then copied for each copy but
- * the first, x fastest, then y, then z: the same programs, arguments,
- * materials and coats, every leaf's placement moved by the copy's
- * steps. The copies stand side by side: inside a shape one hard merge,
- * at the top level separate objects.
- *
- * @param evaluator The evaluator.
- * @param repetition The call, the block and the context.
- */
-void emitRepeated(Evaluator& evaluator, const Repetition& repetition);
-
-/**
  * Fail where a statement that emits shapes stands in a surface or a
  * function, which only compute.
  *

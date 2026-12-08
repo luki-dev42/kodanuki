@@ -4,7 +4,7 @@
 
 namespace kodanuki {
 
-Hooks confidenceHooks() {
+static Hooks confidenceHooks() {
 	Hooks hooks           = noHooks();
 	hooks.trialSamples    = confidenceTrial;
 	hooks.trialSplit      = confidenceTrialSplit;

@@ -35,18 +35,18 @@ struct KeyedObject {
 	std::uint32_t object;
 };
 
-std::string leastText(double least) {
+static std::string leastText(double least) {
 	char text[32];
 	std::snprintf(text, sizeof(text), "%g", least);
 	return text;
 }
 
-std::string blockText(const TileBlock& block) {
+static std::string blockText(const TileBlock& block) {
 	const Location& location = tileBlockLocation(block);
 	return *location.file + ":" + std::to_string(location.line) + ":" + std::to_string(location.column) + ": ";
 }
 
-std::string narrowStep(const TileSource& source) {
+static std::string narrowStep(const TileSource& source) {
 	for (const TileBlock& block : source.scene.tiles) {
 		if (std::min({ block.step[0], block.step[1], block.step[2] }) >= leastTileSteps * source.least) {
 			continue;
@@ -56,7 +56,7 @@ std::string narrowStep(const TileSource& source) {
 	return {};
 }
 
-bool refusedSteps(const TileSource& source) {
+static bool refusedSteps(const TileSource& source) {
 	const std::string error = narrowStep(source);
 	if (error.empty()) {
 		return false;
@@ -68,7 +68,7 @@ bool refusedSteps(const TileSource& source) {
 	return true;
 }
 
-std::array<std::int64_t, 6> blockBounds(const TileBlock& block) {
+static std::array<std::int64_t, 6> blockBounds(const TileBlock& block) {
 	return { block.from[0], block.from[1], block.from[2], block.to[0], block.to[1], block.to[2] };
 }
 
@@ -117,7 +117,7 @@ bool sameTileSteps(const HeldTiles& tiles, const Scene& scene) {
 	return true;
 }
 
-Box boundedBox(const TileBlock& block) {
+static Box boundedBox(const TileBlock& block) {
 	Box box = {};
 	for (int axis = 0; axis < 3; ++axis) {
 		box.axes[axis].lower = block.step[axis] * double(block.from[axis]);
@@ -126,7 +126,7 @@ Box boundedBox(const TileBlock& block) {
 	return box;
 }
 
-bool blockAboveTiles(const TileBlock& block, const Box& box) {
+static bool blockAboveTiles(const TileBlock& block, const Box& box) {
 	const Box bounded = boxOverlap(box, boundedBox(block));
 	for (int axis = 0; axis < 3; ++axis) {
 		if (bounded.axes[axis].upper - bounded.axes[axis].lower > tileReach * block.step[axis]) {
@@ -142,7 +142,7 @@ bool cellAboveTiles(const Scene& scene, const Box& box) {
 	});
 }
 
-TileRange metRange(const TileBlock& block, const Box& box) {
+static TileRange metRange(const TileBlock& block, const Box& box) {
 	TileRange range = {};
 	for (int axis = 0; axis < 3; ++axis) {
 		const double lowest  = std::ceil(box.axes[axis].lower / block.step[axis]) - 1;
@@ -153,7 +153,7 @@ TileRange metRange(const TileBlock& block, const Box& box) {
 	return range;
 }
 
-bool emptyRange(const TileRange& range) {
+static bool emptyRange(const TileRange& range) {
 	for (int axis = 0; axis < 3; ++axis) {
 		if (range.lowest[axis] > range.highest[axis]) {
 			return true;
@@ -168,11 +168,11 @@ bool cellBesideTiles(const Scene& scene, const Box& box) {
 	});
 }
 
-std::array<std::int64_t, 4> placeKey(const TilePlace& place) {
+static std::array<std::int64_t, 4> placeKey(const TilePlace& place) {
 	return { std::int64_t(place.block), place.index[0], place.index[1], place.index[2] };
 }
 
-Box tileBox(const TileBlock& block, const TilePlace& place) {
+static Box tileBox(const TileBlock& block, const TilePlace& place) {
 	Box box = {};
 	for (int axis = 0; axis < 3; ++axis) {
 		box.axes[axis].lower = block.step[axis] * double(place.index[axis]);
@@ -181,7 +181,7 @@ Box tileBox(const TileBlock& block, const TilePlace& place) {
 	return box;
 }
 
-void appendBlockTiles(std::vector<TilePlace>& places, std::uint32_t block, const TileRange& range) {
+static void appendBlockTiles(std::vector<TilePlace>& places, std::uint32_t block, const TileRange& range) {
 	for (std::int64_t k = range.lowest[2]; k <= range.highest[2]; ++k) {
 		for (std::int64_t j = range.lowest[1]; j <= range.highest[1]; ++j) {
 			for (std::int64_t i = range.lowest[0]; i <= range.highest[0]; ++i) {
@@ -196,7 +196,7 @@ void appendBlockTiles(std::vector<TilePlace>& places, std::uint32_t block, const
 	}
 }
 
-std::vector<TilePlace> tilesMeeting(const Scene& scene, const Box& box) {
+static std::vector<TilePlace> tilesMeeting(const Scene& scene, const Box& box) {
 	std::vector<TilePlace> places;
 	for (std::uint32_t block = 0; block < scene.tiles.size(); ++block) {
 		appendBlockTiles(places, block, metRange(scene.tiles[block], box));
@@ -204,7 +204,7 @@ std::vector<TilePlace> tilesMeeting(const Scene& scene, const Box& box) {
 	return places;
 }
 
-void toldOnce(Growth& growth, const std::string& key, const std::string& error) {
+static void toldOnce(Growth& growth, const std::string& key, const std::string& error) {
 	const std::lock_guard<std::mutex> hold(growth.lock);
 	if (!growth.tiles.forgiving) {
 		std::fprintf(stderr, "%s\n", error.c_str());
@@ -216,11 +216,11 @@ void toldOnce(Growth& growth, const std::string& key, const std::string& error) 
 	}
 }
 
-void toldError(Growth& growth, const std::string& error) {
+static void toldError(Growth& growth, const std::string& error) {
 	toldOnce(growth, error, error);
 }
 
-std::optional<KeptBound> foundBound(Growth& growth, const TilePlace& place) {
+static std::optional<KeptBound> foundBound(Growth& growth, const TilePlace& place) {
 	const std::lock_guard<std::mutex> hold(growth.lock);
 	const auto found = growth.tiles.keptBounds.find(placeKey(place));
 	if (found == growth.tiles.keptBounds.end()) {
@@ -229,9 +229,9 @@ std::optional<KeptBound> foundBound(Growth& growth, const TilePlace& place) {
 	return found->second;
 }
 
-std::uint64_t readKey(const TileBlock& block, const NotedReads& reads, const math::Vector& eye);
+static std::uint64_t readKey(const TileBlock& block, const NotedReads& reads, const math::Vector& eye);
 
-KeptBound keptOf(HeldTiles& tiles, const TileBlock& block, const TileBound& bound) {
+static KeptBound keptOf(HeldTiles& tiles, const TileBlock& block, const TileBound& bound) {
 	const NotedReads* read = &*tiles.readNames.insert(bound.reads).first;
 	block.reads->names.insert(bound.reads.names.begin(), bound.reads.names.end());
 	return KeptBound {
@@ -243,7 +243,7 @@ KeptBound keptOf(HeldTiles& tiles, const TileBlock& block, const TileBound& boun
 	};
 }
 
-KeptBound storedBound(Growth& growth, const TilePlace& place, const TileBound& bound) {
+static KeptBound storedBound(Growth& growth, const TilePlace& place, const TileBound& bound) {
 	const std::lock_guard<std::mutex> hold(growth.lock);
 	const KeptBound kept      = keptOf(growth.tiles, growth.scene.tiles[place.block], bound);
 	const auto [found, fresh] = growth.tiles.keptBounds.emplace(placeKey(place), kept);
@@ -251,11 +251,11 @@ KeptBound storedBound(Growth& growth, const TilePlace& place, const TileBound& b
 	return found->second;
 }
 
-double finestTolerance(const HeldTiles& tiles) {
+static double finestTolerance(const HeldTiles& tiles) {
 	return std::ldexp(1.0, int(std::floor(std::log2(tiles.least))));
 }
 
-KeptBound keptBound(Growth& growth, const TilePlace& place) {
+static KeptBound keptBound(Growth& growth, const TilePlace& place) {
 	if (const std::optional<KeptBound> found = foundBound(growth, place)) {
 		return *found;
 	}
@@ -266,26 +266,26 @@ KeptBound keptBound(Growth& growth, const TilePlace& place) {
 	return storedBound(growth, place, bound);
 }
 
-Box heldToBound(const Box& tile, const KeptBound& bound) {
+static Box heldToBound(const Box& tile, const KeptBound& bound) {
 	Box held           = tile;
 	held.axes[2].lower = std::max(tile.axes[2].lower, bound.low);
 	held.axes[2].upper = std::min(tile.axes[2].upper, bound.high);
 	return held.axes[2].lower > held.axes[2].upper ? nothingBox() : held;
 }
 
-Box keptTileBox(Growth& growth, const TilePlace& place) {
+static Box keptTileBox(Growth& growth, const TilePlace& place) {
 	const TileBlock& block = growth.scene.tiles[place.block];
 	const Box tile         = tileBox(block, place);
 	return boundedBlock(block) ? heldToBound(tile, keptBound(growth, place)) : tile;
 }
 
-std::string heightText(double height) {
+static std::string heightText(double height) {
 	char text[32];
 	std::snprintf(text, sizeof(text), "%g m", height);
 	return text;
 }
 
-std::string outsideText(const Box& box, const Box& held) {
+static std::string outsideText(const Box& box, const Box& held) {
 	if (box.axes[2].upper > held.axes[2].upper) {
 		return heightText(box.axes[2].upper) + " above " + heightText(held.axes[2].upper);
 	}
@@ -295,7 +295,7 @@ std::string outsideText(const Box& box, const Box& held) {
 	return {};
 }
 
-std::string reachedOutside(const std::vector<Box>& boxes, const Box& tile, const Box& held) {
+static std::string reachedOutside(const std::vector<Box>& boxes, const Box& tile, const Box& held) {
 	for (const Box& box : boxes) {
 		const Box clipped = boxOverlap(box, tile);
 		if (!boxEmpty(clipped) && !outsideText(clipped, held).empty()) {
@@ -305,7 +305,7 @@ std::string reachedOutside(const std::vector<Box>& boxes, const Box& tile, const
 	return {};
 }
 
-void checkedBound(Growth& growth, const TileBlock& block, const std::string& outside) {
+static void checkedBound(Growth& growth, const TileBlock& block, const std::string& outside) {
 	if (outside.empty()) {
 		return;
 	}
@@ -313,7 +313,7 @@ void checkedBound(Growth& growth, const TileBlock& block, const std::string& out
 	toldOnce(growth, error, error + ", " + outside);
 }
 
-std::vector<Box> boxesHeldTo(const std::vector<Box>& boxes, const Box& held) {
+static std::vector<Box> boxesHeldTo(const std::vector<Box>& boxes, const Box& held) {
 	std::vector<Box> clipped;
 	for (const Box& box : boxes) {
 		clipped.push_back(boxOverlap(box, held));
@@ -321,11 +321,11 @@ std::vector<Box> boxesHeldTo(const std::vector<Box>& boxes, const Box& held) {
 	return clipped;
 }
 
-double tileSecondsSince(std::chrono::steady_clock::time_point start) {
+static double tileSecondsSince(std::chrono::steady_clock::time_point start) {
 	return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
-double distanceToBox(const Box& box, const math::Vector& point) {
+static double distanceToBox(const Box& box, const math::Vector& point) {
 	const math::Vector nearest = {
 		std::clamp(point.x, box.axes[0].lower, box.axes[0].upper),
 		std::clamp(point.y, box.axes[1].lower, box.axes[1].upper),
@@ -334,7 +334,7 @@ double distanceToBox(const Box& box, const math::Vector& point) {
 	return math::length(nearest - point);
 }
 
-int plainLevel(double tolerance) {
+static int plainLevel(double tolerance) {
 	return int(std::floor(std::log2(tolerance)));
 }
 
@@ -347,11 +347,11 @@ int tileLevel(const HeldTiles& tiles, const Box& box, int level) {
 	return std::max(level, plainLevel(tolerance / coarserMargin));
 }
 
-Box levelBox(const Box& tile, const Box& held) {
+static Box levelBox(const Box& tile, const Box& held) {
 	return boxEmpty(held) ? tile : held;
 }
 
-RanTile ranTile(Growth& growth, const TilePlace& place, int before) {
+static RanTile ranTile(Growth& growth, const TilePlace& place, int before) {
 	const TileBlock& block                            = growth.scene.tiles[place.block];
 	const Box held                                    = keptTileBox(growth, place);
 	const int level                                   = tileLevel(growth.tiles, levelBox(tileBox(block, place), held), before);
@@ -379,14 +379,14 @@ RanTile ranTile(Growth& growth, const TilePlace& place, int before) {
 	};
 }
 
-Span noTileLeaves() {
+static Span noTileLeaves() {
 	return Span {
 		.first = 0,
 		.count = 0,
 	};
 }
 
-ObjectSlot freeObjectSlot() {
+static ObjectSlot freeObjectSlot() {
 	return ObjectSlot {
 		.key     = 0,
 		.object  = noObject,
@@ -396,7 +396,7 @@ ObjectSlot freeObjectSlot() {
 	};
 }
 
-std::uint32_t takenSlot(Growth& growth) {
+static std::uint32_t takenSlot(Growth& growth) {
 	while (!growth.tiles.freeSlots.empty()) {
 		const std::uint32_t slot = growth.tiles.freeSlots.back();
 		growth.tiles.freeSlots.pop_back();
@@ -412,13 +412,13 @@ std::uint32_t takenSlot(Growth& growth) {
 	return std::uint32_t(growth.slots.size() - 1);
 }
 
-void freedSlot(Growth& growth, std::uint32_t slot) {
+static void freedSlot(Growth& growth, std::uint32_t slot) {
 	growth.slots[slot]       = freeObjectSlot();
 	growth.boxes.boxes[slot] = nothingBox();
 	growth.tiles.freeSlots.push_back(slot);
 }
 
-std::vector<TileLeaf> tileLeafRow(const Scene& scene) {
+static std::vector<TileLeaf> tileLeafRow(const Scene& scene) {
 	std::vector<TileLeaf> row;
 	for (std::uint32_t leaf = 0; leaf < scene.leaves.size(); ++leaf) {
 		const TileLeaf held = {
@@ -431,7 +431,7 @@ std::vector<TileLeaf> tileLeafRow(const Scene& scene) {
 	return row;
 }
 
-void renumberedLeaves(std::vector<Program>& programs, std::uint32_t first) {
+static void renumberedLeaves(std::vector<Program>& programs, std::uint32_t first) {
 	for (Program& program : programs) {
 		for (Step& step : program.steps) {
 			step.leaf = step.leaf == noLeaf ? noLeaf : first + step.leaf;
@@ -439,7 +439,7 @@ void renumberedLeaves(std::vector<Program>& programs, std::uint32_t first) {
 	}
 }
 
-std::size_t programBytes(const std::vector<Program>& programs) {
+static std::size_t programBytes(const std::vector<Program>& programs) {
 	std::size_t bytes = programs.capacity() * sizeof(Program);
 	for (const Program& program : programs) {
 		bytes += program.steps.capacity() * sizeof(Step) + program.name.capacity();
@@ -447,28 +447,28 @@ std::size_t programBytes(const std::vector<Program>& programs) {
 	return bytes;
 }
 
-std::size_t sceneBytes(const Scene& scene) {
+static std::size_t sceneBytes(const Scene& scene) {
 	const std::size_t shapes = scene.leaves.capacity() * (sizeof(Leaf) + sizeof(TileLeaf)) + scene.nodes.capacity() * sizeof(Node) + scene.arguments.capacity() * sizeof(double);
 	return shapes + scene.objects.capacity() * sizeof(std::uint32_t) + programBytes(scene.programs) + programBytes(scene.objectPrograms);
 }
 
-std::size_t shapeBytes(const HeldTile& tile) {
+static std::size_t shapeBytes(const HeldTile& tile) {
 	const std::size_t objects = tile.keys.capacity() * sizeof(std::uint64_t) + tile.boxes.capacity() * sizeof(Box) + tile.slots.capacity() * sizeof(std::uint32_t);
 	return sceneBytes(tile.content.scene) + objects;
 }
 
-std::uint64_t eyeKey(const math::Vector& eye, double step) {
+static std::uint64_t eyeKey(const math::Vector& eye, double step) {
 	const math::Vector snapped = snappedEye(eye, step);
 	const std::uint64_t x      = mixedKey(noBinding, std::bit_cast<std::uint64_t>(snapped.x));
 	return mixedKey(mixedKey(x, std::bit_cast<std::uint64_t>(snapped.y)), std::bit_cast<std::uint64_t>(snapped.z));
 }
 
-std::uint64_t bindingKey(const TileBlock& block, const std::string& name) {
+static std::uint64_t bindingKey(const TileBlock& block, const std::string& name) {
 	const auto found = block.bindings.find(name);
 	return found == block.bindings.end() ? noBinding : found->second;
 }
 
-std::uint64_t readKey(const TileBlock& block, const NotedReads& reads, const math::Vector& eye) {
+static std::uint64_t readKey(const TileBlock& block, const NotedReads& reads, const math::Vector& eye) {
 	std::uint64_t key = noBinding;
 	for (const std::string& name : reads.names) {
 		key = mixedKey(key, bindingKey(block, name));
@@ -479,12 +479,12 @@ std::uint64_t readKey(const TileBlock& block, const NotedReads& reads, const mat
 	return key;
 }
 
-math::Vector tileCorner(const TileBlock& block, const TilePlace& place) {
+static math::Vector tileCorner(const TileBlock& block, const TilePlace& place) {
 	const Box box = tileBox(block, place);
 	return { box.axes[0].lower, box.axes[1].lower, box.axes[2].lower };
 }
 
-std::uint64_t bandKey(const NotedReads& reads, const math::Vector& eye, const math::Vector& corner) {
+static std::uint64_t bandKey(const NotedReads& reads, const math::Vector& eye, const math::Vector& corner) {
 	std::uint64_t key = noBinding;
 	for (const BandRead& band : reads.bands) {
 		key = mixedKey(key, bandOfRead(band, eye, corner));
@@ -492,7 +492,7 @@ std::uint64_t bandKey(const NotedReads& reads, const math::Vector& eye, const ma
 	return key;
 }
 
-void noteEyeSteps(HeldTiles& tiles, const NotedReads& reads) {
+static void noteEyeSteps(HeldTiles& tiles, const NotedReads& reads) {
 	if (reads.tolerance) {
 		tiles.eyeSteps.insert(levelEyeStep);
 	}
@@ -502,7 +502,7 @@ void noteEyeSteps(HeldTiles& tiles, const NotedReads& reads) {
 	}
 }
 
-void readBindings(HeldTiles& tiles, HeldTile& tile, const TileBlock& block) {
+static void readBindings(HeldTiles& tiles, HeldTile& tile, const TileBlock& block) {
 	tile.source  = block.source;
 	tile.reads   = &*tiles.readNames.insert(tile.content.reads).first;
 	tile.readKey = mixedKey(readKey(block, *tile.reads, tiles.eye), bandKey(*tile.reads, tiles.eye, tileCorner(block, tile.place)));
@@ -511,7 +511,7 @@ void readBindings(HeldTiles& tiles, HeldTile& tile, const TileBlock& block) {
 	tile.content.reads = noReads();
 }
 
-void placedTile(Growth& growth, std::uint32_t number, RanTile ran, const std::vector<std::uint32_t>& slots) {
+static void placedTile(Growth& growth, std::uint32_t number, RanTile ran, const std::vector<std::uint32_t>& slots) {
 	HeldTile& tile = *growth.tiles.tiles[number];
 	tile.content   = std::move(ran.content);
 	tile.keys      = ran.keys;
@@ -549,7 +549,7 @@ void placedTile(Growth& growth, std::uint32_t number, RanTile ran, const std::ve
 	}
 }
 
-std::uint32_t takenNumber(HeldTiles& tiles, const TilePlace& place) {
+static std::uint32_t takenNumber(HeldTiles& tiles, const TilePlace& place) {
 	const bool fresh           = tiles.freeNumbers.empty();
 	const std::uint32_t number = fresh ? std::uint32_t(tiles.tiles.size()) : tiles.freeNumbers.back();
 	if (fresh) {
@@ -582,7 +582,7 @@ std::uint32_t takenNumber(HeldTiles& tiles, const TilePlace& place) {
 	return number;
 }
 
-std::uint32_t claimedTile(Growth& growth, std::unique_lock<std::mutex>& hold, const TilePlace& place) {
+static std::uint32_t claimedTile(Growth& growth, std::unique_lock<std::mutex>& hold, const TilePlace& place) {
 	const auto found = growth.tiles.numbers.find(placeKey(place));
 	if (found == growth.tiles.numbers.end()) {
 		return takenNumber(growth.tiles, place);
@@ -598,7 +598,7 @@ std::uint32_t claimedTile(Growth& growth, std::unique_lock<std::mutex>& hold, co
 	return found->second;
 }
 
-const HeldTile& heldTile(Growth& growth, const TilePlace& place) {
+static const HeldTile& heldTile(Growth& growth, const TilePlace& place) {
 	std::unique_lock<std::mutex> hold(growth.lock);
 	const std::uint32_t number = claimedTile(growth, hold, place);
 	if (number == noTile) {
@@ -615,11 +615,11 @@ const HeldTile& heldTile(Growth& growth, const TilePlace& place) {
 	return tile;
 }
 
-bool tileMeetsCell(Growth& growth, const TilePlace& place, const Box& box) {
+static bool tileMeetsCell(Growth& growth, const TilePlace& place, const Box& box) {
 	return !boundedBlock(growth.scene.tiles[place.block]) || boxesMeet(keptTileBox(growth, place), box);
 }
 
-std::vector<TilePlace> placesToRun(Growth& growth, const Box& box) {
+static std::vector<TilePlace> placesToRun(Growth& growth, const Box& box) {
 	std::vector<TilePlace> places;
 	for (const TilePlace& place : tilesMeeting(growth.scene, box)) {
 		if (reachMeets(growth.reach, tileBox(growth.scene.tiles[place.block], place)) && tileMeetsCell(growth, place, box)) {
@@ -629,7 +629,7 @@ std::vector<TilePlace> placesToRun(Growth& growth, const Box& box) {
 	return places;
 }
 
-std::vector<const HeldTile*> heldTiles(Growth& growth, const std::vector<TilePlace>& places) {
+static std::vector<const HeldTile*> heldTiles(Growth& growth, const std::vector<TilePlace>& places) {
 	std::vector<const HeldTile*> held(places.size(), nullptr);
 	const int lent = growth.idle.exchange(0);
 	inParallel(1 + std::max(lent, 0), places.size(), [&](std::size_t k) {
@@ -653,7 +653,7 @@ std::vector<std::uint32_t> ranTiles(Tree& tree, const Box& box) {
 	return slots;
 }
 
-double metCount(const Scene& scene, const Box& box) {
+static double metCount(const Scene& scene, const Box& box) {
 	double count = 0;
 	for (const TileBlock& block : scene.tiles) {
 		const TileRange range = metRange(block, box);
@@ -677,18 +677,18 @@ bool cellClearOfTiles(Tree& tree, const Box& box) {
 	});
 }
 
-TilePlace keyedPlace(const std::array<std::int64_t, 4>& key) {
+static TilePlace keyedPlace(const std::array<std::int64_t, 4>& key) {
 	return TilePlace {
 		.block = std::uint32_t(key[0]),
 		.index = { key[1], key[2], key[3] },
 	};
 }
 
-bool staleBound(const KeptBound& bound, const TileBlock& block, const math::Vector& eye) {
+static bool staleBound(const KeptBound& bound, const TileBlock& block, const math::Vector& eye) {
 	return bound.source != block.source || readKey(block, *bound.reads, eye) != bound.readKey;
 }
 
-std::vector<std::array<std::int64_t, 4>> staleBounds(const Growth& growth) {
+static std::vector<std::array<std::int64_t, 4>> staleBounds(const Growth& growth) {
 	std::vector<std::array<std::int64_t, 4>> stale;
 	for (const auto& [key, bound] : growth.tiles.keptBounds) {
 		if (staleBound(bound, growth.scene.tiles[std::size_t(key[0])], growth.tiles.eye)) {
@@ -734,17 +734,17 @@ bool eyeMoved(const HeldTiles& tiles, const Reach& reach) {
 	});
 }
 
-Box heldLevelBox(const HeldTiles& tiles, const TileBlock& block, const TilePlace& place) {
+static Box heldLevelBox(const HeldTiles& tiles, const TileBlock& block, const TilePlace& place) {
 	const Box tile   = tileBox(block, place);
 	const auto found = tiles.keptBounds.find(placeKey(place));
 	return found == tiles.keptBounds.end() ? tile : levelBox(tile, heldToBound(tile, found->second));
 }
 
-bool levelMoved(const HeldTiles& tiles, const HeldTile& tile, const TileBlock& block) {
+static bool levelMoved(const HeldTiles& tiles, const HeldTile& tile, const TileBlock& block) {
 	return tile.reads->tolerance && tileLevel(tiles, heldLevelBox(tiles, block, tile.place), tile.level) != tile.level;
 }
 
-bool staleTile(const HeldTile& tile, const TileBlock& block, const HeldTiles& tiles, std::map<const NotedReads*, std::uint64_t>& keys) {
+static bool staleTile(const HeldTile& tile, const TileBlock& block, const HeldTiles& tiles, std::map<const NotedReads*, std::uint64_t>& keys) {
 	if (tile.source != block.source || levelMoved(tiles, tile, block)) {
 		return true;
 	}
@@ -754,7 +754,7 @@ bool staleTile(const HeldTile& tile, const TileBlock& block, const HeldTiles& ti
 	return mixedKey(key, bandKey(*tile.reads, tiles.eye, tileCorner(block, tile.place))) != tile.readKey;
 }
 
-std::vector<KeyedObject> keyedTileObjects(const std::vector<std::uint64_t>& keys) {
+static std::vector<KeyedObject> keyedTileObjects(const std::vector<std::uint64_t>& keys) {
 	std::vector<KeyedObject> keyed;
 	for (std::uint32_t object = 0; object < keys.size(); ++object) {
 		const KeyedObject held = {
@@ -770,7 +770,7 @@ std::vector<KeyedObject> keyedTileObjects(const std::vector<std::uint64_t>& keys
 	return keyed;
 }
 
-std::vector<std::uint32_t> keptTileSlots(const HeldTile& tile, const std::vector<std::uint64_t>& keys) {
+static std::vector<std::uint32_t> keptTileSlots(const HeldTile& tile, const std::vector<std::uint64_t>& keys) {
 	const std::vector<KeyedObject> held   = keyedTileObjects(tile.keys);
 	const std::vector<KeyedObject> listed = keyedTileObjects(keys);
 	std::vector<std::uint32_t> kept(keys.size(), noObject);
@@ -787,21 +787,21 @@ std::vector<std::uint32_t> keptTileSlots(const HeldTile& tile, const std::vector
 	return kept;
 }
 
-void releasedTileShapes(Growth& growth, HeldTile& tile) {
+static void releasedTileShapes(Growth& growth, HeldTile& tile) {
 	freedRow(growth.scene.tileLeaves->leaves, growth.tiles.leaves, tile.leaves);
 	growth.tiles.bytes -= tile.bytes;
 	tile.leaves = noTileLeaves();
 	tile.bytes  = 0;
 }
 
-void retiredSlot(Growth& growth, std::uint32_t slot) {
+static void retiredSlot(Growth& growth, std::uint32_t slot) {
 	const std::uint32_t leaves = growth.slots[slot].leaves;
 	growth.slots[slot]         = freeObjectSlot();
 	growth.slots[slot].leaves  = leaves;
 	growth.boxes.boxes[slot]   = nothingBox();
 }
 
-void retiredShapes(Growth& growth, HeldTile& tile, const std::vector<std::uint32_t>& gone) {
+static void retiredShapes(Growth& growth, HeldTile& tile, const std::vector<std::uint32_t>& gone) {
 	if (!growth.keepStale || gone.empty()) {
 		for (const std::uint32_t slot : gone) {
 			freedSlot(growth, slot);
@@ -820,7 +820,7 @@ void retiredShapes(Growth& growth, HeldTile& tile, const std::vector<std::uint32
 	tile.leaves = noTileLeaves();
 }
 
-bool namesAny(const std::vector<bool>& named, const std::vector<std::uint32_t>& slots) {
+static bool namesAny(const std::vector<bool>& named, const std::vector<std::uint32_t>& slots) {
 	for (const std::uint32_t slot : slots) {
 		if (named[slot]) {
 			return true;
@@ -845,7 +845,7 @@ void releasedRetired(Tree& tree, const std::vector<bool>& named) {
 	growth.tiles.retired = still;
 }
 
-std::vector<std::uint32_t> refollowedTile(Growth& growth, std::uint32_t number, RanTile ran) {
+static std::vector<std::uint32_t> refollowedTile(Growth& growth, std::uint32_t number, RanTile ran) {
 	HeldTile& tile                        = *growth.tiles.tiles[number];
 	const std::vector<std::uint32_t> kept = keptTileSlots(tile, ran.keys);
 	std::vector<std::uint32_t> changed;
@@ -916,7 +916,7 @@ void markRanTiles(Tree& tree, const Box& box) {
 	}
 }
 
-void forgetTile(Growth& growth, std::uint32_t number) {
+static void forgetTile(Growth& growth, std::uint32_t number) {
 	HeldTile& tile = *growth.tiles.tiles[number];
 	for (const std::uint32_t slot : tile.slots) {
 		freedSlot(growth, slot);
@@ -928,7 +928,7 @@ void forgetTile(Growth& growth, std::uint32_t number) {
 	growth.tiles.bytes -= tileRecordBytes;
 }
 
-void droppedTile(Growth& growth, HeldTile& tile) {
+static void droppedTile(Growth& growth, HeldTile& tile) {
 	for (const std::uint32_t slot : tile.slots) {
 		freedSlot(growth, slot);
 	}

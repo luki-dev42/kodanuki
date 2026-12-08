@@ -85,19 +85,8 @@ struct BuiltinStep {
 double fold(Opcode opcode, const Numbers& n);
 
 /**
- * Return a step on its operands, folded or compiled.
- *
- * Known operands are folded; otherwise the step is compiled into the
- * surface being compiled. Where an operand is a list the step applies to
- * each element, a number spreading over every element.
- *
- * @param evaluator The evaluator.
- * @param operation The opcode, the operands and where it was written.
- */
-Value apply(Evaluator& evaluator, const Operation& operation);
-
-/**
- * Return a step on two operands (apply()), the third left unused.
+ * Return a step on two operands, the third left unused; a list operand
+ * is taken item by item.
  *
  * @param evaluator The evaluator.
  * @param opcode What the step does.
@@ -106,42 +95,6 @@ Value apply(Evaluator& evaluator, const Operation& operation);
  * @param location Where it was written, for errors.
  */
 Value applied(Evaluator& evaluator, Opcode opcode, const Value& a, const Value& b, const Location& location);
-
-/**
- * Return the elements of a list combined by an operation, first to last.
- *
- * `all`, `any` and a sum read lists so. A value that is no list, or an
- * empty list, comes back as it is.
- *
- * @param evaluator The evaluator.
- * @param operation The opcode and the list as its first operand.
- */
-Value foldList(Evaluator& evaluator, const Operation& operation);
-
-/**
- * Return the dot product of two vectors.
- *
- * @param evaluator The evaluator.
- * @param operation The two vectors as its first two operands.
- */
-Value dotValue(Evaluator& evaluator, const Operation& operation);
-
-/**
- * Return the length of a vector, or the magnitude of a number.
- *
- * @param evaluator The evaluator.
- * @param a The vector or the number.
- * @param location Where it stands, for errors.
- */
-Value lengthValue(Evaluator& evaluator, const Value& a, const Location& location);
-
-/**
- * Return the cross product of two vectors of three numbers.
- *
- * @param evaluator The evaluator.
- * @param operation The two vectors as its first two operands.
- */
-Value crossValue(Evaluator& evaluator, const Operation& operation);
 
 /**
  * Return an operation of a call's positional arguments, failing unless
@@ -162,46 +115,6 @@ Operation operationOf(const Call& call, Opcode opcode, std::size_t count);
  * @param operation The condition, then the two values.
  */
 Value selectValue(Evaluator& evaluator, const Operation& operation);
-
-/**
- * Return `select(condition, a, b)`, which may pick only numbers and
- * lists of numbers by a condition not known when the scene loads.
- *
- * @param evaluator The evaluator.
- * @param operation The condition, then the two values.
- */
-Value pickedValue(Evaluator& evaluator, const Operation& operation);
-
-/**
- * Return `clamp(x, low, high)`: x raised to low, then lowered to high.
- *
- * @param evaluator The evaluator.
- * @param operation x, low and high.
- */
-Value clampValue(Evaluator& evaluator, const Operation& operation);
-
-/**
- * Return `mix(a, b, t)`: a plus t times the way from a to b.
- *
- * @param evaluator The evaluator.
- * @param operation a, b and t.
- */
-Value mixValue(Evaluator& evaluator, const Operation& operation);
-
-/**
- * Return a vector divided by its length.
- *
- * @param evaluator The evaluator.
- * @param operation The vector as its first operand.
- */
-Value normalizeValue(Evaluator& evaluator, const Operation& operation);
-
-/**
- * Return how many elements a list has, failing for any other value.
- *
- * @param operation The list as its first operand.
- */
-Value countValue(const Operation& operation);
 
 /**
  * Return how a built-in runs as an operation: its opcode, how many

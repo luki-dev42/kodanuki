@@ -29,7 +29,7 @@ struct TileGrid {
 	std::int64_t to[3];
 };
 
-double snappedAxis(double x, double step) {
+static double snappedAxis(double x, double step) {
 	return (std::floor(x / step) + 0.5) * step;
 }
 
@@ -73,7 +73,7 @@ bool operator<(const NotedReads& a, const NotedReads& b) {
 	return std::tie(a.names, a.eyeSteps, a.bands, a.tolerance) < std::tie(b.names, b.eyeSteps, b.bands, b.tolerance);
 }
 
-const Expression* foundCall(const Expression& expression, bool (*sought)(const Expression&)) {
+static const Expression* foundCall(const Expression& expression, bool (*sought)(const Expression&)) {
 	if (sought(expression)) {
 		return &expression;
 	}
@@ -85,11 +85,11 @@ const Expression* foundCall(const Expression& expression, bool (*sought)(const E
 	return nullptr;
 }
 
-bool materialMaking(const Expression& expression) {
+static bool materialMaking(const Expression& expression) {
 	return expression.kind == ExpressionKind::Call && makesMaterial(expression.builtin);
 }
 
-std::string statementRefusal(const Statement& statement) {
+static std::string statementRefusal(const Statement& statement) {
 	switch (statement.kind) {
 		case StatementKind::Import: return "import";
 		case StatementKind::Function:
@@ -103,7 +103,7 @@ std::string statementRefusal(const Statement& statement) {
 	return {};
 }
 
-std::string modifierRefusal(const Statement& statement, const Expression& modifier) {
+static std::string modifierRefusal(const Statement& statement, const Expression& modifier) {
 	if (statement.kind != StatementKind::Place) {
 		return {};
 	}
@@ -113,13 +113,13 @@ std::string modifierRefusal(const Statement& statement, const Expression& modifi
 	return modifier.modifier == ModifierWord::Group ? "put shapes in a group" : "";
 }
 
-bool coatMaking(const Expression& expression) {
+static bool coatMaking(const Expression& expression) {
 	return expression.modifier == ModifierWord::Coat && makesCoat(expression);
 }
 
-void checkTileBody(const std::vector<Statement>& body);
+static void checkTileBody(const std::vector<Statement>& body);
 
-void checkTileExpression(const Statement& statement, const Expression& expression) {
+static void checkTileExpression(const Statement& statement, const Expression& expression) {
 	const std::string modifier = modifierRefusal(statement, expression);
 	if (!modifier.empty()) {
 		fail(expression.location, "tiles may not " + modifier);
@@ -134,7 +134,7 @@ void checkTileExpression(const Statement& statement, const Expression& expressio
 	}
 }
 
-void checkTileStatement(const Statement& statement) {
+static void checkTileStatement(const Statement& statement) {
 	const std::string refused = statementRefusal(statement);
 	if (!refused.empty()) {
 		fail(statement.location, "tiles may not " + refused);
@@ -146,7 +146,7 @@ void checkTileStatement(const Statement& statement) {
 	checkTileBody(statement.body);
 }
 
-void checkTileBody(const std::vector<Statement>& body) {
+static void checkTileBody(const std::vector<Statement>& body) {
 	for (const Statement& statement : body) {
 		if (failed()) {
 			return;
@@ -155,7 +155,7 @@ void checkTileBody(const std::vector<Statement>& body) {
 	}
 }
 
-bool positiveStep(const std::vector<double>& step) {
+static bool positiveStep(const std::vector<double>& step) {
 	for (const double side : step) {
 		if (!(side > 0 && std::isfinite(side))) {
 			return false;
@@ -164,7 +164,7 @@ bool positiveStep(const std::vector<double>& step) {
 	return true;
 }
 
-bool tileArguments(const Arguments& arguments) {
+static bool tileArguments(const Arguments& arguments) {
 	if (!arguments.positional.empty() || !arguments.named.contains("step")) {
 		return false;
 	}
@@ -173,15 +173,15 @@ bool tileArguments(const Arguments& arguments) {
 	});
 }
 
-bool wholeIndex(const Value& value) {
+static bool wholeIndex(const Value& value) {
 	return isKnown(value) && std::floor(value.number) == value.number && std::abs(value.number) <= double(highestTile);
 }
 
-bool tileBound(const Value& value) {
+static bool tileBound(const Value& value) {
 	return value.kind == ValueKind::List && value.items.size() == 3 && std::all_of(value.items.begin(), value.items.end(), wholeIndex);
 }
 
-TileGrid boundedGrid(const Arguments& arguments, const Location& location, TileGrid grid) {
+static TileGrid boundedGrid(const Arguments& arguments, const Location& location, TileGrid grid) {
 	if (arguments.named.contains("from") != arguments.named.contains("to")) {
 		fail(location, "tiles take from and to together");
 		return grid;
@@ -206,7 +206,7 @@ TileGrid boundedGrid(const Arguments& arguments, const Location& location, TileG
 	return grid;
 }
 
-Expression unboundCall(const Expression& call) {
+static Expression unboundCall(const Expression& call) {
 	Expression grid = call;
 	grid.items.clear();
 	grid.names.clear();
@@ -219,7 +219,7 @@ Expression unboundCall(const Expression& call) {
 	return grid;
 }
 
-TileGrid tileGrid(Evaluator& evaluator, const Expression& call) {
+static TileGrid tileGrid(Evaluator& evaluator, const Expression& call) {
 	const Arguments arguments = evaluateArguments(evaluator, unboundCall(call));
 
 	TileGrid grid = {
@@ -239,7 +239,7 @@ TileGrid tileGrid(Evaluator& evaluator, const Expression& call) {
 	return boundedGrid(arguments, call.location, grid);
 }
 
-TileBlock tileBlock(const Evaluator& evaluator, const Statement& tiles, const TileGrid& grid) {
+static TileBlock tileBlock(const Evaluator& evaluator, const Statement& tiles, const TileGrid& grid) {
 	const TileSnapshot snapshot = {
 		.block           = &tiles,
 		.parsed          = evaluator.parsed,
@@ -282,11 +282,11 @@ void runTiles(Evaluator& evaluator, const Statement& tiles, const Context& conte
 	evaluator.scene.tileLeaves = std::make_shared<TileLeaves>(none);
 }
 
-std::vector<double> tileOrigin(const TileBlock& block, const TilePlace& place) {
+static std::vector<double> tileOrigin(const TileBlock& block, const TilePlace& place) {
 	return { block.step[0] * double(place.index[0]), block.step[1] * double(place.index[1]), block.step[2] * double(place.index[2]) };
 }
 
-Scope tileScope(const TileBlock& block, const TilePlace& place, double tolerance) {
+static Scope tileScope(const TileBlock& block, const TilePlace& place, double tolerance) {
 	const std::vector<double> index = { double(place.index[0]), double(place.index[1]), double(place.index[2]) };
 	const std::vector<double> step  = { block.step[0], block.step[1], block.step[2] };
 	Scope scope;
@@ -297,11 +297,11 @@ Scope tileScope(const TileBlock& block, const TilePlace& place, double tolerance
 	return scope;
 }
 
-Context tileContext(const TileBlock& block, const TilePlace& place) {
+static Context tileContext(const TileBlock& block, const TilePlace& place) {
 	return composed(rootContext(), translation(tileOrigin(block, place)));
 }
 
-TileContent failedTile(const std::string& error) {
+static TileContent failedTile(const std::string& error) {
 	return TileContent {
 		.scene = emptySceneFile().scene,
 		.reads = noReads(),
@@ -313,7 +313,7 @@ const Location& tileBlockLocation(const TileBlock& block) {
 	return block.snapshot->block->location;
 }
 
-Evaluator tileEvaluator(SceneFile& file, const TileSnapshot& snapshot, const Scope& names, const math::Vector& eye) {
+static Evaluator tileEvaluator(SceneFile& file, const TileSnapshot& snapshot, const Scope& names, const math::Vector& eye) {
 	return Evaluator {
 		.scene           = file.scene,
 		.looks           = file.looks,
@@ -367,7 +367,7 @@ TileContent evaluatedTile(const Scene& scene, const TilePlace& place, const Tile
 	};
 }
 
-const Expression* boundExpression(const TileBlock& block) {
+static const Expression* boundExpression(const TileBlock& block) {
 	const Expression& call = block.snapshot->block->expressions[0];
 	for (std::size_t i = 0; i < call.items.size(); ++i) {
 		if (call.names[i] == "bound") {
@@ -381,7 +381,7 @@ bool boundedBlock(const TileBlock& block) {
 	return boundExpression(block) != nullptr;
 }
 
-TileBound failedBound(const std::string& error) {
+static TileBound failedBound(const std::string& error) {
 	return TileBound {
 		.low   = std::numeric_limits<double>::infinity(),
 		.high  = -std::numeric_limits<double>::infinity(),
@@ -390,17 +390,17 @@ TileBound failedBound(const std::string& error) {
 	};
 }
 
-bool boundPair(const Value& value) {
+static bool boundPair(const Value& value) {
 	return value.kind == ValueKind::List && value.items.size() == 2 && std::all_of(value.items.begin(), value.items.end(), [](const Value& item) {
 			   return isKnown(item) && !std::isnan(item.number);
 		   });
 }
 
-bool eyeRead(const NotedReads& reads) {
+static bool eyeRead(const NotedReads& reads) {
 	return !reads.eyeSteps.empty() || !reads.bands.empty();
 }
 
-void checkedBoundValue(const Value& value, const NotedReads& reads, const Location& location) {
+static void checkedBoundValue(const Value& value, const NotedReads& reads, const Location& location) {
 	if (failed()) {
 		return;
 	}

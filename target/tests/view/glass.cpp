@@ -41,7 +41,7 @@ paint(wall) at([0, 5.5, 1.5]) box([20, 1, 10], 0);
 paint(tint) at([-2, 2, 1.5]) box([4, 0.5, 6], 0);
 )";
 
-void checkTintedWall() {
+static void checkTintedWall() {
 	ShownScene shown      = shownScene(writtenScene("tinted", tintedText), {});
 	const Image image     = drawnFrames(shown, std::nullopt, 64);
 	const PixelBox behind = {

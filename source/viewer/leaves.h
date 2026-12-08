@@ -110,14 +110,6 @@ Leaves emptyLeaves(const Scene& scene, const Looks& looks);
 std::vector<bool> ownSpaceMaterials(const Looks& looks);
 
 /**
- * Return a leaf's placement as the GPU reads it.
- *
- * @param placement Where it stands.
- * @param material Its material.
- */
-PlacementRecord placementRecord(const Placement& placement, std::uint32_t material);
-
-/**
  * Return the word of each of the scene's own leaves: its material, or
  * `placedLeaf` with its placement's index (past the tile leaves' room)
  * where its pattern is read in its own space.

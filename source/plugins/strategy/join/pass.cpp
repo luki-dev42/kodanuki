@@ -25,7 +25,7 @@ struct FoldQueue {
 	std::uint32_t folded;
 };
 
-CarriedLight noCarriedLight() {
+static CarriedLight noCarriedLight() {
 	return CarriedLight {
 		.sums    = {},
 		.squares = {},
@@ -33,12 +33,12 @@ CarriedLight noCarriedLight() {
 	};
 }
 
-std::uint32_t chunksFor(double share, int samples, std::size_t pixels) {
+static std::uint32_t chunksFor(double share, int samples, std::size_t pixels) {
 	const double paths = share * double(samples) * double(pixels);
 	return std::max(1u, std::uint32_t(std::ceil(paths / chunkPaths)));
 }
 
-void foldedSplats(CarriedLight& light, const std::vector<Splat>& splats) {
+static void foldedSplats(CarriedLight& light, const std::vector<Splat>& splats) {
 	const bool squared = !light.squares.empty();
 	for (const Splat& splat : splats) {
 		light.sums[splat.pixel] = light.sums[splat.pixel] + splat.colour;
@@ -49,7 +49,7 @@ void foldedSplats(CarriedLight& light, const std::vector<Splat>& splats) {
 	light.paths += chunkPaths;
 }
 
-void foldedInOrder(CarriedLight& light, FoldQueue& queue) {
+static void foldedInOrder(CarriedLight& light, FoldQueue& queue) {
 	while (queue.folded < queue.ready.size() && queue.ready[queue.folded] != 0) {
 		foldedSplats(light, queue.waiting[queue.folded]);
 		queue.waiting[queue.folded] = {};
@@ -68,15 +68,15 @@ struct ChunkWork {
 	std::uint32_t next;
 };
 
-LightGather& lightGather(const Renderer& renderer) {
+static LightGather& lightGather(const Renderer& renderer) {
 	return *static_cast<LightGather*>(renderer.drawing.gathered.get());
 }
 
-ChunkWork& chunkWork(const Worker& worker) {
+static ChunkWork& chunkWork(const Worker& worker) {
 	return *static_cast<ChunkWork*>(worker.held.get());
 }
 
-void openedChunk(const Renderer&, Worker& worker) {
+static void openedChunk(const Renderer&, Worker& worker) {
 	if (!worker.held) {
 		const ChunkWork fresh = {
 			.landings = std::vector<FilmLanding>(chunkPaths),
@@ -89,7 +89,7 @@ void openedChunk(const Renderer&, Worker& worker) {
 	chunkWork(worker).next = 0;
 }
 
-void takenLightPath(const Renderer& renderer, std::uint32_t slot, Worker& worker) {
+static void takenLightPath(const Renderer& renderer, std::uint32_t slot, Worker& worker) {
 	ChunkWork& chunk          = chunkWork(worker);
 	const std::uint32_t first = std::uint32_t(worker.tile.x) * chunkPaths;
 	Walk& walk                = walksOf(worker)[slot];
@@ -107,7 +107,7 @@ void takenLightPath(const Renderer& renderer, std::uint32_t slot, Worker& worker
 	}
 }
 
-bool launchLightPaths(const Renderer& renderer, Worker& worker) {
+static bool launchLightPaths(const Renderer& renderer, Worker& worker) {
 	const Pool& pool = worker.pool;
 	bool alive       = false;
 	for (std::uint32_t slot = 0; slot < std::uint32_t(pool.capacity); ++slot) {
@@ -119,7 +119,7 @@ bool launchLightPaths(const Renderer& renderer, Worker& worker) {
 	return alive;
 }
 
-void foldLightPaths(const Renderer&, Worker& worker) {
+static void foldLightPaths(const Renderer&, Worker& worker) {
 	ChunkWork& chunk = chunkWork(worker);
 	for (std::uint32_t slot = 0; slot < std::uint32_t(worker.pool.capacity); ++slot) {
 		if (worker.pool.phases[slot] == WalkPhase::Done) {
@@ -129,7 +129,7 @@ void foldLightPaths(const Renderer&, Worker& worker) {
 	}
 }
 
-std::vector<Splat> chunkSplats(const ChunkWork& chunk) {
+static std::vector<Splat> chunkSplats(const ChunkWork& chunk) {
 	std::vector<Splat> splats;
 	for (const FilmLanding& landing : chunk.landings) {
 		splats.insert(splats.end(), landing.splats.begin(), landing.splats.begin() + landing.count);
@@ -137,14 +137,14 @@ std::vector<Splat> chunkSplats(const ChunkWork& chunk) {
 	return splats;
 }
 
-void placedChunk(Renderer& renderer, const Worker& worker) {
+static void placedChunk(Renderer& renderer, const Worker& worker) {
 	LightGather& gather                = lightGather(renderer);
 	gather.queue.waiting[worker.taken] = chunkSplats(chunkWork(worker));
 	gather.queue.ready[worker.taken]   = 1;
 	foldedInOrder(gather.light, gather.queue);
 }
 
-Pass lightPass() {
+static Pass lightPass() {
 	return Pass {
 		.opened = openedChunk,
 		.launch = launchLightPaths,
@@ -153,7 +153,7 @@ Pass lightPass() {
 	};
 }
 
-std::vector<Tile> chunkTiles(const ChunkRun& run) {
+static std::vector<Tile> chunkTiles(const ChunkRun& run) {
 	std::vector<Tile> tiles;
 	for (std::uint32_t chunk = run.first; chunk < run.last; ++chunk) {
 		const Tile tile = {
@@ -168,7 +168,7 @@ std::vector<Tile> chunkTiles(const ChunkRun& run) {
 	return tiles;
 }
 
-void tracedChunks(Renderer& renderer, const ChunkRun& run, CarriedLight& light) {
+static void tracedChunks(Renderer& renderer, const ChunkRun& run, CarriedLight& light) {
 	const std::vector<Tile> tiles = chunkTiles(run);
 
 	const FoldQueue queue = {
@@ -185,15 +185,15 @@ void tracedChunks(Renderer& renderer, const ChunkRun& run, CarriedLight& light) 
 	passedTiles(renderer, lightPass(), tiles, std::make_shared<LightGather>(gather));
 }
 
-bool inRounds(const Stopping& stopping) {
+static bool inRounds(const Stopping& stopping) {
 	return judgesNoise(stopping);
 }
 
-bool keepsSpread(const Stopping& stopping) {
+static bool keepsSpread(const Stopping& stopping) {
 	return inRounds(stopping) || trialSamples(stopping) > 0;
 }
 
-bool tracesLight(const Tracing& tracing) {
+static bool tracesLight(const Tracing& tracing) {
 	return strategyOn(tracing.strategies, StrategyMember::Join) && tracing.strategies.joinShare > 0 && !tracing.strategies.lampShares.empty();
 }
 
@@ -237,7 +237,7 @@ Colour carriedMean(const CarriedLight& light, std::size_t pixel) {
 	return light.sums[pixel] * (1.0 / double(light.paths));
 }
 
-double spreadOf(double mean, double second, double count) {
+static double spreadOf(double mean, double second, double count) {
 	return std::max(second - mean * mean, 0.0) / count;
 }
 
@@ -255,12 +255,12 @@ Colour carriedSpread(const CarriedLight& light, std::size_t pixel) {
 	};
 }
 
-bool channelKnown(const Stopping& stopping, double mean, double spread) {
+static bool channelKnown(const Stopping& stopping, double mean, double spread) {
 	const double width = lightConfidence * std::sqrt(spread);
 	return stepsBetween(mean - width, mean + width, stopping.grade) <= 2 * stopping.tolerance;
 }
 
-bool pixelKnown(const CarriedLight& light, const Stopping& stopping, std::size_t pixel) {
+static bool pixelKnown(const CarriedLight& light, const Stopping& stopping, std::size_t pixel) {
 	const Colour& sum = light.sums[pixel];
 	if (sum.red == 0 && sum.green == 0 && sum.blue == 0) {
 		return true;
@@ -282,7 +282,7 @@ bool lightSettled(const CarriedLight& light, const Stopping& stopping) {
 	return true;
 }
 
-std::shared_ptr<void> openedCarriedLight() {
+static std::shared_ptr<void> openedCarriedLight() {
 	return std::make_shared<CarriedLight>(noCarriedLight());
 }
 

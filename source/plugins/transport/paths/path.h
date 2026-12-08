@@ -14,8 +14,8 @@
 namespace kodanuki {
 
 /**
- * The most surfaces a light path joins or keeps: as many as an eye path
- * scatters from, nine.
+ * The most surfaces a light path joins: as many as an eye path scatters
+ * from, nine.
  */
 constexpr std::uint32_t mostLightVertices = 9;
 
@@ -27,7 +27,7 @@ constexpr std::uint32_t mostLightVertices = 9;
 constexpr float sharpBounce = 0.1f;
 
 /**
- * The lamp of a light walk or subpath that has none.
+ * The lamp of a light walk that has none.
  */
 constexpr std::uint32_t noLamp = 0xFFFFFFFFu;
 
@@ -130,25 +130,6 @@ enum class Draw : std::uint8_t {
 	 * its next collision with: hashed, in a block of its own.
 	 */
 	Collision,
-};
-
-/**
- * What a walk from a light is for.
- */
-enum class LightUse : std::uint8_t {
-	/**
-	 * A path of the light pass. It ends at its first surface unless that
-	 * surface is sharp. From its second surface on, at every surface that
-	 * is not sharp and lies in the open, it asks the Strategy members for
-	 * a line to the lens.
-	 */
-	Joining,
-	/**
-	 * The light subpath an eye walk leads with. It goes on past every
-	 * surface and keeps each one it stands on, as long as there is room
-	 * (Connect's subpath).
-	 */
-	Leading,
 };
 
 /**
@@ -412,8 +393,7 @@ struct Shadow {
  */
 struct LightPath {
 	/**
-	 * The four wavelengths: the light pass draws its own, a leading walk
-	 * takes the eye's.
+	 * The four wavelengths, which the light pass draws.
 	 */
 	Wavelengths wavelengths;
 	/**
@@ -466,11 +446,6 @@ struct LightPath {
 	 */
 	std::uint32_t lamp;
 	/**
-	 * Whether its first surface is sharp, so that join could make the
-	 * paths it continues.
-	 */
-	bool relayed;
-	/**
 	 * What the rules read of the surfaces it met, in the light's order.
 	 */
 	RuleState rules;
@@ -514,71 +489,6 @@ struct FilmLanding {
 };
 
 /**
- * A surface a leading light walk stood on, kept so that the eye walk's
- * vertices can connect to it.
- */
-struct LightVertex {
-	/**
-	 * The surface, shaded as an eye walk shades it.
-	 */
-	Vertex vertex;
-	/**
-	 * The unit direction the light arrived from, toward the previous
-	 * vertex.
-	 */
-	math::FloatVector arrival;
-	/**
-	 * What the light brings the surface, per lane.
-	 */
-	FloatSpectrum throughput;
-	/**
-	 * The MIS engine's ratios at the surface, carried over the ray that
-	 * met it.
-	 */
-	LightWeighing weighing;
-	/**
-	 * How many surfaces the walk met before this one.
-	 */
-	int depth;
-	/**
-	 * Whether the hero alone carries the light.
-	 */
-	bool dispersed;
-	/**
-	 * Whether a connection may end at it: it is not exact, and the light
-	 * arrived through the open.
-	 */
-	bool connectable;
-	/**
-	 * Whether the walk's first surface is sharp.
-	 */
-	bool relayed;
-	/**
-	 * What the rules read of the walk's surfaces up to this one, in the
-	 * light's order.
-	 */
-	RuleState rules;
-};
-
-/**
- * The surfaces a leading light walk kept, nearest the lamp first.
- */
-struct LightSubpath {
-	/**
-	 * The surfaces, the first count of them in use.
-	 */
-	std::array<LightVertex, mostLightVertices> items;
-	/**
-	 * How many.
-	 */
-	std::uint32_t count;
-	/**
-	 * The lamp the walk left.
-	 */
-	std::uint32_t lamp;
-};
-
-/**
  * A line from a light path's surface to the lens, and what it brings if
  * nothing blocks it.
  */
@@ -608,10 +518,6 @@ struct LensLine {
  */
 struct LightStart {
 	/**
-	 * What it is for.
-	 */
-	LightUse use;
-	/**
 	 * What names its numbers.
 	 */
 	PathNumbers numbers;
@@ -622,17 +528,17 @@ struct LightStart {
 };
 
 /**
- * One walk from a light and everything it needs until its next ray is
- * answered.
+ * One walk from a light, a path of the light pass, and everything it
+ * needs until its next ray is answered.
+ *
+ * It ends at its first surface unless that surface is sharp. From its
+ * second surface on, at every surface that is not sharp and lies in the
+ * open, it asks the Strategy members for a line to the lens.
  *
  * It is a pure function of its numbers and the answers to its rays, so
  * light walks may be answered in any interleaving.
  */
 struct LightWalk {
-	/**
-	 * What it is for.
-	 */
-	LightUse use;
 	/**
 	 * The path.
 	 */
@@ -649,10 +555,6 @@ struct LightWalk {
 	 * What its clear lines to the lens brought, in order.
 	 */
 	FilmLanding landing;
-	/**
-	 * The surfaces a leading walk kept.
-	 */
-	LightSubpath kept;
 	/**
 	 * Where it is.
 	 */

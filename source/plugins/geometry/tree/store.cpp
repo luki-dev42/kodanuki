@@ -44,17 +44,17 @@ TreeStores emptyStores(bool keepPages) {
 	};
 }
 
-void keptSpan(SpanStore& store, const Span& span) {
+static void keptSpan(SpanStore& store, const Span& span) {
 	store.spans[span.first] = span.count;
 	store.lengths.insert({ span.count, span.first });
 }
 
-void forgottenSpan(SpanStore& store, const Span& span) {
+static void forgottenSpan(SpanStore& store, const Span& span) {
 	store.spans.erase(span.first);
 	store.lengths.erase({ span.count, span.first });
 }
 
-std::uint32_t takenSpan(SpanStore& store, std::uint32_t count) {
+static std::uint32_t takenSpan(SpanStore& store, std::uint32_t count) {
 	const auto found = store.lengths.lower_bound({ count, 0 });
 	if (found == store.lengths.end()) {
 		return noSpan;
@@ -77,7 +77,7 @@ std::uint32_t takenSpan(SpanStore& store, std::uint32_t count) {
 	return span.first;
 }
 
-Span joinedAfter(SpanStore& store, const Span& span) {
+static Span joinedAfter(SpanStore& store, const Span& span) {
 	const auto after = store.spans.find(span.first + span.count);
 	if (after == store.spans.end()) {
 		return span;
@@ -94,7 +94,7 @@ Span joinedAfter(SpanStore& store, const Span& span) {
 	};
 }
 
-Span joinedBefore(SpanStore& store, const Span& span) {
+static Span joinedBefore(SpanStore& store, const Span& span) {
 	const auto after = store.spans.lower_bound(span.first);
 	if (after == store.spans.begin()) {
 		return span;
@@ -140,7 +140,7 @@ void droppedEnd(SpanStore& store, const Span& joined, std::size_t end) {
 	std::exit(1);
 }
 
-std::uintptr_t pageSize() {
+static std::uintptr_t pageSize() {
 #if defined(__unix__)
 	return std::uintptr_t(sysconf(_SC_PAGE_SIZE));
 #else
@@ -148,7 +148,7 @@ std::uintptr_t pageSize() {
 #endif
 }
 
-ByteRange spanBytes(const void* data, std::size_t size, const Span& span) {
+static ByteRange spanBytes(const void* data, std::size_t size, const Span& span) {
 	const std::uintptr_t base = reinterpret_cast<std::uintptr_t>(data);
 	return ByteRange {
 		.lower = base + span.first * size,
@@ -156,7 +156,7 @@ ByteRange spanBytes(const void* data, std::size_t size, const Span& span) {
 	};
 }
 
-ByteRange releasedBytes(const ByteRange& joined, const ByteRange& given, std::uintptr_t page) {
+static ByteRange releasedBytes(const ByteRange& joined, const ByteRange& given, std::uintptr_t page) {
 	const std::uintptr_t lower = std::max((joined.lower + page - 1) / page * page, given.lower / page * page);
 	const std::uintptr_t upper = std::min(joined.upper / page * page, (given.upper + page - 1) / page * page);
 	return ByteRange {
@@ -165,7 +165,7 @@ ByteRange releasedBytes(const ByteRange& joined, const ByteRange& given, std::ui
 	};
 }
 
-void releasedPages(const void* data, std::size_t size, const Span& joined, const Span& given) {
+static void releasedPages(const void* data, std::size_t size, const Span& joined, const Span& given) {
 	const std::uintptr_t page = pageSize();
 	if (page == 0) {
 		return;
@@ -201,7 +201,7 @@ Span storedRow(std::vector<T>& held, SpanStore& store, const std::vector<T>& row
 	return writtenRow(held, placedSpan(store, held.size(), row.size()), row, name);
 }
 
-Span joinedSpan(const SpanStore& store, const Span& given) {
+static Span joinedSpan(const SpanStore& store, const Span& given) {
 	const auto holding = std::prev(store.spans.upper_bound(given.first));
 	return Span {
 		.first = holding->first,

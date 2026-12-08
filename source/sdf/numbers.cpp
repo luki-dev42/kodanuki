@@ -13,14 +13,14 @@ constexpr double pi       = 3.14159265358979323846;
 constexpr int hessianRow[6]    = { 0, 0, 0, 1, 1, 2 };
 constexpr int hessianColumn[6] = { 0, 1, 2, 1, 2, 2 };
 
-Dual constantDual(double value) {
+static Dual constantDual(double value) {
 	return Dual {
 		.value    = value,
 		.gradient = { 0, 0, 0 },
 	};
 }
 
-HyperDual constantHyperDual(double value) {
+static HyperDual constantHyperDual(double value) {
 	return HyperDual {
 		.value    = value,
 		.gradient = { 0, 0, 0 },
@@ -144,7 +144,7 @@ double max(double a, double b) {
 	return std::max(a, b);
 }
 
-double truth(bool b) {
+static double truth(bool b) {
 	return b ? 1.0 : 0.0;
 }
 
@@ -187,22 +187,22 @@ double positiveSquare(double a) {
 	return positive * positive;
 }
 
-double blendSlope(double d, double r) {
+static double blendSlope(double d, double r) {
 	return std::clamp((r - d) / (2 * r), 0.0, 1.0);
 }
 
-double bandCurvature(double d, double r) {
+static double bandCurvature(double d, double r) {
 	return std::abs(d) < r ? 1 / (2 * r) : 0;
 }
 
-Interval hull(const Interval& a, const Interval& b) {
+static Interval hull(const Interval& a, const Interval& b) {
 	return Interval {
 		.lower = std::min(a.lower, b.lower),
 		.upper = std::max(a.upper, b.upper),
 	};
 }
 
-Interval hullOf(std::initializer_list<double> values) {
+static Interval hullOf(std::initializer_list<double> values) {
 	return Interval {
 		.lower = std::min(values),
 		.upper = std::max(values),
@@ -223,7 +223,7 @@ Interval operator-(const Interval& a, const Interval& b) {
 	};
 }
 
-double cornerProduct(double a, double b) {
+static double cornerProduct(double a, double b) {
 	return a == 0 || b == 0 ? 0 : a * b;
 }
 
@@ -231,7 +231,7 @@ Interval operator*(const Interval& a, const Interval& b) {
 	return hullOf({ cornerProduct(a.lower, b.lower), cornerProduct(a.lower, b.upper), cornerProduct(a.upper, b.lower), cornerProduct(a.upper, b.upper) });
 }
 
-bool containsZero(const Interval& a) {
+static bool containsZero(const Interval& a) {
 	return a.lower <= 0 && a.upper >= 0;
 }
 
@@ -282,7 +282,7 @@ Interval floor(const Interval& a) {
 	};
 }
 
-bool reaches(const Interval& a, double offset) {
+static bool reaches(const Interval& a, double offset) {
 	const double k = std::ceil((a.lower - offset) / (2 * pi));
 	return offset + 2 * pi * k <= a.upper;
 }
@@ -326,11 +326,11 @@ Interval atan2(const Interval& y, const Interval& x) {
 	return hullOf({ std::atan2(y.lower, x.lower), std::atan2(y.lower, x.upper), std::atan2(y.upper, x.lower), std::atan2(y.upper, x.upper) });
 }
 
-bool isWhole(double a) {
+static bool isWhole(double a) {
 	return a == std::floor(a);
 }
 
-Interval wholePower(const Interval& a, double n) {
+static Interval wholePower(const Interval& a, double n) {
 	if (n >= 0 && std::fmod(n, 2.0) == 0) {
 		const Interval magnitude = abs(a);
 		return Interval {
@@ -374,18 +374,18 @@ Interval max(const Interval& a, const Interval& b) {
 	};
 }
 
-Interval decided(bool yes, bool no) {
+static Interval decided(bool yes, bool no) {
 	return Interval {
 		.lower = yes ? 1.0 : 0.0,
 		.upper = no ? 0.0 : 1.0,
 	};
 }
 
-bool excludesZero(const Interval& a) {
+static bool excludesZero(const Interval& a) {
 	return a.lower > 0 || a.upper < 0;
 }
 
-bool isZero(const Interval& a) {
+static bool isZero(const Interval& a) {
 	return a.lower == 0 && a.upper == 0;
 }
 
@@ -414,7 +414,7 @@ Interval choose(const Interval& condition, const Interval& a, const Interval& b)
 	return hull(a, b);
 }
 
-double settledValue(double value, double fallback) {
+static double settledValue(double value, double fallback) {
 	return std::isnan(value) ? fallback : value;
 }
 
@@ -434,7 +434,7 @@ Interval positiveSquare(const Interval& a) {
 	};
 }
 
-Dual chainDual(const Dual& a, double f, double d1) {
+static Dual chainDual(const Dual& a, double f, double d1) {
 	Dual out = constantDual(f);
 
 	for (int i = 0; i < 3; ++i) {
@@ -449,7 +449,7 @@ struct DualPartials {
 	double fb;
 };
 
-Dual chainDual2(const Dual& a, const Dual& b, const DualPartials& d) {
+static Dual chainDual2(const Dual& a, const Dual& b, const DualPartials& d) {
 	Dual out = constantDual(d.f);
 
 	for (int i = 0; i < 3; ++i) {
@@ -539,7 +539,7 @@ Dual atan2(const Dual& y, const Dual& x) {
 	return chainDual2(y, x, partials);
 }
 
-double logOrZero(double a) {
+static double logOrZero(double a) {
 	return a > 0 ? std::log(a) : 0;
 }
 
@@ -594,7 +594,7 @@ struct Derivatives {
 	double d2;
 };
 
-HyperDual chainHyper(const HyperDual& a, const Derivatives& d) {
+static HyperDual chainHyper(const HyperDual& a, const Derivatives& d) {
 	HyperDual out = constantHyperDual(d.f);
 
 	for (int i = 0; i < 3; ++i) {
@@ -616,7 +616,7 @@ struct Partials {
 	double fbb;
 };
 
-double hessianEntry(const HyperDual& a, const HyperDual& b, const Partials& d, int k) {
+static double hessianEntry(const HyperDual& a, const HyperDual& b, const Partials& d, int k) {
 	const int i      = hessianRow[k];
 	const int j      = hessianColumn[k];
 	const double ga  = a.gradient[i] * a.gradient[j];
@@ -826,22 +826,22 @@ HyperDual positiveSquare(const HyperDual& a) {
 	return chainHyper(a, derivatives);
 }
 
-Interval everything() {
+static Interval everything() {
 	return Interval {
 		.lower = -infinity,
 		.upper = infinity,
 	};
 }
 
-bool isFinite(const Interval& a) {
+static bool isFinite(const Interval& a) {
 	return std::isfinite(a.lower) && std::isfinite(a.upper);
 }
 
-bool isPointInterval(const Interval& a) {
+static bool isPointInterval(const Interval& a) {
 	return a.lower == a.upper;
 }
 
-Interval boundedProduct(const Interval& a, const Interval& b) {
+static Interval boundedProduct(const Interval& a, const Interval& b) {
 	if (isZero(a) || isZero(b)) {
 		return constantAs<Interval>(0);
 	}
@@ -851,7 +851,7 @@ Interval boundedProduct(const Interval& a, const Interval& b) {
 	return a * b;
 }
 
-IntervalHyperDual constantIntervalHyperDual(const Interval& value) {
+static IntervalHyperDual constantIntervalHyperDual(const Interval& value) {
 	const Interval zero = constantAs<Interval>(0);
 	return IntervalHyperDual {
 		.value    = value,
@@ -860,7 +860,7 @@ IntervalHyperDual constantIntervalHyperDual(const Interval& value) {
 	};
 }
 
-IntervalHyperDual unboundedIntervalHyperDual(const Interval& value) {
+static IntervalHyperDual unboundedIntervalHyperDual(const Interval& value) {
 	const Interval all = everything();
 	return IntervalHyperDual {
 		.value    = value,
@@ -887,7 +887,7 @@ struct IntervalDerivatives {
 	Interval d2;
 };
 
-IntervalHyperDual chainIntervalHyper(const IntervalHyperDual& a, const IntervalDerivatives& d) {
+static IntervalHyperDual chainIntervalHyper(const IntervalHyperDual& a, const IntervalDerivatives& d) {
 	IntervalHyperDual out = constantIntervalHyperDual(d.f);
 
 	for (int i = 0; i < 3; ++i) {
@@ -909,7 +909,7 @@ struct IntervalPartials {
 	Interval fbb;
 };
 
-Interval intervalHessianEntry(const IntervalHyperDual& a, const IntervalHyperDual& b, const IntervalPartials& d, int k) {
+static Interval intervalHessianEntry(const IntervalHyperDual& a, const IntervalHyperDual& b, const IntervalPartials& d, int k) {
 	const int i         = hessianRow[k];
 	const int j         = hessianColumn[k];
 	const Interval ga   = boundedProduct(a.gradient[i], a.gradient[j]);
@@ -920,7 +920,7 @@ Interval intervalHessianEntry(const IntervalHyperDual& a, const IntervalHyperDua
 	return own + more;
 }
 
-IntervalHyperDual chainIntervalHyper2(const IntervalHyperDual& a, const IntervalHyperDual& b, const IntervalPartials& d) {
+static IntervalHyperDual chainIntervalHyper2(const IntervalHyperDual& a, const IntervalHyperDual& b, const IntervalPartials& d) {
 	IntervalHyperDual out = constantIntervalHyperDual(d.f);
 
 	for (int i = 0; i < 3; ++i) {
@@ -956,11 +956,11 @@ IntervalHyperDual operator-(const IntervalHyperDual& a, const IntervalHyperDual&
 	return out;
 }
 
-bool isConstantIntervalHyperDual(const IntervalHyperDual& a) {
+static bool isConstantIntervalHyperDual(const IntervalHyperDual& a) {
 	return isPointInterval(a.value) && isZero(a.gradient[0]) && isZero(a.gradient[1]) && isZero(a.gradient[2]);
 }
 
-bool isFlatIntervalHyperDual(const IntervalHyperDual& a) {
+static bool isFlatIntervalHyperDual(const IntervalHyperDual& a) {
 	bool flat = true;
 	for (const Interval& slope : a.gradient) {
 		flat = flat && isZero(slope);
@@ -971,7 +971,7 @@ bool isFlatIntervalHyperDual(const IntervalHyperDual& a) {
 	return flat;
 }
 
-IntervalHyperDual scaledIntervalHyperDual(const IntervalHyperDual& a, const Interval& factor) {
+static IntervalHyperDual scaledIntervalHyperDual(const IntervalHyperDual& a, const Interval& factor) {
 	IntervalHyperDual out = constantIntervalHyperDual(boundedProduct(a.value, factor));
 
 	for (int i = 0; i < 3; ++i) {
@@ -983,7 +983,7 @@ IntervalHyperDual scaledIntervalHyperDual(const IntervalHyperDual& a, const Inte
 	return out;
 }
 
-Interval productHessian(const IntervalHyperDual& a, const IntervalHyperDual& b, int k) {
+static Interval productHessian(const IntervalHyperDual& a, const IntervalHyperDual& b, int k) {
 	const int i         = hessianRow[k];
 	const int j         = hessianColumn[k];
 	const Interval own  = boundedProduct(b.value, a.hessian[k]) + boundedProduct(a.value, b.hessian[k]);
@@ -991,7 +991,7 @@ Interval productHessian(const IntervalHyperDual& a, const IntervalHyperDual& b, 
 	return own + more;
 }
 
-IntervalHyperDual generalProduct(const IntervalHyperDual& a, const IntervalHyperDual& b) {
+static IntervalHyperDual generalProduct(const IntervalHyperDual& a, const IntervalHyperDual& b) {
 	IntervalHyperDual out = constantIntervalHyperDual(boundedProduct(a.value, b.value));
 
 	for (int i = 0; i < 3; ++i) {
@@ -1069,7 +1069,7 @@ IntervalHyperDual abs(const IntervalHyperDual& a) {
 	return unboundedIntervalHyperDual(abs(a.value));
 }
 
-IntervalHyperDual steppedIntervalHyperDual(const Interval& value) {
+static IntervalHyperDual steppedIntervalHyperDual(const Interval& value) {
 	if (isPointInterval(value)) {
 		return constantIntervalHyperDual(value);
 	}
@@ -1178,7 +1178,7 @@ IntervalHyperDual choose(const IntervalHyperDual& condition, const IntervalHyper
 	return unboundedIntervalHyperDual(hull(a.value, b.value));
 }
 
-Interval bandCurvatures(const Interval& d, double r) {
+static Interval bandCurvatures(const Interval& d, double r) {
 	const double k = 1 / (2 * r);
 	if (d.lower >= -r && d.upper <= r) {
 		return constantAs<Interval>(k);
@@ -1189,14 +1189,14 @@ Interval bandCurvatures(const Interval& d, double r) {
 	};
 }
 
-Interval slopesOver(const Interval& d, double r) {
+static Interval slopesOver(const Interval& d, double r) {
 	return Interval {
 		.lower = blendSlope(d.upper, r),
 		.upper = blendSlope(d.lower, r),
 	};
 }
 
-IntervalHyperDual blendedIntervalHyperDual(const IntervalHyperDual& a, const IntervalHyperDual& b, double r) {
+static IntervalHyperDual blendedIntervalHyperDual(const IntervalHyperDual& a, const IntervalHyperDual& b, double r) {
 	const Interval d  = a.value - b.value;
 	const Interval k  = bandCurvatures(d, r);
 	const Interval fa = slopesOver(d, r);
@@ -1228,14 +1228,14 @@ IntervalHyperDual smoothMinimum(const IntervalHyperDual& a, const IntervalHyperD
 	return blendedIntervalHyperDual(a, b, radius);
 }
 
-Interval positiveSlopes(const Interval& a) {
+static Interval positiveSlopes(const Interval& a) {
 	return Interval {
 		.lower = 2 * std::max(a.lower, 0.0),
 		.upper = 2 * std::max(a.upper, 0.0),
 	};
 }
 
-Interval positiveCurvatures(const Interval& a) {
+static Interval positiveCurvatures(const Interval& a) {
 	return Interval {
 		.lower = a.lower > 0 ? 2.0 : 0.0,
 		.upper = a.upper > 0 ? 2.0 : 0.0,
@@ -1252,7 +1252,7 @@ IntervalHyperDual positiveSquare(const IntervalHyperDual& a) {
 	return chainIntervalHyper(a, derivatives);
 }
 
-Batch batchOf(const Batch& a, double (*f)(double)) {
+static Batch batchOf(const Batch& a, double (*f)(double)) {
 	Batch out = {
 		.at = {},
 	};
@@ -1263,7 +1263,7 @@ Batch batchOf(const Batch& a, double (*f)(double)) {
 	return out;
 }
 
-Batch pairedBatch(const Batch& a, const Batch& b, double (*f)(double, double)) {
+static Batch pairedBatch(const Batch& a, const Batch& b, double (*f)(double, double)) {
 	Batch out = {
 		.at = {},
 	};
@@ -1413,7 +1413,7 @@ Batch positiveSquare(const Batch& a) {
 	return batchOf(a, positiveSquare);
 }
 
-DualBatch dualsOf(const DualBatch& a, Dual (*f)(const Dual&)) {
+static DualBatch dualsOf(const DualBatch& a, Dual (*f)(const Dual&)) {
 	DualBatch out = {
 		.at = {},
 	};
@@ -1424,7 +1424,7 @@ DualBatch dualsOf(const DualBatch& a, Dual (*f)(const Dual&)) {
 	return out;
 }
 
-DualBatch pairedDuals(const DualBatch& a, const DualBatch& b, Dual (*f)(const Dual&, const Dual&)) {
+static DualBatch pairedDuals(const DualBatch& a, const DualBatch& b, Dual (*f)(const Dual&, const Dual&)) {
 	DualBatch out = {
 		.at = {},
 	};

@@ -91,18 +91,6 @@ struct SlabLeg {
 Subtree faceSlabs(const Subtree& subtree);
 
 /**
- * Return the slab of a triquadratic face over its cell widened by
- * slabReach.
- *
- * The slope is the face's at the middle of the cell, rounded to half
- * floats first; what is left once that plane is taken off is bounded by
- * its Bernstein net over the widened cell.
- *
- * @param face The face, inside where it is 0 or less.
- */
-Slab triquadraticSlab(const Triquadratic& face);
-
-/**
  * Return the slab of a quadric face, the ten floats FaceKind::Quadric
  * keeps.
  *
@@ -136,18 +124,6 @@ Slab ringSlab(const float* face);
  * @param slab The slab, as one of the slab functions returns it.
  */
 std::array<std::uint32_t, 3> slabWords(const Slab& slab);
-
-/**
- * Read a slab back from its three words.
- *
- * @param words The slab's first word.
- */
-Slab readSlab(const std::uint32_t* words);
-
-/**
- * Return a slab that never answers: its stray is infinite.
- */
-Slab neverSlab();
 
 /**
  * Return a leg as the faces' slabs are asked about it.

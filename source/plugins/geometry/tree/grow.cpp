@@ -17,7 +17,7 @@ struct Place {
 	std::uint32_t cell;
 };
 
-RootRecord blankRecord() {
+static RootRecord blankRecord() {
 	const PackedNode node = {
 		.lowerKinds   = 0,
 		.upperKinds   = 0,
@@ -72,7 +72,7 @@ Subtree emptySubtree(const Sprout& sprout) {
 	};
 }
 
-CellKind provenKind(const Plan& plan) {
+static CellKind provenKind(const Plan& plan) {
 	if (plan.kind != CellKind::Surface) {
 		return plan.kind;
 	}
@@ -83,7 +83,7 @@ CellKind provenKind(const Plan& plan) {
 	}
 }
 
-Plan planAt(const GrowContext& context, const Place& place) {
+static Plan planAt(const GrowContext& context, const Place& place) {
 	const double tolerance = context.sharp ? sharpTolerance(context.detail, place.box) : cellTolerance(context.detail, place.box);
 	const bool deeper      = place.depth < context.depthCap;
 
@@ -125,7 +125,7 @@ Plan planCell(const GrowContext& context, const Sprout& sprout) {
 	return planAt(context, place);
 }
 
-bool sameObjects(const Subtree& subtree, const ProgramList& list, const std::vector<std::uint32_t>& objects) {
+static bool sameObjects(const Subtree& subtree, const ProgramList& list, const std::vector<std::uint32_t>& objects) {
 	if (list.count != objects.size()) {
 		return false;
 	}
@@ -137,7 +137,7 @@ bool sameObjects(const Subtree& subtree, const ProgramList& list, const std::vec
 	return true;
 }
 
-std::uint32_t listOf(Subtree& subtree, const std::vector<std::uint32_t>& objects) {
+static std::uint32_t listOf(Subtree& subtree, const std::vector<std::uint32_t>& objects) {
 	const std::size_t count = subtree.lists.size();
 	for (std::size_t back = 1; back <= std::min(count, recentLists); ++back) {
 		if (sameObjects(subtree, subtree.lists[count - back], objects)) {
@@ -162,14 +162,14 @@ std::uint32_t listOf(Subtree& subtree, const std::vector<std::uint32_t>& objects
 	return std::uint32_t(count);
 }
 
-CellEntry entryOf(CellKind kind, std::size_t payload) {
+static CellEntry entryOf(CellKind kind, std::size_t payload) {
 	return CellEntry {
 		.kind    = kind,
 		.payload = std::uint32_t(payload),
 	};
 }
 
-void writeSurface(Subtree& subtree, std::uint32_t cell, const Plan& plan) {
+static void writeSurface(Subtree& subtree, std::uint32_t cell, const Plan& plan) {
 	const SurfaceLeaf leaf = {
 		.run      = std::uint32_t(subtree.runs.size()),
 		.programs = listOf(subtree, plan.programs.objects),
@@ -182,7 +182,7 @@ void writeSurface(Subtree& subtree, std::uint32_t cell, const Plan& plan) {
 	subtree.runs.insert(subtree.runs.end(), plan.run.begin(), plan.run.end());
 }
 
-void writeSolid(Subtree& subtree, std::uint32_t cell, const Plan& plan) {
+static void writeSolid(Subtree& subtree, std::uint32_t cell, const Plan& plan) {
 	const SolidLeaf leaf = {
 		.programs = listOf(subtree, plan.programs.objects),
 		.sides    = plan.sides,
@@ -208,7 +208,7 @@ std::uint32_t openBranch(Subtree& subtree, std::uint32_t cell) {
 	return first;
 }
 
-void growCell(const GrowContext& context, const Place& place, Subtree& subtree) {
+static void growCell(const GrowContext& context, const Place& place, Subtree& subtree) {
 	const Plan plan = planAt(context, place);
 	if (plan.kind != CellKind::Branch) {
 		writeLeaf(subtree, place.cell, plan);

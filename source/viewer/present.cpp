@@ -42,7 +42,7 @@ void destroyPresent(const Device& device, const Present& present) {
 	destroyStorageImage(device, present.shown);
 }
 
-std::uint32_t presentFlags(const Present& present) {
+static std::uint32_t presentFlags(const Present& present) {
 	return (present.dithered ? 0 : plainFlag) | (present.filmic ? filmicFlag : 0);
 }
 

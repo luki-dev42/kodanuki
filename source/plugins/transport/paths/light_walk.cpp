@@ -18,7 +18,7 @@ struct Launch {
 	double cosine;
 };
 
-double lightNumber(const Tracing& tracing, const LightPath& path, const Coordinate& coordinate) {
+static double lightNumber(const Tracing& tracing, const LightPath& path, const Coordinate& coordinate) {
 	const NumberQuery query = {
 		.numbers    = path.numbers,
 		.coordinate = coordinate,
@@ -27,7 +27,7 @@ double lightNumber(const Tracing& tracing, const LightPath& path, const Coordina
 	return numberAt(tracing.sampling, query);
 }
 
-math::UnitPair lightPair(const Tracing& tracing, const LightPath& path, const Coordinate& first) {
+static math::UnitPair lightPair(const Tracing& tracing, const LightPath& path, const Coordinate& first) {
 	const NumberQuery query = {
 		.numbers    = path.numbers,
 		.coordinate = first,
@@ -36,7 +36,7 @@ math::UnitPair lightPair(const Tracing& tracing, const LightPath& path, const Co
 	return pairAt(tracing.sampling, query);
 }
 
-std::uint32_t pickedLamp(const std::vector<double>& shares, double choice) {
+static std::uint32_t pickedLamp(const std::vector<double>& shares, double choice) {
 	std::uint32_t picked = noLamp;
 	double left          = choice;
 	for (std::uint32_t lamp = 0; lamp < shares.size(); ++lamp) {
@@ -52,13 +52,11 @@ std::uint32_t pickedLamp(const std::vector<double>& shares, double choice) {
 	return picked;
 }
 
-LightPath unlaunchedPath(const LightStart& start) {
+static LightPath unlaunchedPath(const LightStart& start) {
 	const LightWeighing weighing = {
-		.meet        = 0,
-		.aim         = 0,
-		.connections = 0,
-		.cut         = 0,
-		.fresh       = true,
+		.meet  = 0,
+		.aim   = 0,
+		.fresh = true,
 	};
 
 	return LightPath {
@@ -74,14 +72,13 @@ LightPath unlaunchedPath(const LightStart& start) {
 		.depth       = 0,
 		.medium      = noMaterial,
 		.lamp        = noLamp,
-		.relayed     = false,
 		.rules       = freshRules(),
 		.weighing    = weighing,
 		.numbers     = start.numbers,
 	};
 }
 
-Ray openRay(const math::Vector& origin, const math::Vector& direction) {
+static Ray openRay(const math::Vector& origin, const math::Vector& direction) {
 	return Ray {
 		.origin    = origin,
 		.direction = direction,
@@ -92,30 +89,25 @@ Ray openRay(const math::Vector& origin, const math::Vector& direction) {
 	};
 }
 
-LightWalk idleLightWalk(const LightStart& start) {
+static LightWalk idleLightWalk(const LightStart& start) {
 	FilmLanding landing;
 	landing.count = 0;
-	LightSubpath kept;
-	kept.count = 0;
-	kept.lamp  = noLamp;
 
 	return LightWalk {
-		.use     = start.use,
 		.path    = unlaunchedPath(start),
 		.ray     = openRay({ 0, 0, 0 }, { 0, 0, 1 }),
 		.line    = noLensLine(),
 		.landing = landing,
-		.kept    = kept,
 		.phase   = LightPhase::Done,
 	};
 }
 
-double lampCosine(const LampPoint& point, const math::Vector& direction) {
+static double lampCosine(const LampPoint& point, const math::Vector& direction) {
 	const bool round = point.normal.x == 0 && point.normal.y == 0 && point.normal.z == 0;
 	return round ? 1 : math::dot(point.normal, direction);
 }
 
-void launchedLight(const Tracing& tracing, LightWalk& walk, const Launch& launch) {
+static void launchedLight(const Tracing& tracing, LightWalk& walk, const Launch& launch) {
 	const StrategyCounts counts = countsOf(tracing.strategies);
 	const double share          = tracing.strategies.lampShares[launch.lamp];
 	const double emission       = share * launch.point.density * launch.drawn.density;
@@ -134,12 +126,11 @@ void launchedLight(const Tracing& tracing, LightWalk& walk, const Launch& launch
 	path.legFrom    = launch.point.point;
 	path.lamp       = launch.lamp;
 	path.weighing   = weighingAtLamp(start, counts);
-	walk.kept.lamp  = launch.lamp;
 	walk.ray        = openRay(launch.point.point, launch.drawn.direction);
 	walk.phase      = path.start > 0 ? LightPhase::Flying : LightPhase::Done;
 }
 
-LightWalk lightWalkStarted(const Tracing& tracing, const LightStart& start) {
+static LightWalk lightWalkStarted(const Tracing& tracing, const LightStart& start) {
 	LightWalk walk           = idleLightWalk(start);
 	const LightPath& path    = walk.path;
 	const std::uint32_t lamp = pickedLamp(tracing.strategies.lampShares, lightNumber(tracing, path, coordinateOf(0, Draw::Pick)));
@@ -193,30 +184,11 @@ LightWalk passWalkStarted(const Tracing& tracing, std::uint32_t index) {
 	};
 
 	const LightStart start = {
-		.use         = LightUse::Joining,
 		.numbers     = numbers,
 		.wavelengths = sampledWavelengths(numberAt(tracing.sampling, hue)),
 	};
 
 	return lightWalkStarted(tracing, start);
-}
-
-LightWalk idleLead() {
-	const PathNumbers numbers = {
-		.stream    = 0,
-		.index     = 0,
-		.group     = 0,
-		.branches  = 1,
-		.sequenced = false,
-	};
-
-	const LightStart start = {
-		.use         = LightUse::Leading,
-		.numbers     = numbers,
-		.wavelengths = sampledWavelengths(0.5),
-	};
-
-	return idleLightWalk(start);
 }
 
 Wanted lightRayWanted(const Tracing& tracing, const LightWalk& walk) {
@@ -229,7 +201,7 @@ Wanted lightRayWanted(const Tracing& tracing, const LightWalk& walk) {
 	};
 }
 
-double shadingShift(const Vertex& vertex, const math::Vector& from, const math::Vector& going) {
+static double shadingShift(const Vertex& vertex, const math::Vector& from, const math::Vector& going) {
 	const math::Vector& surface = vertex.surface;
 	const math::Vector& normal  = vertex.bsdf.normal;
 	if (surface.x == normal.x && surface.y == normal.y && surface.z == normal.z) {
@@ -242,13 +214,13 @@ double shadingShift(const Vertex& vertex, const math::Vector& from, const math::
 	return std::abs(math::dot(from, normal)) * std::abs(math::dot(going, surface)) / under;
 }
 
-Spectrum4 lightCarried(const LightPath& path, const Scatter& drawn) {
+static Spectrum4 lightCarried(const LightPath& path, const Scatter& drawn) {
 	const Spectrum4 carried = path.throughput * drawn.weight * shadingShift(path.vertex, -path.heading, drawn.incoming);
 	const bool parting      = drawn.through && !path.dispersed && path.vertex.bsdf.sides.parted && bending(path.vertex.bsdf.sides);
 	return parting ? collapsedToHero(carried) : carried;
 }
 
-LightWeighing lightWeighingPast(const Tracing& tracing, const LightPath& path, const Scatter& drawn) {
+static LightWeighing lightWeighingPast(const Tracing& tracing, const LightPath& path, const Scatter& drawn) {
 	const TurnBack turn = {
 		.bsdf        = path.vertex.bsdf,
 		.heading     = path.heading,
@@ -257,26 +229,25 @@ LightWeighing lightWeighingPast(const Tracing& tracing, const LightPath& path, c
 	};
 
 	const ScatterFactors factors = {
-		.forward     = drawn.density,
-		.reverse     = densityBack(tracing.materials, turn),
-		.cosine      = std::abs(math::dot(path.vertex.surface, drawn.incoming)),
-		.exact       = !(drawn.density > 0),
-		.sharp       = path.vertex.sharp,
-		.connectable = drawn.density > 0 && !drawn.through && path.medium == noMaterial,
-		.aimed       = Aimed::None,
+		.forward = drawn.density,
+		.reverse = densityBack(tracing.materials, turn),
+		.cosine  = std::abs(math::dot(path.vertex.surface, drawn.incoming)),
+		.exact   = !(drawn.density > 0),
+		.sharp   = path.vertex.sharp,
+		.aimed   = Aimed::None,
 	};
 
 	return lightWeighingAfterScatter(path.weighing, factors);
 }
 
-std::uint32_t lightMediumPast(const LightPath& path, const Scatter& drawn) {
+static std::uint32_t lightMediumPast(const LightPath& path, const Scatter& drawn) {
 	if (!drawn.through) {
 		return path.medium;
 	}
 	return path.vertex.bsdf.sides.inside ? noMaterial : path.vertex.bsdf.material;
 }
 
-Scatter lightDrawn(const Tracing& tracing, const LightPath& path) {
+static Scatter lightDrawn(const Tracing& tracing, const LightPath& path) {
 	const int event = path.depth + 1;
 
 	const math::UnitPair choice = lightPair(tracing, path, coordinateOf(event, Draw::Lobe));
@@ -297,7 +268,7 @@ Scatter lightDrawn(const Tracing& tracing, const LightPath& path) {
 	return sampleBsdf(tracing.materials, path.vertex.bsdf, draw);
 }
 
-void lightScattered(const Tracing& tracing, LightWalk& walk) {
+static void lightScattered(const Tracing& tracing, LightWalk& walk) {
 	LightPath& path = walk.path;
 	walk.phase      = LightPhase::Done;
 	if (path.depth + 1 >= tracing.limits.maximumDepth) {
@@ -329,7 +300,7 @@ void lightScattered(const Tracing& tracing, LightWalk& walk) {
 	path.crossings             = 0;
 }
 
-double firstAim(const Tracing& tracing, const LightPath& path, double distance) {
+static double firstAim(const Tracing& tracing, const LightPath& path, double distance) {
 	if (path.medium != noMaterial || isExact(tracing.materials, path.vertex.bsdf.material)) {
 		return 0;
 	}
@@ -347,15 +318,11 @@ double firstAim(const Tracing& tracing, const LightPath& path, double distance) 
 	return aimDensityAt(tracing.sampling, tracing.lights, query);
 }
 
-bool connectableSurface(const Tracing& tracing, const LightPath& path) {
-	return !isExact(tracing.materials, path.vertex.bsdf.material) && path.medium == noMaterial;
+static bool joinsHere(const LightWalk& walk) {
+	return walk.path.depth >= 1 && !walk.path.vertex.sharp && walk.path.medium == noMaterial;
 }
 
-bool joinsHere(const LightWalk& walk) {
-	return walk.use == LightUse::Joining && walk.path.depth >= 1 && !walk.path.vertex.sharp && walk.path.medium == noMaterial;
-}
-
-LensLine lineToLens(const Tracing& tracing, const LightStanding& standing) {
+static LensLine lineToLens(const Tracing& tracing, const LightStanding& standing) {
 	for (const StrategyMember member : tracing.strategies.members) {
 		const LensLine line = lensLineFrom(member, tracing, standing);
 		if (line.found) {
@@ -365,7 +332,7 @@ LensLine lineToLens(const Tracing& tracing, const LightStanding& standing) {
 	return noLensLine();
 }
 
-RuleState lightRulesStepped(const Tracing& tracing, const LightPath& path) {
+static RuleState lightRulesStepped(const Tracing& tracing, const LightPath& path) {
 	const RuleStep step = {
 		.state = path.rules,
 		.sharp = path.vertex.sharp,
@@ -375,7 +342,7 @@ RuleState lightRulesStepped(const Tracing& tracing, const LightPath& path) {
 	return ruledLightStep(tracing.features, step);
 }
 
-bool passedFirst(const Tracing& tracing, LightWalk& walk, const Hit& hit) {
+static bool passedFirst(const Tracing& tracing, LightWalk& walk, const Hit& hit) {
 	LightPath& path  = walk.path;
 	const bool first = path.depth == 0 && path.medium == noMaterial;
 	if (!first || !passes(tracing.features, hit.leaf, Passage::ToLight)) {
@@ -397,7 +364,7 @@ bool passedFirst(const Tracing& tracing, LightWalk& walk, const Hit& hit) {
 	return true;
 }
 
-Spectrum4 keptToHit(const Tracing& tracing, const LightPath& path, const Hit& hit) {
+static Spectrum4 keptToHit(const Tracing& tracing, const LightPath& path, const Hit& hit) {
 	const MediumLeg leg = {
 		.medium      = path.medium,
 		.origin      = path.legFrom,
@@ -411,7 +378,7 @@ Spectrum4 keptToHit(const Tracing& tracing, const LightPath& path, const Hit& hi
 	return keptOnLeg(tracing, leg);
 }
 
-Vertex lightSurfaced(const Tracing& tracing, const LightPath& path, const Answer& answer) {
+static Vertex lightSurfaced(const Tracing& tracing, const LightPath& path, const Answer& answer) {
 	const Surfacing surfacing = {
 		.hit         = answer.hit,
 		.heading     = path.heading,
@@ -420,10 +387,10 @@ Vertex lightSurfaced(const Tracing& tracing, const LightPath& path, const Answer
 		.registers   = answer.registers,
 	};
 
-	return surfaceAt(tracing, surfacing);
+	return vertexAt(tracing, surfacing);
 }
 
-void lightCrossed(LightWalk& walk, const Spectrum4& kept, const Vertex& vertex) {
+static void lightCrossed(LightWalk& walk, const Spectrum4& kept, const Vertex& vertex) {
 	LightPath& path            = walk.path;
 	const std::uint32_t medium = vertex.bsdf.sides.inside ? noMaterial : vertex.bsdf.material;
 	walk.ray                   = Ray {
@@ -442,46 +409,22 @@ void lightCrossed(LightWalk& walk, const Spectrum4& kept, const Vertex& vertex) 
 	path.crossings  = path.crossings + 1;
 }
 
-void stoodLightOn(const Tracing& tracing, LightWalk& walk, const Answer& answer, const Vertex& vertex) {
+static void stoodLightOn(const Tracing& tracing, LightWalk& walk, const Answer& answer, const Vertex& vertex) {
 	LightPath& path       = walk.path;
 	const double distance = math::length(answer.hit.point - path.drawnAt);
 	path.throughput       = path.throughput * keptToHit(tracing, path, answer.hit);
 	path.vertex           = vertex;
-	path.relayed          = path.depth == 0 ? path.vertex.sharp : path.relayed;
 	path.rules            = lightRulesStepped(tracing, path);
 
 	const LightHitFactors factors = {
-		.cosine      = std::abs(math::dot(answer.hit.normal, path.heading)),
-		.distance    = distance,
-		.aim         = path.depth == 0 ? firstAim(tracing, path, distance) : 0,
-		.connectable = connectableSurface(tracing, path),
+		.cosine = std::abs(math::dot(answer.hit.normal, path.heading)),
+		.aim    = path.depth == 0 ? firstAim(tracing, path, distance) : 0,
 	};
 
 	path.weighing = lightWeighingAtHit(path.weighing, factors);
 }
 
-void keptSurface(LightWalk& walk, bool connectable) {
-	LightSubpath& kept    = walk.kept;
-	const LightPath& path = walk.path;
-	if (walk.use != LightUse::Leading || kept.count >= mostLightVertices) {
-		return;
-	}
-	kept.items[kept.count] = LightVertex {
-		.vertex      = path.vertex,
-		.arrival     = -path.heading,
-		.throughput  = path.throughput,
-		.weighing    = path.weighing,
-		.depth       = path.depth,
-		.dispersed   = path.dispersed,
-		.connectable = connectable,
-		.relayed     = path.relayed,
-		.rules       = path.rules,
-	};
-
-	kept.count += 1;
-}
-
-void lightRayAnswered(const Tracing& tracing, LightWalk& walk, const Answer& answer) {
+static void lightRayAnswered(const Tracing& tracing, LightWalk& walk, const Answer& answer) {
 	walk.phase = LightPhase::Done;
 	if (answer.hit.kind == HitKind::Missed || passedFirst(tracing, walk, answer.hit)) {
 		return;
@@ -493,10 +436,9 @@ void lightRayAnswered(const Tracing& tracing, LightWalk& walk, const Answer& ans
 	}
 	stoodLightOn(tracing, walk, answer, vertex);
 	const bool first = walk.path.depth == 0;
-	if (walk.use == LightUse::Joining && first && !walk.path.vertex.sharp) {
+	if (first && !walk.path.vertex.sharp) {
 		return;
 	}
-	keptSurface(walk, connectableSurface(tracing, walk.path));
 
 	const LightStanding standing = {
 		.path      = walk.path,
@@ -511,12 +453,12 @@ void lightRayAnswered(const Tracing& tracing, LightWalk& walk, const Answer& ans
 	lightScattered(tracing, walk);
 }
 
-void landed(FilmLanding& landing, const Splat& splat) {
+static void landed(FilmLanding& landing, const Splat& splat) {
 	landing.splats[landing.count] = splat;
 	landing.count += 1;
 }
 
-void lensLineAnswered(const Tracing& tracing, LightWalk& walk, const Answer& answer) {
+static void lensLineAnswered(const Tracing& tracing, LightWalk& walk, const Answer& answer) {
 	const LineHit met = {
 		.shadow      = walk.line.shadow,
 		.hit         = answer.hit,

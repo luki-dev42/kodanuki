@@ -22,14 +22,14 @@ Image blankImage(int width, int height) {
 	};
 }
 
-double filmicCurve(double value) {
+static double filmicCurve(double value) {
 	if (value >= filmicSaturated) {
 		return filmicCeiling;
 	}
 	return value * (2.51 * value + 0.03) / (value * (2.43 * value + 0.59) + 0.14);
 }
 
-double boundedShare(double value) {
+static double boundedShare(double value) {
 	if (!(value > 0)) {
 		return 0;
 	}
@@ -49,11 +49,11 @@ double stepsBetween(double low, double high, const Grade& grade) {
 	return std::abs(displayed(high, grade) - displayed(low, grade)) * byteLevels;
 }
 
-unsigned char encodedByte(double value, const Grade& grade) {
+static unsigned char encodedByte(double value, const Grade& grade) {
 	return static_cast<unsigned char>(std::lround(displayed(value, grade) * byteLevels));
 }
 
-std::ofstream openedFile(const std::string& path) {
+static std::ofstream openedFile(const std::string& path) {
 	std::ofstream out(path, std::ios::binary);
 	if (!out) {
 		std::fprintf(stderr, "%s:1:1: cannot write\n", path.c_str());
@@ -62,7 +62,7 @@ std::ofstream openedFile(const std::string& path) {
 	return out;
 }
 
-void writeBytes(const Image& image, const std::vector<unsigned char>& bytes, const std::string& path) {
+static void writeBytes(const Image& image, const std::vector<unsigned char>& bytes, const std::string& path) {
 	std::ofstream out = openedFile(path);
 	out << "P6\n"
 		<< image.width << " " << image.height << "\n255\n";

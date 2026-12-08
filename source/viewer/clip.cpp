@@ -11,15 +11,15 @@ Playback startedPlayback(double time, bool still) {
 	};
 }
 
-bool playsClip(const Clip& clip) {
+static bool playsClip(const Clip& clip) {
 	return clip.duration > 0 && clip.rate > 0;
 }
 
-double looped(double at, double duration) {
+static double looped(double at, double duration) {
 	return at - duration * std::floor(at / duration);
 }
 
-double frameIndex(double at, const Clip& clip) {
+static double frameIndex(double at, const Clip& clip) {
 	return std::floor(at * clip.rate + 1e-6);
 }
 

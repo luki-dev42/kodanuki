@@ -31,11 +31,11 @@ struct ProgressState {
 	std::thread drawer;
 };
 
-ProgressState& progressState(void* state) {
+static ProgressState& progressState(void* state) {
 	return *static_cast<ProgressState*>(state);
 }
 
-std::string durationText(double seconds) {
+static std::string durationText(double seconds) {
 	char text[32];
 	const int whole = int(seconds);
 	if (seconds < 60) {
@@ -50,28 +50,28 @@ std::string durationText(double seconds) {
 	return text;
 }
 
-std::string barText(double share) {
+static std::string barText(double share) {
 	const int width = 24;
 	const int full  = std::clamp(int(share * width), 0, width);
 	return "[" + std::string(std::size_t(full), '#') + std::string(std::size_t(width - full), '.') + "]";
 }
 
-std::string leftText(double left) {
+static std::string leftText(double left) {
 	return left >= 0 ? ", about " + durationText(left) + " left" : "";
 }
 
-std::string shareLine(const std::string& counted, double share, const Snapshot& snapshot) {
+static std::string shareLine(const std::string& counted, double share, const Snapshot& snapshot) {
 	char percent[16];
 	std::snprintf(percent, sizeof(percent), " %3d%% ", int(share * 100));
 	return barText(share) + " " + counted + percent + durationText(snapshot.drawing) + leftText(snapshot.left);
 }
 
-std::string framesLine(const Snapshot& snapshot) {
+static std::string framesLine(const Snapshot& snapshot) {
 	const double share = double(snapshot.frame) / double(snapshot.frames);
 	return "frames " + shareLine(std::to_string(snapshot.frame) + "/" + std::to_string(snapshot.frames), share, snapshot);
 }
 
-std::string tilesLine(const Snapshot& snapshot) {
+static std::string tilesLine(const Snapshot& snapshot) {
 	const double share = double(snapshot.finished) / double(snapshot.total);
 	return "render " + shareLine(std::to_string(snapshot.finished) + "/" + std::to_string(snapshot.total) + " tiles", share, snapshot);
 }
@@ -103,23 +103,23 @@ struct Marks {
 	std::vector<Seen> seen;
 };
 
-bool drawingBegun(const ProgressState& state) {
+static bool drawingBegun(const ProgressState& state) {
 	return state.frames > 0 ? state.stage == Stage::Frame : state.total > 0;
 }
 
-int countOf(const ProgressState& state) {
+static int countOf(const ProgressState& state) {
 	return state.frames > 0 ? state.frame.load() : state.finished.load();
 }
 
-int allOf(const ProgressState& state) {
+static int allOf(const ProgressState& state) {
 	return state.frames > 0 ? state.frames : state.total.load();
 }
 
-double secondsSince(Clock::time_point start, Clock::time_point now) {
+static double secondsSince(Clock::time_point start, Clock::time_point now) {
 	return std::chrono::duration<double>(now - start).count();
 }
 
-std::vector<Seen> recentSeen(const std::vector<Seen>& seen, const Seen& now) {
+static std::vector<Seen> recentSeen(const std::vector<Seen>& seen, const Seen& now) {
 	std::vector<Seen> recent;
 	for (const Seen& earlier : seen) {
 		if (secondsSince(earlier.time, now.time) <= rateWindow) {
@@ -130,7 +130,7 @@ std::vector<Seen> recentSeen(const std::vector<Seen>& seen, const Seen& now) {
 	return recent;
 }
 
-Marks nextMarks(const Marks& marks, const ProgressState& state, Clock::time_point now) {
+static Marks nextMarks(const Marks& marks, const ProgressState& state, Clock::time_point now) {
 	const Stage stage = state.stage;
 	const bool begun  = marks.drawing || drawingBegun(state);
 
@@ -147,7 +147,7 @@ Marks nextMarks(const Marks& marks, const ProgressState& state, Clock::time_poin
 	};
 }
 
-double rateOf(const Marks& marks, Clock::time_point now) {
+static double rateOf(const Marks& marks, Clock::time_point now) {
 	const Seen& first = marks.seen.front();
 	const Seen& last  = marks.seen.back();
 	if (last.count > first.count) {
@@ -157,7 +157,7 @@ double rateOf(const Marks& marks, Clock::time_point now) {
 	return last.count > 0 && drawn > 0 ? last.count / drawn : 0;
 }
 
-double leftOf(const ProgressState& state, const Marks& marks, Clock::time_point now) {
+static double leftOf(const ProgressState& state, const Marks& marks, Clock::time_point now) {
 	if (marks.seen.empty()) {
 		return -1;
 	}
@@ -165,7 +165,7 @@ double leftOf(const ProgressState& state, const Marks& marks, Clock::time_point 
 	return rate > 0 ? double(allOf(state) - marks.seen.back().count) / rate : -1;
 }
 
-Snapshot snapshotOf(const ProgressState& state, const Marks& marks, Clock::time_point now) {
+static Snapshot snapshotOf(const ProgressState& state, const Marks& marks, Clock::time_point now) {
 	return Snapshot {
 		.stage    = marks.stage,
 		.finished = state.finished,
@@ -178,7 +178,7 @@ Snapshot snapshotOf(const ProgressState& state, const Marks& marks, Clock::time_
 	};
 }
 
-void drawnUntilClosed(ProgressState& state, std::future<void> closed) {
+static void drawnUntilClosed(ProgressState& state, std::future<void> closed) {
 	Marks marks = {
 		.stage   = state.stage,
 		.staged  = Clock::now(),
@@ -194,19 +194,19 @@ void drawnUntilClosed(ProgressState& state, std::future<void> closed) {
 	std::fputs("\r\x1b[K", stderr);
 }
 
-bool stderrTerminal() {
+static bool stderrTerminal() {
 	std::error_code error;
 	const bool character = std::filesystem::is_character_file("/dev/stderr", error);
 	const bool null      = std::filesystem::equivalent("/dev/stderr", "/dev/null", error);
 	return character && !null;
 }
 
-int clipFramesDrawn(const Renderer& renderer) {
+static int clipFramesDrawn(const Renderer& renderer) {
 	const Clip& clip = renderer.file.shot.clip;
 	return clip.duration > 0 && !renderer.options.time ? clipFrames(clip) : 0;
 }
 
-void progressOpened(Renderer& renderer) {
+static void progressOpened(Renderer& renderer) {
 	const std::shared_ptr<ProgressState> state(new ProgressState {
 		.drawn    = stderrTerminal(),
 		.frames   = clipFramesDrawn(renderer),
@@ -225,7 +225,7 @@ void progressOpened(Renderer& renderer) {
 	}
 }
 
-void progressObserved(void* opaque, const StepEvent& event) {
+static void progressObserved(void* opaque, const StepEvent& event) {
 	ProgressState& state = progressState(opaque);
 	if (event.step == LoopStep::BuildWorld) {
 		state.stage = event.done ? Stage::Frame : Stage::Tree;
@@ -244,7 +244,7 @@ void progressObserved(void* opaque, const StepEvent& event) {
 	}
 }
 
-void progressClosed(Renderer& renderer) {
+static void progressClosed(Renderer& renderer) {
 	ProgressState& state = progressState(stateOf(renderer, "observer/progress"));
 	if (state.drawer.joinable()) {
 		state.closed.set_value();

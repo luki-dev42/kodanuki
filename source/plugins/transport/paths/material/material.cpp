@@ -52,7 +52,7 @@ struct BentQuery {
 	Indices indices;
 };
 
-Escape losslessEscape() {
+static Escape losslessEscape() {
 	Escape escape = {
 		.table   = {},
 		.average = 1,
@@ -62,7 +62,7 @@ Escape losslessEscape() {
 	return escape;
 }
 
-Boundary emptyBoundary() {
+static Boundary emptyBoundary() {
 	return Boundary {
 		.rarer         = {},
 		.denser        = {},
@@ -72,7 +72,7 @@ Boundary emptyBoundary() {
 	};
 }
 
-double rampMeanLuminance(const Albedo& albedo) {
+static double rampMeanLuminance(const Albedo& albedo) {
 	Colour sum          = { 0, 0, 0 };
 	const std::size_t n = albedo.stops.size() / 3;
 	for (std::size_t i = 0; i < n; ++i) {
@@ -81,7 +81,7 @@ double rampMeanLuminance(const Albedo& albedo) {
 	return luminanceOf(sum * (1.0 / double(n)));
 }
 
-Coating coatingOf(double average) {
+static Coating coatingOf(double average) {
 	const double faced = dielectricReflectance(1, 1 / coatIndex);
 	const double front = faced + (1 - faced) / 21;
 	return Coating {
@@ -91,7 +91,7 @@ Coating coatingOf(double average) {
 	};
 }
 
-bool losesMuchOf(const Boundary& boundary) {
+static bool losesMuchOf(const Boundary& boundary) {
 	double least = 1;
 	for (int row = 0; row < boundaryRatios; ++row) {
 		least = std::min(least, std::min(boundary.rarerAverage[row], boundary.denserAverage[row]));
@@ -99,18 +99,18 @@ bool losesMuchOf(const Boundary& boundary) {
 	return least < 1 - noticedLoss;
 }
 
-bool answersExactly(const Material& material, SmoothGlass smooth) {
+static bool answersExactly(const Material& material, SmoothGlass smooth) {
 	return material.kind == MaterialKind::Glass && material.roughness == 0 && smooth == SmoothGlass::Exact;
 }
 
-Film filmOf(const Material& material) {
+static Film filmOf(const Material& material) {
 	return Film {
 		.thickness = material.kind == MaterialKind::Matte ? 0 : double(material.film[0]),
 		.index     = double(material.film[1]),
 	};
 }
 
-bool filmed(const Film& film) {
+static bool filmed(const Film& film) {
 	return film.thickness > 0;
 }
 
@@ -126,21 +126,21 @@ struct FilmFace {
 	double onward;
 };
 
-Amplitude faceAmplitude(const FilmFace& face) {
+static Amplitude faceAmplitude(const FilmFace& face) {
 	return Amplitude {
 		.perpendicular = (face.before * face.facing - face.after * face.onward) / (face.before * face.facing + face.after * face.onward),
 		.parallel      = (face.after * face.facing - face.before * face.onward) / (face.after * face.facing + face.before * face.onward),
 	};
 }
 
-double airySum(double front, double back, double shift) {
+static double airySum(double front, double back, double shift) {
 	const double both   = front * back;
 	const double top    = front * front + back * back + 2 * both * shift;
 	const double bottom = 1 + both * both + 2 * both * shift;
 	return bottom > 0 ? std::clamp(top / bottom, 0.0, 1.0) : 1;
 }
 
-double bentCosine(double before, double facing, double after) {
+static double bentCosine(double before, double facing, double after) {
 	const double sine = before / after * std::sqrt(std::max(1 - facing * facing, 0.0));
 	return sine >= 1 ? -1 : std::sqrt(1 - sine * sine);
 }
@@ -172,11 +172,11 @@ double filmReflectance(const Film& film, const FilmSides& sides) {
 	return 0.5 * (airySum(near.perpendicular, far.perpendicular, shift) + airySum(near.parallel, far.parallel, shift));
 }
 
-double finishWidthOf(const Material& material) {
+static double finishWidthOf(const Material& material) {
 	return material.kind == MaterialKind::Matte ? 1 : facetWidthOf(double(material.roughness));
 }
 
-FinishTables freshTables(const Material& material) {
+static FinishTables freshTables(const Material& material) {
 	const double width = finishWidthOf(material);
 	return FinishTables {
 		.escape   = material.kind == MaterialKind::Matte ? losslessEscape() : escapeOf(width),
@@ -184,7 +184,7 @@ FinishTables freshTables(const Material& material) {
 	};
 }
 
-Finish finishWith(const Material& material, SmoothGlass smooth, const FinishTables& made) {
+static Finish finishWith(const Material& material, SmoothGlass smooth, const FinishTables& made) {
 	const bool glass      = material.kind == MaterialKind::Glass;
 	const double width    = finishWidthOf(material);
 	const bool sharpMetal = material.kind == MaterialKind::Metal && double(material.roughness) < sharpRough;
@@ -210,20 +210,20 @@ Finish finishOf(const Material& material, SmoothGlass smooth) {
 	return finishWith(material, smooth, freshTables(material));
 }
 
-bool tablesShared(const Finish& finish, const Material& material) {
+static bool tablesShared(const Finish& finish, const Material& material) {
 	const bool laid  = finish.kind != MaterialKind::Matte && finish.kind != MaterialKind::Medium;
 	const bool glass = material.kind == MaterialKind::Glass;
 	return laid && (!glass || finish.kind == MaterialKind::Glass) && finish.width == finishWidthOf(material);
 }
 
-FinishTables tablesFrom(const Finish& finish, const Material& material) {
+static FinishTables tablesFrom(const Finish& finish, const Material& material) {
 	return FinishTables {
 		.escape   = finish.escape,
 		.boundary = material.kind == MaterialKind::Glass ? finish.boundary : emptyBoundary(),
 	};
 }
 
-FinishTables tablesFor(const Materials& made, const Material& material) {
+static FinishTables tablesFor(const Materials& made, const Material& material) {
 	if (material.kind == MaterialKind::Matte) {
 		return freshTables(material);
 	}
@@ -278,7 +278,7 @@ Materials materialsOf(const Looks& looks, SmoothGlass smooth) {
 	return materials;
 }
 
-Colour rampAt(const std::vector<float>& stops, double value) {
+static Colour rampAt(const std::vector<float>& stops, double value) {
 	const std::size_t n = stops.size() / 3;
 	if (n == 1) {
 		return colourFrom(stops.data());
@@ -289,7 +289,7 @@ Colour rampAt(const std::vector<float>& stops, double value) {
 	return colourFrom(stops.data() + 3 * lower) * (1 - share) + colourFrom(stops.data() + 3 * lower + 3) * share;
 }
 
-math::Vector placedVector(const Placement& placement, const math::Vector& v, bool offset) {
+static math::Vector placedVector(const Placement& placement, const math::Vector& v, bool offset) {
 	const math::Vector origin = offset ? math::Vector { placement.origin[0], placement.origin[1], placement.origin[2] } : math::Vector { 0, 0, 0 };
 	const math::Vector d      = v - origin;
 	const double* row[3]      = { placement.linear[0], placement.linear[1], placement.linear[2] };
@@ -318,7 +318,7 @@ Colour albedoAt(const PatternSpot& spot, const Albedo& albedo, std::vector<doubl
 	return rampAt(albedo.stops, patternAt(spot, albedo, registers));
 }
 
-std::uint32_t materialOfLeaf(const Scene& scene, std::uint32_t leaf) {
+static std::uint32_t materialOfLeaf(const Scene& scene, std::uint32_t leaf) {
 	return leaf == noLeaf ? 0 : sceneLeaf(scene, leaf).material;
 }
 
@@ -326,7 +326,7 @@ Colour glowOf(const Material& material) {
 	return material.glow * double(material.strength);
 }
 
-Sides sidesOf(const Materials& materials, std::uint32_t material, std::uint32_t medium) {
+static Sides sidesOf(const Materials& materials, std::uint32_t material, std::uint32_t medium) {
 	const bool inside   = medium != noMaterial;
 	const double within = inside ? materials.finishes[medium].index : 1;
 	const double across = inside ? 1 : materials.finishes[material].index;
@@ -338,7 +338,7 @@ Sides sidesOf(const Materials& materials, std::uint32_t material, std::uint32_t 
 	};
 }
 
-Colour mixed(const Colour& near, const Colour& far, double share) {
+static Colour mixed(const Colour& near, const Colour& far, double share) {
 	return near * (1 - share) + far * share;
 }
 
@@ -386,14 +386,14 @@ Shaded bsdfAt(const Shading& shading, const ShadingQuery& query) {
 	};
 }
 
-Response noResponse(double density) {
+static Response noResponse(double density) {
 	return Response {
 		.value   = flatSpectrum(0),
 		.density = density,
 	};
 }
 
-Scatter noScatter() {
+static Scatter noScatter() {
 	return Scatter {
 		.found     = false,
 		.incoming  = { 0, 0, 0 },
@@ -404,7 +404,7 @@ Scatter noScatter() {
 	};
 }
 
-Facing facingOf(const Bsdf& bsdf, const BsdfPair& pair) {
+static Facing facingOf(const Bsdf& bsdf, const BsdfPair& pair) {
 	return Facing {
 		.outgoing = pair.outgoing,
 		.incoming = pair.incoming,
@@ -413,7 +413,7 @@ Facing facingOf(const Bsdf& bsdf, const BsdfPair& pair) {
 	};
 }
 
-Spectrum4 matteValue(const Bsdf& bsdf, const BsdfPair& pair) {
+static Spectrum4 matteValue(const Bsdf& bsdf, const BsdfPair& pair) {
 	const Facing facing = facingOf(bsdf, pair);
 	if (facing.leaving <= 0 || facing.arriving <= 0) {
 		return flatSpectrum(0);
@@ -421,24 +421,24 @@ Spectrum4 matteValue(const Bsdf& bsdf, const BsdfPair& pair) {
 	return spectrumOf(bsdf.albedo * (1 / math::pi), pair.wavelengths);
 }
 
-Response matteResponse(const Bsdf& bsdf, const BsdfPair& pair) {
+static Response matteResponse(const Bsdf& bsdf, const BsdfPair& pair) {
 	return Response {
 		.value   = matteValue(bsdf, pair),
 		.density = math::cosineDensity(bsdf.normal, pair.incoming),
 	};
 }
 
-double plasticShare(const Finish& finish, double leaving) {
+static double plasticShare(const Finish& finish, double leaving) {
 	const double face  = dielectricReflectance(leaving, 1 / coatIndex);
 	const double share = face / std::max(face + (1 - face) * finish.body, 1e-12);
 	return std::clamp(share, 0.25, 0.9);
 }
 
-double facetShareOf(const Finish& finish, double leaving) {
+static double facetShareOf(const Finish& finish, double leaving) {
 	return finish.kind == MaterialKind::Metal ? finish.facetShare : plasticShare(finish, leaving);
 }
 
-double roughDensity(const Finish& finish, const Bsdf& bsdf, const Facing& facing) {
+static double roughDensity(const Finish& finish, const Bsdf& bsdf, const Facing& facing) {
 	if (finish.kind == MaterialKind::Plastic && facing.leaving <= 0) {
 		return 0;
 	}
@@ -472,7 +472,7 @@ struct FacingHalf {
 	const Halfway& half;
 };
 
-Halfway halfwayAt(const Finish& finish, const Bsdf& bsdf, const Facing& facing) {
+static Halfway halfwayAt(const Finish& finish, const Bsdf& bsdf, const Facing& facing) {
 	const math::Vector facet = halfwayOf(facing.outgoing, facing.incoming, bsdf.normal);
 	const double tilt        = math::dot(bsdf.normal, facet);
 	return Halfway {
@@ -482,19 +482,19 @@ Halfway halfwayAt(const Finish& finish, const Bsdf& bsdf, const Facing& facing) 
 	};
 }
 
-double facetsDensity(const Finish& finish, const FacingHalf& seen) {
+static double facetsDensity(const Finish& finish, const FacingHalf& seen) {
 	if (math::dot(seen.facing.outgoing, seen.half.facet) <= 0) {
 		return 0;
 	}
 	return seen.half.distribution * smithMasking(seen.facing.leaving, finish.width) / (4 * seen.facing.leaving);
 }
 
-double halfDensity(const Finish& finish, const Bsdf& bsdf, const FacingHalf& seen) {
+static double halfDensity(const Finish& finish, const Bsdf& bsdf, const FacingHalf& seen) {
 	const double share = facetShareOf(finish, seen.facing.leaving);
 	return share * facetsDensity(finish, seen) + (1 - share) * math::cosineDensity(bsdf.normal, seen.facing.incoming);
 }
 
-Facing turnedFacing(const Facing& facing) {
+static Facing turnedFacing(const Facing& facing) {
 	return Facing {
 		.outgoing = facing.incoming,
 		.incoming = facing.outgoing,
@@ -503,7 +503,7 @@ Facing turnedFacing(const Facing& facing) {
 	};
 }
 
-FilmSides filmOver(double facing, double nanometres) {
+static FilmSides filmOver(double facing, double nanometres) {
 	return FilmSides {
 		.facing     = facing,
 		.nanometres = nanometres,
@@ -512,7 +512,7 @@ FilmSides filmOver(double facing, double nanometres) {
 	};
 }
 
-double stackedFilm(const Film& film, const FilmSides& sides, double under) {
+static double stackedFilm(const Film& film, const FilmSides& sides, double under) {
 	if (!filmed(film)) {
 		return under;
 	}
@@ -525,7 +525,7 @@ double stackedFilm(const Film& film, const FilmSides& sides, double under) {
 	return front + (1 - front) * (1 - front) * held / room;
 }
 
-double coatFacing(const Film& film, double onto, double nanometres) {
+static double coatFacing(const Film& film, double onto, double nanometres) {
 	if (!filmed(film)) {
 		return dielectricReflectance(onto, 1 / coatIndex);
 	}
@@ -540,7 +540,7 @@ double coatFacing(const Film& film, double onto, double nanometres) {
 	return filmReflectance(film, sides);
 }
 
-Coating filmCoating(const Finish& finish, double nanometres) {
+static Coating filmCoating(const Finish& finish, double nanometres) {
 	const double faced = coatFacing(finish.film, 1, nanometres);
 	const double front = faced + (1 - faced) / 21;
 	return Coating {
@@ -550,7 +550,7 @@ Coating filmCoating(const Finish& finish, double nanometres) {
 	};
 }
 
-BsdfPair turnedPair(const BsdfPair& pair) {
+static BsdfPair turnedPair(const BsdfPair& pair) {
 	return BsdfPair {
 		.outgoing    = pair.incoming,
 		.incoming    = pair.outgoing,
@@ -558,11 +558,11 @@ BsdfPair turnedPair(const BsdfPair& pair) {
 	};
 }
 
-bool roughShadowed(const Facing& facing) {
+static bool roughShadowed(const Facing& facing) {
 	return facing.leaving <= 0 || facing.arriving <= 0;
 }
 
-BsdfDensities roughDensities(const Finish& finish, const Bsdf& bsdf, const BsdfPair& pair) {
+static BsdfDensities roughDensities(const Finish& finish, const Bsdf& bsdf, const BsdfPair& pair) {
 	const Facing facing = facingOf(bsdf, pair);
 	if (roughShadowed(facing)) {
 		return BsdfDensities {
@@ -589,7 +589,7 @@ BsdfDensities roughDensities(const Finish& finish, const Bsdf& bsdf, const BsdfP
 	};
 }
 
-Spectrum4 metalTwice(const Finish& finish, const Bsdf& bsdf, const Wavelengths& wavelengths) {
+static Spectrum4 metalTwice(const Finish& finish, const Bsdf& bsdf, const Wavelengths& wavelengths) {
 	const Spectrum4 average = spectrumOf(averagedFresnel(bsdf.albedo), wavelengths);
 	Spectrum4 twice         = flatSpectrum(0);
 	for (int lane = 0; lane < spectrumLanes; ++lane) {
@@ -599,7 +599,7 @@ Spectrum4 metalTwice(const Finish& finish, const Bsdf& bsdf, const Wavelengths& 
 	return twice;
 }
 
-std::array<Coating, spectrumLanes> laneCoats(const Finish& finish, const Wavelengths& wavelengths) {
+static std::array<Coating, spectrumLanes> laneCoats(const Finish& finish, const Wavelengths& wavelengths) {
 	std::array<Coating, spectrumLanes> coats = {};
 	for (int lane = 0; lane < spectrumLanes; ++lane) {
 		coats[std::size_t(lane)] = filmCoating(finish, wavelengths.nanometres[lane]);
@@ -607,7 +607,7 @@ std::array<Coating, spectrumLanes> laneCoats(const Finish& finish, const Wavelen
 	return coats;
 }
 
-ViewedBsdf roughViewed(const Finish& finish, const Bsdf& bsdf, const BsdfView& view) {
+static ViewedBsdf roughViewed(const Finish& finish, const Bsdf& bsdf, const BsdfView& view) {
 	const double leaving = math::dot(bsdf.normal, view.outgoing);
 	const bool metal     = finish.kind == MaterialKind::Metal;
 	const bool coated    = !metal && filmed(finish.film);
@@ -626,7 +626,7 @@ ViewedBsdf roughViewed(const Finish& finish, const Bsdf& bsdf, const BsdfView& v
 	};
 }
 
-double lostOf(const Escape& escape, double left, double came) {
+static double lostOf(const Escape& escape, double left, double came) {
 	const double room = 1 - escape.average;
 	if (room <= 1e-6) {
 		return 0;
@@ -634,7 +634,7 @@ double lostOf(const Escape& escape, double left, double came) {
 	return (1 - left) * (1 - came) / (math::pi * room);
 }
 
-Lobe viewedLobe(const ViewedBsdf& viewed, const FacingHalf& seen, double came) {
+static Lobe viewedLobe(const ViewedBsdf& viewed, const FacingHalf& seen, double came) {
 	const Cosines cosines = {
 		.leaving  = seen.facing.leaving,
 		.arriving = seen.facing.arriving,
@@ -648,7 +648,7 @@ Lobe viewedLobe(const ViewedBsdf& viewed, const FacingHalf& seen, double came) {
 	};
 }
 
-Spectrum4 viewedMetal(const ViewedBsdf& viewed, const Lobe& lobe) {
+static Spectrum4 viewedMetal(const ViewedBsdf& viewed, const Lobe& lobe) {
 	const Spectrum4 face = spectrumOf(schlickOf(viewed.bsdf.albedo, lobe.onto), viewed.view.wavelengths);
 	Spectrum4 value      = flatSpectrum(0);
 	for (int lane = 0; lane < spectrumLanes; ++lane) {
@@ -658,7 +658,7 @@ Spectrum4 viewedMetal(const ViewedBsdf& viewed, const Lobe& lobe) {
 	return value;
 }
 
-Spectrum4 viewedPlastic(const ViewedBsdf& viewed, const Lobe& lobe, double came) {
+static Spectrum4 viewedPlastic(const ViewedBsdf& viewed, const Lobe& lobe, double came) {
 	const double left = viewed.left;
 	if (!filmed(viewed.finish.film)) {
 		const Coating& coat  = viewed.finish.coating;
@@ -676,12 +676,12 @@ Spectrum4 viewedPlastic(const ViewedBsdf& viewed, const Lobe& lobe, double came)
 	return value;
 }
 
-double viewedDensity(const ViewedBsdf& viewed, const FacingHalf& seen) {
+static double viewedDensity(const ViewedBsdf& viewed, const FacingHalf& seen) {
 	const double facets = math::dot(seen.facing.outgoing, seen.half.facet) <= 0 ? 0 : seen.half.distribution * viewed.masking / (4 * seen.facing.leaving);
 	return viewed.share * facets + (1 - viewed.share) * math::cosineDensity(viewed.bsdf.normal, seen.facing.incoming);
 }
 
-BsdfPair viewedPair(const ViewedBsdf& viewed, const math::Vector& incoming) {
+static BsdfPair viewedPair(const ViewedBsdf& viewed, const math::Vector& incoming) {
 	return BsdfPair {
 		.outgoing    = viewed.view.outgoing,
 		.incoming    = incoming,
@@ -689,7 +689,7 @@ BsdfPair viewedPair(const ViewedBsdf& viewed, const math::Vector& incoming) {
 	};
 }
 
-BsdfAnswer shadowedViewed(const ViewedBsdf& viewed, const Facing& facing, const ViewedAsk& ask) {
+static BsdfAnswer shadowedViewed(const ViewedBsdf& viewed, const Facing& facing, const ViewedAsk& ask) {
 	const BsdfPair turned = {
 		.outgoing    = ask.incoming,
 		.incoming    = viewed.view.outgoing,
@@ -703,11 +703,11 @@ BsdfAnswer shadowedViewed(const ViewedBsdf& viewed, const Facing& facing, const 
 	};
 }
 
-Spectrum4 viewedValue(const ViewedBsdf& viewed, const Lobe& lobe, double came) {
+static Spectrum4 viewedValue(const ViewedBsdf& viewed, const Lobe& lobe, double came) {
 	return viewed.finish.kind == MaterialKind::Metal ? viewedMetal(viewed, lobe) : viewedPlastic(viewed, lobe, came);
 }
 
-BsdfAnswer roughViewedAnswer(const ViewedBsdf& viewed, const ViewedAsk& ask) {
+static BsdfAnswer roughViewedAnswer(const ViewedBsdf& viewed, const ViewedAsk& ask) {
 	const Facing facing = {
 		.outgoing = viewed.view.outgoing,
 		.incoming = ask.incoming,
@@ -741,7 +741,7 @@ BsdfAnswer roughViewedAnswer(const ViewedBsdf& viewed, const ViewedAsk& ask) {
 	};
 }
 
-Response roughResponse(const Finish& finish, const Bsdf& bsdf, const BsdfPair& pair) {
+static Response roughResponse(const Finish& finish, const Bsdf& bsdf, const BsdfPair& pair) {
 	const BsdfView view = {
 		.outgoing    = pair.outgoing,
 		.wavelengths = pair.wavelengths,
@@ -759,25 +759,25 @@ Response roughResponse(const Finish& finish, const Bsdf& bsdf, const BsdfPair& p
 	};
 }
 
-Spectrum4 roughValue(const Finish& finish, const Bsdf& bsdf, const BsdfPair& pair) {
+static Spectrum4 roughValue(const Finish& finish, const Bsdf& bsdf, const BsdfPair& pair) {
 	return roughResponse(finish, bsdf, pair).value;
 }
 
-Indices heroIndices(const Sides& sides) {
+static Indices heroIndices(const Sides& sides) {
 	return Indices {
 		.near = sides.travelling.values[0],
 		.far  = sides.beyond.values[0],
 	};
 }
 
-Indices laneIndices(const Sides& sides, int lane) {
+static Indices laneIndices(const Sides& sides, int lane) {
 	return Indices {
 		.near = sides.travelling.values[lane],
 		.far  = sides.beyond.values[lane],
 	};
 }
 
-double lossLeft(const Boundary& boundary, const Indices& indices, double cosine) {
+static double lossLeft(const Boundary& boundary, const Indices& indices, double cosine) {
 	const BoundaryReading reading = {
 		.indices = indices,
 		.cosine  = cosine,
@@ -786,7 +786,7 @@ double lossLeft(const Boundary& boundary, const Indices& indices, double cosine)
 	return std::max(1 - boundaryAt(boundary, reading), 0.0);
 }
 
-Broad broadOf(const Glass& glass, double leaving) {
+static Broad broadOf(const Glass& glass, double leaving) {
 	const Indices indices = heroIndices(glass.bsdf.sides);
 	return Broad {
 		.share   = glass.finish.losesMuch ? std::clamp(lossLeft(glass.finish.boundary, indices, leaving), 0.0, 1.0) : 0,
@@ -794,7 +794,7 @@ Broad broadOf(const Glass& glass, double leaving) {
 	};
 }
 
-double laneReflectance(const Glass& glass, double cosine, int lane) {
+static double laneReflectance(const Glass& glass, double cosine, int lane) {
 	const double within = glass.bsdf.sides.travelling.values[lane];
 	const double beyond = glass.bsdf.sides.beyond.values[lane];
 	if (!filmed(glass.finish.film)) {
@@ -811,18 +811,18 @@ double laneReflectance(const Glass& glass, double cosine, int lane) {
 	return filmReflectance(glass.finish.film, film);
 }
 
-Spectrum4 laneReflectances(const Glass& glass, double cosine) {
+static Spectrum4 laneReflectances(const Glass& glass, double cosine) {
 	if (!glass.bsdf.sides.parted) {
 		return flatSpectrum(laneReflectance(glass, cosine, 0));
 	}
 	return { { laneReflectance(glass, cosine, 0), laneReflectance(glass, cosine, 1), laneReflectance(glass, cosine, 2), laneReflectance(glass, cosine, 3) } };
 }
 
-double reflectChance(const Glass& glass, double cosine) {
+static double reflectChance(const Glass& glass, double cosine) {
 	return glass.bsdf.sides.parted ? laneMean(laneReflectances(glass, cosine)) : laneReflectance(glass, cosine, 0);
 }
 
-double filmedFromDenser(const Glass& glass, double arriving, int lane) {
+static double filmedFromDenser(const Glass& glass, double arriving, int lane) {
 	const FilmSides film = {
 		.facing     = arriving,
 		.nanometres = glass.wavelengths.nanometres[lane],
@@ -833,7 +833,7 @@ double filmedFromDenser(const Glass& glass, double arriving, int lane) {
 	return filmReflectance(glass.finish.film, film);
 }
 
-double reflectanceAcross(const Glass& glass, const Cosines& cosines, int lane) {
+static double reflectanceAcross(const Glass& glass, const Cosines& cosines, int lane) {
 	const double within = glass.bsdf.sides.travelling.values[lane];
 	const double beyond = glass.bsdf.sides.beyond.values[lane];
 	if (within <= beyond) {
@@ -842,11 +842,11 @@ double reflectanceAcross(const Glass& glass, const Cosines& cosines, int lane) {
 	return filmed(glass.finish.film) ? filmedFromDenser(glass, cosines.arriving, lane) : dielectricReflectance(cosines.arriving, beyond / within);
 }
 
-double backLoss(const Glass& glass, const Indices& indices, const Facing& facing) {
+static double backLoss(const Glass& glass, const Indices& indices, const Facing& facing) {
 	return lossAt(glass.finish.boundary, indices).back * lossLeft(glass.finish.boundary, indices, facing.leaving) * lossLeft(glass.finish.boundary, indices, facing.arriving) / math::pi;
 }
 
-double throughLoss(const Glass& glass, const Indices& indices, const Facing& facing) {
+static double throughLoss(const Glass& glass, const Indices& indices, const Facing& facing) {
 	const Indices turned = {
 		.near = indices.far,
 		.far  = indices.near,
@@ -855,7 +855,7 @@ double throughLoss(const Glass& glass, const Indices& indices, const Facing& fac
 	return lossAt(glass.finish.boundary, indices).through * lossLeft(glass.finish.boundary, indices, facing.leaving) * lossLeft(glass.finish.boundary, turned, -facing.arriving) / math::pi;
 }
 
-Spectrum4 givenBack(const Glass& glass, const Facing& facing, bool through) {
+static Spectrum4 givenBack(const Glass& glass, const Facing& facing, bool through) {
 	if (!glass.finish.losesMuch) {
 		return flatSpectrum(0);
 	}
@@ -868,20 +868,20 @@ Spectrum4 givenBack(const Glass& glass, const Facing& facing, bool through) {
 	return glass.bsdf.sides.parted ? given : flatSpectrum(given.values[0]);
 }
 
-double reflectionDensity(const Glass& glass, const Facing& facing, const MirrorLobe& mirror) {
+static double reflectionDensity(const Glass& glass, const Facing& facing, const MirrorLobe& mirror) {
 	const Broad wide = broadOf(glass, facing.leaving);
 	return (1 - wide.share) * mirror.back * mirror.facets + wide.share * (1 - wide.through) * facing.arriving / math::pi;
 }
 
-double mirrorFacets(const Glass& glass, const Facing& facing, double lobe) {
+static double mirrorFacets(const Glass& glass, const Facing& facing, double lobe) {
 	return lobe * smithMasking(facing.leaving, glass.finish.width) / (4 * facing.leaving);
 }
 
-double mirrorLobe(const Glass& glass, double onto, const math::Vector& facet) {
+static double mirrorLobe(const Glass& glass, double onto, const math::Vector& facet) {
 	return onto > 0 ? facetDistribution(math::dot(glass.bsdf.normal, facet), glass.finish.width) : 0;
 }
 
-Response glassReflection(const Glass& glass, const Facing& facing) {
+static Response glassReflection(const Glass& glass, const Facing& facing) {
 	const math::Vector facet = halfwayOf(facing.outgoing, facing.incoming, glass.bsdf.normal);
 	const double onto        = math::dot(facing.outgoing, facet);
 	const Spectrum4 each     = laneReflectances(glass, std::max(onto, 0.0));
@@ -903,7 +903,7 @@ Response glassReflection(const Glass& glass, const Facing& facing) {
 	};
 }
 
-double glassReflectionDensity(const Glass& glass, const Facing& facing) {
+static double glassReflectionDensity(const Glass& glass, const Facing& facing) {
 	const math::Vector facet = halfwayOf(facing.outgoing, facing.incoming, glass.bsdf.normal);
 	const double onto        = math::dot(facing.outgoing, facet);
 
@@ -915,14 +915,14 @@ double glassReflectionDensity(const Glass& glass, const Facing& facing) {
 	return reflectionDensity(glass, facing, mirror);
 }
 
-Bent noBend() {
+static Bent noBend() {
 	return Bent {
 		.stretch = 0,
 		.facet   = { 0, 0, 1 },
 	};
 }
 
-Bent bentFacet(const BentQuery& query) {
+static Bent bentFacet(const BentQuery& query) {
 	const math::Vector sum = query.facing.outgoing * query.indices.near + query.facing.incoming * query.indices.far;
 	const double size      = math::length(sum);
 	if (!(size > 1e-12)) {
@@ -944,7 +944,7 @@ struct LanePassage {
 	double facets;
 };
 
-LanePassage lanePassage(const Glass& glass, const Facing& facing, int lane) {
+static LanePassage lanePassage(const Glass& glass, const Facing& facing, int lane) {
 	const BentQuery query = {
 		.facing  = facing,
 		.normal  = glass.bsdf.normal,
@@ -978,12 +978,12 @@ LanePassage lanePassage(const Glass& glass, const Facing& facing, int lane) {
 	};
 }
 
-double passageDensity(const Glass& glass, const Facing& facing, double facets) {
+static double passageDensity(const Glass& glass, const Facing& facing, double facets) {
 	const Broad wide = broadOf(glass, facing.leaving);
 	return (1 - wide.share) * facets + wide.share * wide.through * -facing.arriving / math::pi;
 }
 
-Response glassPassage(const Glass& glass, const Facing& facing) {
+static Response glassPassage(const Glass& glass, const Facing& facing) {
 	const int lanes = glass.bsdf.sides.parted ? spectrumLanes : 1;
 	Spectrum4 sent  = flatSpectrum(0);
 	double facets   = 0;
@@ -999,7 +999,7 @@ Response glassPassage(const Glass& glass, const Facing& facing) {
 	};
 }
 
-Response glassResponse(const Finish& finish, const Bsdf& bsdf, const BsdfPair& pair) {
+static Response glassResponse(const Finish& finish, const Bsdf& bsdf, const BsdfPair& pair) {
 	const Facing facing = facingOf(bsdf, pair);
 	if (facing.leaving <= 0 || finish.exact) {
 		return noResponse(0);
@@ -1014,7 +1014,7 @@ Response glassResponse(const Finish& finish, const Bsdf& bsdf, const BsdfPair& p
 	return facing.arriving < 0 ? glassPassage(glass, facing) : glassReflection(glass, facing);
 }
 
-double glassDensity(const Finish& finish, const Bsdf& bsdf, const BsdfPair& pair) {
+static double glassDensity(const Finish& finish, const Bsdf& bsdf, const BsdfPair& pair) {
 	const Facing facing = facingOf(bsdf, pair);
 	if (facing.leaving <= 0 || finish.exact) {
 		return 0;
@@ -1031,16 +1031,16 @@ double glassDensity(const Finish& finish, const Bsdf& bsdf, const BsdfPair& pair
 
 constexpr double isotropicLean = 1e-3;
 
-double phaseValue(double lean, double cosine) {
+static double phaseValue(double lean, double cosine) {
 	const double denominator = 1 + lean * lean - 2 * lean * cosine;
 	return (1 - lean * lean) / (4 * math::pi * std::pow(std::max(denominator, 0.0), 1.5));
 }
 
-double phaseOf(const Finish& finish, const BsdfPair& pair) {
+static double phaseOf(const Finish& finish, const BsdfPair& pair) {
 	return phaseValue(finish.lean, math::dot(-pair.outgoing, pair.incoming));
 }
 
-Response phaseResponse(const Finish& finish, const BsdfPair& pair) {
+static Response phaseResponse(const Finish& finish, const BsdfPair& pair) {
 	const double value = phaseOf(finish, pair);
 	return Response {
 		.value   = flatSpectrum(value),
@@ -1048,7 +1048,7 @@ Response phaseResponse(const Finish& finish, const BsdfPair& pair) {
 	};
 }
 
-double phaseCosine(double lean, double u) {
+static double phaseCosine(double lean, double u) {
 	if (!(std::abs(lean) > isotropicLean)) {
 		return 1 - 2 * u;
 	}
@@ -1056,7 +1056,7 @@ double phaseCosine(double lean, double u) {
 	return std::clamp((1 + lean * lean - term * term) / (2 * lean), -1.0, 1.0);
 }
 
-Scatter phaseScatter(const Finish& finish, const BsdfDraw& draw) {
+static Scatter phaseScatter(const Finish& finish, const BsdfDraw& draw) {
 	const math::Vector heading = -draw.outgoing;
 	const double cosine        = phaseCosine(finish.lean, draw.numbers.pair.u);
 	const double angle         = 2 * math::pi * draw.numbers.pair.v;
@@ -1156,7 +1156,7 @@ BsdfDensities densitiesOf(const Materials& materials, const Bsdf& bsdf, const Bs
 	};
 }
 
-Scatter scatterOf(const Response& response, const math::Vector& incoming, double cosine) {
+static Scatter scatterOf(const Response& response, const math::Vector& incoming, double cosine) {
 	if (response.density <= 0) {
 		return noScatter();
 	}
@@ -1170,7 +1170,7 @@ Scatter scatterOf(const Response& response, const math::Vector& incoming, double
 	};
 }
 
-Scatter matteScatter(const Bsdf& bsdf, const BsdfDraw& draw) {
+static Scatter matteScatter(const Bsdf& bsdf, const BsdfDraw& draw) {
 	const math::Vector incoming = math::cosineHemisphere(math::basisAround(bsdf.normal), draw.numbers.pair);
 	const double density        = math::cosineDensity(bsdf.normal, incoming);
 	if (density <= 0) {
@@ -1186,7 +1186,7 @@ Scatter matteScatter(const Bsdf& bsdf, const BsdfDraw& draw) {
 	};
 }
 
-FacetDraw facetDraw(const Finish& finish, const Bsdf& bsdf, const BsdfDraw& draw) {
+static FacetDraw facetDraw(const Finish& finish, const Bsdf& bsdf, const BsdfDraw& draw) {
 	return FacetDraw {
 		.normal   = bsdf.normal,
 		.outgoing = draw.outgoing,
@@ -1195,7 +1195,7 @@ FacetDraw facetDraw(const Finish& finish, const Bsdf& bsdf, const BsdfDraw& draw
 	};
 }
 
-Scatter roughScatter(const Finish& finish, const Bsdf& bsdf, const BsdfDraw& draw) {
+static Scatter roughScatter(const Finish& finish, const Bsdf& bsdf, const BsdfDraw& draw) {
 	const double leaving = math::dot(bsdf.normal, draw.outgoing);
 	if (leaving <= 0) {
 		return noScatter();
@@ -1225,7 +1225,7 @@ struct GlassChoice {
 	math::Vector incoming;
 };
 
-GlassChoice notChosen() {
+static GlassChoice notChosen() {
 	return GlassChoice {
 		.found     = false,
 		.reflected = true,
@@ -1233,7 +1233,7 @@ GlassChoice notChosen() {
 	};
 }
 
-GlassChoice broadChoice(const Glass& glass, const BsdfDraw& draw, const Broad& wide) {
+static GlassChoice broadChoice(const Glass& glass, const BsdfDraw& draw, const Broad& wide) {
 	const bool reflected    = draw.numbers.side >= wide.through;
 	const math::Vector side = reflected ? math::Vector(glass.bsdf.normal) : -glass.bsdf.normal;
 	return GlassChoice {
@@ -1243,7 +1243,7 @@ GlassChoice broadChoice(const Glass& glass, const BsdfDraw& draw, const Broad& w
 	};
 }
 
-GlassChoice facetChoice(const Glass& glass, const BsdfDraw& draw) {
+static GlassChoice facetChoice(const Glass& glass, const BsdfDraw& draw) {
 	const math::Vector facet = visibleFacet(facetDraw(glass.finish, glass.bsdf, draw));
 	const double onto        = math::dot(draw.outgoing, facet);
 	if (onto <= 0) {
@@ -1265,7 +1265,7 @@ GlassChoice facetChoice(const Glass& glass, const BsdfDraw& draw) {
 	};
 }
 
-Spectrum4 squaredRatios(const Sides& sides) {
+static Spectrum4 squaredRatios(const Sides& sides) {
 	Spectrum4 squared = flatSpectrum(0);
 	for (int lane = 0; lane < spectrumLanes; ++lane) {
 		const double ratio   = sides.travelling.values[lane] / sides.beyond.values[lane];
@@ -1281,7 +1281,7 @@ struct ExactSide {
 	bool through;
 };
 
-Scatter exactScatter(const ExactSide& side, const BsdfDraw& draw, const Sides& sides) {
+static Scatter exactScatter(const ExactSide& side, const BsdfDraw& draw, const Sides& sides) {
 	const bool carried     = draw.travel == Travel::FromLight && side.through;
 	const Spectrum4 weight = side.kept / side.chance;
 	return Scatter {
@@ -1294,7 +1294,7 @@ Scatter exactScatter(const ExactSide& side, const BsdfDraw& draw, const Sides& s
 	};
 }
 
-Scatter exactGlassScatter(const Glass& glass, const BsdfDraw& draw) {
+static Scatter exactGlassScatter(const Glass& glass, const BsdfDraw& draw) {
 	const Bsdf& bsdf     = glass.bsdf;
 	const double leaving = math::dot(bsdf.normal, draw.outgoing);
 	if (leaving <= 0) {
@@ -1325,7 +1325,7 @@ Scatter exactGlassScatter(const Glass& glass, const BsdfDraw& draw) {
 	return exactScatter(passage, draw, sides);
 }
 
-Scatter glassScatter(const Finish& finish, const Bsdf& bsdf, const BsdfDraw& draw) {
+static Scatter glassScatter(const Finish& finish, const Bsdf& bsdf, const BsdfDraw& draw) {
 	const Glass glass = {
 		.finish      = finish,
 		.bsdf        = bsdf,

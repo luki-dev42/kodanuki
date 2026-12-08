@@ -63,15 +63,15 @@ struct LaneAnswer {
 	const unsigned* below;
 };
 
-unsigned lessLanes(Lanes a, Lanes b) {
+static unsigned lessLanes(Lanes a, Lanes b) {
 	return unsigned(_mm256_movemask_ps(std::bit_cast<__m256>(a < b)));
 }
 
-unsigned atMostLanes(Lanes a, Lanes b) {
+static unsigned atMostLanes(Lanes a, Lanes b) {
 	return unsigned(_mm256_movemask_ps(std::bit_cast<__m256>(a <= b)));
 }
 
-unsigned unequalLanes(Lanes a, Lanes b) {
+static unsigned unequalLanes(Lanes a, Lanes b) {
 	return unsigned(_mm256_movemask_ps(std::bit_cast<__m256>(a != b)));
 }
 
@@ -79,25 +79,25 @@ Lanes laneQuotient(Lanes a, Lanes b) {
 	return std::bit_cast<Lanes>(_mm256_div_ps(std::bit_cast<__m256>(a), std::bit_cast<__m256>(b)));
 }
 
-Lanes laneSqrt(Lanes value) {
+static Lanes laneSqrt(Lanes value) {
 	return std::bit_cast<Lanes>(_mm256_sqrt_ps(std::bit_cast<__m256>(value)));
 }
 
-Lanes laneAbs(Lanes value) {
+static Lanes laneAbs(Lanes value) {
 	return std::bit_cast<Lanes>(_mm256_andnot_ps(_mm256_set1_ps(-0.0f), std::bit_cast<__m256>(value)));
 }
 
-Lanes pickedLanes(unsigned bits, Lanes a, Lanes b) {
+static Lanes pickedLanes(unsigned bits, Lanes a, Lanes b) {
 	const __m256i lane = _mm256_setr_epi32(1, 2, 4, 8, 16, 32, 64, 128);
 	const __m256i mask = _mm256_cmpeq_epi32(_mm256_and_si256(_mm256_set1_epi32(int(bits)), lane), lane);
 	return std::bit_cast<Lanes>(_mm256_blendv_ps(std::bit_cast<__m256>(b), std::bit_cast<__m256>(a), _mm256_castsi256_ps(mask)));
 }
 
-unsigned windowLanes(Lanes root) {
+static unsigned windowLanes(Lanes root) {
 	return atMostLanes(Lanes(-rootSlack), root) & atMostLanes(root, Lanes(1.0f + rootSlack));
 }
 
-QuarticLanes quadraticLanes(Lanes a, Lanes b, Lanes c) {
+static QuarticLanes quadraticLanes(Lanes a, Lanes b, Lanes c) {
 	return QuarticLanes {
 		.fourth   = Lanes(0.0f),
 		.cube     = Lanes(0.0f),
@@ -107,7 +107,7 @@ QuarticLanes quadraticLanes(Lanes a, Lanes b, Lanes c) {
 	};
 }
 
-RootLanes linearRootLanes(Lanes b, Lanes c) {
+static RootLanes linearRootLanes(Lanes b, Lanes c) {
 	const Lanes root = laneQuotient(-c, b);
 	return RootLanes {
 		.one     = unequalLanes(b, Lanes(0.0f)) & windowLanes(root),
@@ -118,7 +118,7 @@ RootLanes linearRootLanes(Lanes b, Lanes c) {
 	};
 }
 
-FaceLanes planeLanes(const float* f, const LegLanes& leg) {
+static FaceLanes planeLanes(const float* f, const LegLanes& leg) {
 	const Lanes* p = leg.base;
 	const Lanes* d = leg.rate;
 	const Lanes b  = Lanes(f[0]) * d[0] + Lanes(f[1]) * d[1] + Lanes(f[2]) * d[2];
@@ -129,7 +129,7 @@ FaceLanes planeLanes(const float* f, const LegLanes& leg) {
 	};
 }
 
-RootLanes quadraticRootLanes(const QuarticLanes& q) {
+static RootLanes quadraticRootLanes(const QuarticLanes& q) {
 	const Lanes a            = q.square;
 	const Lanes b            = q.linear;
 	const Lanes c            = q.constant;
@@ -154,7 +154,7 @@ RootLanes quadraticRootLanes(const QuarticLanes& q) {
 	};
 }
 
-FaceLanes quadricLanes(const float* f, const LegLanes& leg) {
+static FaceLanes quadricLanes(const float* f, const LegLanes& leg) {
 	const Lanes* p           = leg.base;
 	const Lanes* d           = leg.rate;
 	const Lanes a            = Lanes(f[0]) * d[0] * d[0] + Lanes(f[1]) * d[1] * d[1] + Lanes(f[2]) * d[2] * d[2] + Lanes(f[3]) * d[0] * d[1] + Lanes(f[4]) * d[0] * d[2] + Lanes(f[5]) * d[1] * d[2];
@@ -167,7 +167,7 @@ FaceLanes quadricLanes(const float* f, const LegLanes& leg) {
 	};
 }
 
-QuarticLanes ringQuarticLanes(const float* ring, const LegLanes& leg) {
+static QuarticLanes ringQuarticLanes(const float* ring, const LegLanes& leg) {
 	Lanes p[3];
 	Lanes d[3];
 	for (int k = 0; k < 3; ++k) {
@@ -195,11 +195,11 @@ QuarticLanes ringQuarticLanes(const float* ring, const LegLanes& leg) {
 	};
 }
 
-Lanes quarticLaneValue(const QuarticLanes& q, Lanes s) {
+static Lanes quarticLaneValue(const QuarticLanes& q, Lanes s) {
 	return (((q.fourth * s + q.cube) * s + q.square) * s + q.linear) * s + q.constant;
 }
 
-QuarticLanes windowQuarticLanes(const QuarticLanes& q) {
+static QuarticLanes windowQuarticLanes(const QuarticLanes& q) {
 	const Lanes l      = Lanes(-rootSlack);
 	const Lanes w      = Lanes((1.0f + rootSlack) - -rootSlack);
 	const Lanes square = w * w;
@@ -221,7 +221,7 @@ QuarticLanes windowQuarticLanes(const QuarticLanes& q) {
 	};
 }
 
-unsigned oneSignLanes(const QuarticLanes& q) {
+static unsigned oneSignLanes(const QuarticLanes& q) {
 	const QuarticLanes d = windowQuarticLanes(q);
 	const Lanes slack    = Lanes(signSlack) * ((laneAbs(q.fourth) + laneAbs(q.cube)) + (laneAbs(q.square) + laneAbs(q.linear)) + laneAbs(q.constant));
 
@@ -242,7 +242,7 @@ unsigned oneSignLanes(const QuarticLanes& q) {
 	return above | below;
 }
 
-RootLanes unknownRoots(unsigned lanes) {
+static RootLanes unknownRoots(unsigned lanes) {
 	return RootLanes {
 		.one     = 0,
 		.two     = 0,
@@ -252,14 +252,14 @@ RootLanes unknownRoots(unsigned lanes) {
 	};
 }
 
-FaceLanes quarticFaceLanes(const QuarticLanes& quartic) {
+static FaceLanes quarticFaceLanes(const QuarticLanes& quartic) {
 	return FaceLanes {
 		.along = quartic,
 		.roots = unknownRoots(~oneSignLanes(quartic)),
 	};
 }
 
-QuarticLanes trilinearLanes(const float* c, const Lanes* u, const Lanes* d) {
+static QuarticLanes trilinearLanes(const float* c, const Lanes* u, const Lanes* d) {
 	const Lanes p0      = Lanes(c[0]) + Lanes(c[1]) * u[0];
 	const Lanes p1      = Lanes(c[1]) * d[0];
 	const Lanes r0      = Lanes(c[4]) + Lanes(c[5]) * u[0];
@@ -283,7 +283,7 @@ QuarticLanes trilinearLanes(const float* c, const Lanes* u, const Lanes* d) {
 	};
 }
 
-QuadraticLanes squaredAxisLanes(Lanes base, Lanes rate) {
+static QuadraticLanes squaredAxisLanes(Lanes base, Lanes rate) {
 	return QuadraticLanes {
 		.a = rate * rate,
 		.b = Lanes(2.0f) * base * rate,
@@ -291,7 +291,7 @@ QuadraticLanes squaredAxisLanes(Lanes base, Lanes rate) {
 	};
 }
 
-QuadraticLanes bilinearLanes(const float* w, const Lanes* first, const Lanes* second) {
+static QuadraticLanes bilinearLanes(const float* w, const Lanes* first, const Lanes* second) {
 	return QuadraticLanes {
 		.a = Lanes(w[3]) * first[1] * second[1],
 		.b = (Lanes(w[1]) * first[1] + Lanes(w[2]) * second[1]) + Lanes(w[3]) * (first[0] * second[1] + second[0] * first[1]),
@@ -299,7 +299,7 @@ QuadraticLanes bilinearLanes(const float* w, const Lanes* first, const Lanes* se
 	};
 }
 
-void addProductLanes(QuarticLanes& into, const QuadraticLanes& left, const QuadraticLanes& right) {
+static void addProductLanes(QuarticLanes& into, const QuadraticLanes& left, const QuadraticLanes& right) {
 	into.fourth += left.a * right.a;
 	into.cube += left.a * right.b + left.b * right.a;
 	into.square += (left.a * right.c + left.c * right.a) + left.b * right.b;
@@ -307,7 +307,7 @@ void addProductLanes(QuarticLanes& into, const QuadraticLanes& left, const Quadr
 	into.constant += left.c * right.c;
 }
 
-QuarticLanes patchQuarticLanes(const Patch& patch, const LegLanes& leg) {
+static QuarticLanes patchQuarticLanes(const Patch& patch, const LegLanes& leg) {
 	const Lanes* u       = leg.base;
 	const Lanes* d       = leg.rate;
 	QuarticLanes quartic = trilinearLanes(patch.weights, u, d);
@@ -323,7 +323,7 @@ QuarticLanes patchQuarticLanes(const Patch& patch, const LegLanes& leg) {
 	return quartic;
 }
 
-FaceLanes faceLanes(const LeafRun& run, std::uint32_t face, const LegLanes& legs) {
+static FaceLanes faceLanes(const LeafRun& run, std::uint32_t face, const LegLanes& legs) {
 	const float* floats = reinterpret_cast<const float*>(run.words + run.offsets[face]);
 	switch (faceKind(run.header, face)) {
 		case FaceKind::Plane: return planeLanes(floats, legs);
@@ -338,11 +338,11 @@ FaceLanes faceLanes(const LeafRun& run, std::uint32_t face, const LegLanes& legs
 	};
 }
 
-unsigned belowLanes(const QuarticLanes& along, Lanes s) {
+static unsigned belowLanes(const QuarticLanes& along, Lanes s) {
 	return lessLanes(quarticLaneValue(along, s), Lanes(0.0f));
 }
 
-void addedFace(LaneFaces& faces, const FaceLanes& face, std::uint32_t index, bool needed) {
+static void addedFace(LaneFaces& faces, const FaceLanes& face, std::uint32_t index, bool needed) {
 	const RootLanes& roots = face.roots;
 	const unsigned below   = belowLanes(face.along, Lanes(0.5f));
 	const unsigned none    = ~(roots.one | roots.two | roots.unknown);
@@ -352,7 +352,7 @@ void addedFace(LaneFaces& faces, const FaceLanes& face, std::uint32_t index, boo
 	faces.blocked |= needed ? none & ~below : 0u;
 }
 
-LaneFaces laneFaces(const LeafLanes& asked, CrossedFaces& crossed) {
+static LaneFaces laneFaces(const LeafLanes& asked, CrossedFaces& crossed) {
 	LaneFaces faces = {
 		.below   = {},
 		.rooted  = 0,
@@ -369,7 +369,7 @@ LaneFaces laneFaces(const LeafLanes& asked, CrossedFaces& crossed) {
 	return faces;
 }
 
-std::uint32_t laneFaceBits(const unsigned* below, std::uint32_t count, int lane) {
+static std::uint32_t laneFaceBits(const unsigned* below, std::uint32_t count, int lane) {
 	std::uint32_t bits = 0;
 	for (std::uint32_t face = 0; face < count; ++face) {
 		bits |= ((below[face] >> lane) & 1) << face;
@@ -377,7 +377,7 @@ std::uint32_t laneFaceBits(const unsigned* below, std::uint32_t count, int lane)
 	return bits;
 }
 
-LaneVerdicts noVerdicts() {
+static LaneVerdicts noVerdicts() {
 	return LaneVerdicts {
 		.missed = 0,
 		.landed = 0,
@@ -386,7 +386,7 @@ LaneVerdicts noVerdicts() {
 	};
 }
 
-void settledLane(LaneVerdicts& verdicts, int lane, const LaneLanding& landing) {
+static void settledLane(LaneVerdicts& verdicts, int lane, const LaneLanding& landing) {
 	const unsigned bit = 1u << lane;
 	if (!landing.settled) {
 		return;
@@ -400,7 +400,7 @@ void settledLane(LaneVerdicts& verdicts, int lane, const LaneLanding& landing) {
 	verdicts.missed |= bit;
 }
 
-LaneLanding missedLanding() {
+static LaneLanding missedLanding() {
 	return LaneLanding {
 		.settled = true,
 		.found   = false,
@@ -409,7 +409,7 @@ LaneLanding missedLanding() {
 	};
 }
 
-LaneLanding uncrossedLanding(const LeafRun& run, std::uint32_t signs, bool inside) {
+static LaneLanding uncrossedLanding(const LeafRun& run, std::uint32_t signs, bool inside) {
 	return LaneLanding {
 		.settled = true,
 		.found   = runInside(run, signs) != inside,
@@ -418,7 +418,7 @@ LaneLanding uncrossedLanding(const LeafRun& run, std::uint32_t signs, bool insid
 	};
 }
 
-void uncrossedSingleLanes(const LaneAnswer& answer, unsigned lanes, LaneVerdicts& verdicts) {
+static void uncrossedSingleLanes(const LaneAnswer& answer, unsigned lanes, LaneVerdicts& verdicts) {
 	const unsigned found = lanes & (answer.below[0] ^ answer.asked.inside);
 	for (unsigned bits = found; bits != 0; bits &= bits - 1) {
 		const std::size_t lane = std::size_t(std::countr_zero(bits));
@@ -429,7 +429,7 @@ void uncrossedSingleLanes(const LaneAnswer& answer, unsigned lanes, LaneVerdicts
 	verdicts.missed |= lanes & ~found;
 }
 
-void uncrossedLanes(const LaneAnswer& answer, unsigned lanes, LaneVerdicts& verdicts) {
+static void uncrossedLanes(const LaneAnswer& answer, unsigned lanes, LaneVerdicts& verdicts) {
 	if (answer.asked.run.header.count == 1) {
 		uncrossedSingleLanes(answer, lanes, verdicts);
 		return;
@@ -441,7 +441,7 @@ void uncrossedLanes(const LaneAnswer& answer, unsigned lanes, LaneVerdicts& verd
 	}
 }
 
-void addedRoot(Crossings& crossings, float at, std::uint32_t face) {
+static void addedRoot(Crossings& crossings, float at, std::uint32_t face) {
 	crossings.items[std::size_t(crossings.count)] = Crossing {
 		.at   = at,
 		.face = face,
@@ -459,7 +459,7 @@ struct LaneAsk {
 	bool inside;
 };
 
-Quartic laneQuartic(const QuarticLanes& along, int lane) {
+static Quartic laneQuartic(const QuarticLanes& along, int lane) {
 	return Quartic {
 		.fourth   = along.fourth[lane],
 		.cube     = along.cube[lane],
@@ -469,24 +469,24 @@ Quartic laneQuartic(const QuarticLanes& along, int lane) {
 	};
 }
 
-unsigned sameLanes(Lanes a, Lanes b) {
+static unsigned sameLanes(Lanes a, Lanes b) {
 	return unsigned(_mm256_movemask_ps(std::bit_cast<__m256>(a == b)));
 }
 
-Lanes laneCopysign(Lanes magnitude, Lanes sign) {
+static Lanes laneCopysign(Lanes magnitude, Lanes sign) {
 	const __m256 bit = _mm256_set1_ps(-0.0f);
 	return std::bit_cast<Lanes>(_mm256_or_ps(_mm256_andnot_ps(bit, std::bit_cast<__m256>(magnitude)), _mm256_and_ps(bit, std::bit_cast<__m256>(sign))));
 }
 
-Lanes cubicLaneValue(const QuarticLanes& slope, Lanes s) {
+static Lanes cubicLaneValue(const QuarticLanes& slope, Lanes s) {
 	return ((slope.cube * s + slope.square) * s + slope.linear) * s + slope.constant;
 }
 
-Lanes cubicLaneSlope(const QuarticLanes& slope, Lanes s) {
+static Lanes cubicLaneSlope(const QuarticLanes& slope, Lanes s) {
 	return (Lanes(3.0f) * slope.cube * s + Lanes(2.0f) * slope.square) * s + slope.linear;
 }
 
-Lanes quarticLaneSlope(const QuarticLanes& q, Lanes s) {
+static Lanes quarticLaneSlope(const QuarticLanes& q, Lanes s) {
 	return ((Lanes(4.0f) * q.fourth * s + Lanes(3.0f) * q.cube) * s + Lanes(2.0f) * q.square) * s + q.linear;
 }
 
@@ -498,16 +498,16 @@ struct BracketLanes {
 
 using LaneMask = Lanes::mask_type;
 
-LaneMask maskOf(unsigned bits) {
+static LaneMask maskOf(unsigned bits) {
 	const __m256i lane = _mm256_setr_epi32(1, 2, 4, 8, 16, 32, 64, 128);
 	return std::bit_cast<LaneMask>(_mm256_castsi256_ps(_mm256_cmpeq_epi32(_mm256_and_si256(_mm256_set1_epi32(int(bits)), lane), lane)));
 }
 
-bool anyLane(LaneMask mask) {
+static bool anyLane(LaneMask mask) {
 	return _mm256_movemask_ps(std::bit_cast<__m256>(mask)) != 0;
 }
 
-Lanes settledLanes(const QuarticLanes& q, bool cubic, unsigned lanes, BracketLanes bracket) {
+static Lanes settledLanes(const QuarticLanes& q, bool cubic, unsigned lanes, BracketLanes bracket) {
 	const int steps      = cubic ? 12 : 40;
 	const LaneMask below = bracket.atLower < Lanes(0.0f);
 	Lanes s              = Lanes(0.5f) * (bracket.lower + bracket.upper);
@@ -539,7 +539,7 @@ struct ListLanes {
 	unsigned count[5];
 };
 
-void appendedLanes(ListLanes& list, unsigned lanes, Lanes at, int first) {
+static void appendedLanes(ListLanes& list, unsigned lanes, Lanes at, int first) {
 	for (int k = 3; k >= 0; --k) {
 		const unsigned exactly = lanes & list.count[k] & ~list.count[k + 1];
 		list.at[first + k]     = pickedLanes(exactly, at, list.at[first + k]);
@@ -547,14 +547,14 @@ void appendedLanes(ListLanes& list, unsigned lanes, Lanes at, int first) {
 	}
 }
 
-ListLanes emptyList(Lanes fill) {
+static ListLanes emptyList(Lanes fill) {
 	return ListLanes {
 		.at    = { fill, fill, fill, fill, fill },
 		.count = { ~0u, 0, 0, 0, 0 },
 	};
 }
 
-void turnedLanes(const QuarticLanes& q, unsigned lanes, std::array<WindowRoots, packetWidth>& out) {
+static void turnedLanes(const QuarticLanes& q, unsigned lanes, std::array<WindowRoots, packetWidth>& out) {
 	const Lanes lower = Lanes(-rootSlack);
 	const Lanes upper = Lanes(1.0f + rootSlack);
 
@@ -635,11 +635,11 @@ void turnedLanes(const QuarticLanes& q, unsigned lanes, std::array<WindowRoots, 
 	}
 }
 
-bool tinyLane(float coefficient) {
+static bool tinyLane(float coefficient) {
 	return double(std::abs(coefficient)) <= 1e-12;
 }
 
-void solvedLanes(const QuarticLanes& q, unsigned lanes, std::array<WindowRoots, packetWidth>& out) {
+static void solvedLanes(const QuarticLanes& q, unsigned lanes, std::array<WindowRoots, packetWidth>& out) {
 	unsigned scalar = 0;
 	for (unsigned bits = lanes; bits != 0; bits &= bits - 1) {
 		const int lane    = std::countr_zero(bits);
@@ -656,7 +656,7 @@ void solvedLanes(const QuarticLanes& q, unsigned lanes, std::array<WindowRoots, 
 	}
 }
 
-void solvedLaneFace(const LaneAsk& ask, std::uint32_t face, Crossings& crossings) {
+static void solvedLaneFace(const LaneAsk& ask, std::uint32_t face, Crossings& crossings) {
 	const Quartic quartic   = laneQuartic(ask.faces.along[face], ask.lane);
 	const WindowRoots roots = ((ask.together >> face) & 1) != 0 ? ask.solved[face][std::size_t(ask.lane)] : quarticWindowRoots(quartic);
 	const bool needed       = !ask.inside && ((ask.header.needed >> face) & 1) != 0;
@@ -666,7 +666,7 @@ void solvedLaneFace(const LaneAsk& ask, std::uint32_t face, Crossings& crossings
 	}
 }
 
-void laneCrossings(const LaneAsk& ask, Crossings& crossings) {
+static void laneCrossings(const LaneAsk& ask, Crossings& crossings) {
 	const int lane    = ask.lane;
 	crossings.count   = 0;
 	crossings.blocked = false;
@@ -692,7 +692,7 @@ struct CrossedLane {
 	bool inside;
 };
 
-LaneLanding crossedLanding(const LeafRun& run, const CrossedLane& lane) {
+static LaneLanding crossedLanding(const LeafRun& run, const CrossedLane& lane) {
 	if (runInside(run, lane.bits) == !lane.inside) {
 		return uncrossedLanding(run, lane.bits, lane.inside);
 	}
@@ -727,11 +727,11 @@ struct GapLanes {
 	Lanes middle;
 };
 
-Lanes laneMiddle(Lanes lower, Lanes upper) {
+static Lanes laneMiddle(Lanes lower, Lanes upper) {
 	return lower + laneQuotient(upper - lower, Lanes(2.0f));
 }
 
-GapLanes oneCrossingGaps(Lanes first) {
+static GapLanes oneCrossingGaps(Lanes first) {
 	const unsigned later = lessLanes(first - Lanes(0.0f), Lanes(1.0f) - first);
 	return GapLanes {
 		.widest = later,
@@ -740,7 +740,7 @@ GapLanes oneCrossingGaps(Lanes first) {
 	};
 }
 
-GapLanes twoCrossingGaps(Lanes first, Lanes second) {
+static GapLanes twoCrossingGaps(Lanes first, Lanes second) {
 	const Lanes before    = first - Lanes(0.0f);
 	const Lanes between   = second - first;
 	const unsigned middle = lessLanes(before, between);
@@ -754,7 +754,7 @@ GapLanes twoCrossingGaps(Lanes first, Lanes second) {
 	};
 }
 
-void landedLanes(LaneVerdicts& verdicts, unsigned lanes, unsigned started, Lanes at) {
+static void landedLanes(LaneVerdicts& verdicts, unsigned lanes, unsigned started, Lanes at) {
 	const Lanes clamped = std::simd::select(at < Lanes(0.0f), Lanes(0.0f), at);
 	for (unsigned bits = lanes; bits != 0; bits &= bits - 1) {
 		const int lane                   = std::countr_zero(bits);
@@ -765,7 +765,7 @@ void landedLanes(LaneVerdicts& verdicts, unsigned lanes, unsigned started, Lanes
 	verdicts.landed |= lanes;
 }
 
-unsigned singleFaceLanes(const CrossedAsk& crossedAsk, unsigned lanes, LaneVerdicts& verdicts) {
+static unsigned singleFaceLanes(const CrossedAsk& crossedAsk, unsigned lanes, LaneVerdicts& verdicts) {
 	const RootLanes& roots = crossedAsk.faces.roots[0];
 	const unsigned solved  = lanes & ~crossedAsk.asked.inside & ~roots.unknown;
 	if (crossedAsk.asked.run.header.count != 1 || solved == 0) {
@@ -780,14 +780,14 @@ unsigned singleFaceLanes(const CrossedAsk& crossedAsk, unsigned lanes, LaneVerdi
 	return solved;
 }
 
-[[gnu::noinline]] void solvedFaceLanes(const CrossedFaces& faces, std::uint32_t together, unsigned lanes, std::array<std::array<WindowRoots, packetWidth>, 8>& solved) {
+[[gnu::noinline]] static void solvedFaceLanes(const CrossedFaces& faces, std::uint32_t together, unsigned lanes, std::array<std::array<WindowRoots, packetWidth>, 8>& solved) {
 	for (std::uint32_t bits = together; bits != 0; bits &= bits - 1) {
 		const int face = std::countr_zero(bits);
 		solvedLanes(faces.along[face], lanes & faces.roots[face].unknown, solved[std::size_t(face)]);
 	}
 }
 
-void crossedLanes(const CrossedAsk& crossedAsk, unsigned lanes, LaneVerdicts& verdicts) {
+static void crossedLanes(const CrossedAsk& crossedAsk, unsigned lanes, LaneVerdicts& verdicts) {
 	if (lanes == 0) {
 		return;
 	}

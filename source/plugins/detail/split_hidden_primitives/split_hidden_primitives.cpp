@@ -34,7 +34,7 @@ HiddenPrimitives hiddenPrimitives(const Scene& scene) {
 	return hidden;
 }
 
-bool readsLeaf(const Step& step) {
+static bool readsLeaf(const Step& step) {
 	switch (step.opcode) {
 		case Opcode::Constant:
 		case Opcode::Argument:
@@ -45,7 +45,7 @@ bool readsLeaf(const Step& step) {
 	}
 }
 
-std::vector<std::uint32_t> cellLeaves(const CellPrograms& programs) {
+static std::vector<std::uint32_t> cellLeaves(const CellPrograms& programs) {
 	std::vector<std::uint32_t> leaves;
 	for (const std::shared_ptr<const Program>& program : programs.programs) {
 		for (const Step& step : program->steps) {
@@ -59,11 +59,11 @@ std::vector<std::uint32_t> cellLeaves(const CellPrograms& programs) {
 	return leaves;
 }
 
-bool fittedWhole(const Plan& plan) {
+static bool fittedWhole(const Plan& plan) {
 	return plan.kind == CellKind::Surface && (plan.patched || plan.seamed);
 }
 
-bool bothSigns(const Program& program, const Box& box) {
+static bool bothSigns(const Program& program, const Box& box) {
 	const Readings readings = patchReadings(box);
 	thread_local std::vector<double> registers;
 	bool below = false;
@@ -84,7 +84,7 @@ bool bothSigns(const Program& program, const Box& box) {
 	return below && above;
 }
 
-Point standingPoint(const Box& box, const Point& place) {
+static Point standingPoint(const Box& box, const Point& place) {
 	Point near         = {};
 	double smallest    = std::numeric_limits<double>::infinity();
 	const Point centre = { boxCentre(box, 0), boxCentre(box, 1), boxCentre(box, 2) };
@@ -103,14 +103,14 @@ Point standingPoint(const Box& box, const Point& place) {
 	return { near[0] + towards[0] * step, near[1] + towards[1] * step, near[2] + towards[2] * step };
 }
 
-double fitStrayAt(const HiddenQuery& query, const Point& p) {
+static double fitStrayAt(const HiddenQuery& query, const Point& p) {
 	const Box& box           = query.box;
 	const double u[3]        = { (p[0] - box.axes[0].lower) / (2 * boxHalf(box, 0)), (p[1] - box.axes[1].lower) / (2 * boxHalf(box, 1)), (p[2] - box.axes[2].lower) / (2 * boxHalf(box, 2)) };
 	const math::Vector point = { p[0], p[1], p[2] };
 	return std::abs(cellProgramsField(query.plan.programs, point) - fittedRunValue(query.plan.run.data(), u));
 }
 
-std::shared_ptr<const Program> askedLeaf(LeafPrograms& leaves, std::uint32_t leaf) {
+static std::shared_ptr<const Program> askedLeaf(LeafPrograms& leaves, std::uint32_t leaf) {
 	if (leaf >= leaves.programs.size()) {
 		return std::make_shared<const Program>(leafProgram(leaves.scene, leaf));
 	}
@@ -123,7 +123,7 @@ std::shared_ptr<const Program> askedLeaf(LeafPrograms& leaves, std::uint32_t lea
 	return slot.compare_exchange_strong(known, made) ? made : known;
 }
 
-Point leafPlace(const HiddenPrimitives& hidden, std::uint32_t leaf) {
+static Point leafPlace(const HiddenPrimitives& hidden, std::uint32_t leaf) {
 	if (leaf < hidden.places.size()) {
 		return hidden.places[leaf];
 	}
@@ -131,11 +131,11 @@ Point leafPlace(const HiddenPrimitives& hidden, std::uint32_t leaf) {
 	return { origin[0], origin[1], origin[2] };
 }
 
-bool placedLeaf(const HiddenPrimitives& hidden, std::uint32_t leaf) {
+static bool placedLeaf(const HiddenPrimitives& hidden, std::uint32_t leaf) {
 	return leaf < hidden.places.size() || leaf >= tileLeafBase;
 }
 
-double leafStray(const HiddenPrimitives& hidden, const HiddenQuery& query, std::uint32_t leaf) {
+static double leafStray(const HiddenPrimitives& hidden, const HiddenQuery& query, std::uint32_t leaf) {
 	const std::shared_ptr<const Program> asked = askedLeaf(*hidden.leaves, leaf);
 	const Program& program                     = *asked;
 	const math::Interval range                 = intervalsOver(program, query.box)[program.result];

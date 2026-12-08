@@ -92,7 +92,7 @@ preparations brought it) and what the frame keeps for the next.
 A pass runs on the workers (`onWorkers`, core/worker.h): every worker
 takes tiles off one counter, opens each, traces it and places it into
 the frame under one lock. Tracing a tile is the batch loop
-(`tracedTile`):
+(core/worker.cpp):
 
 ```cpp
 while (launchWalks(renderer, pass, worker)) {

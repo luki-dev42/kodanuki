@@ -18,27 +18,27 @@ struct Parser {
 	std::size_t at;
 };
 
-const Token& peekToken(const Parser& parser, std::size_t ahead) {
+static const Token& peekToken(const Parser& parser, std::size_t ahead) {
 	const std::size_t last  = parser.tokens.size() - 1;
 	const std::size_t index = failed() ? last : std::min(parser.at + ahead, last);
 	return parser.tokens[index];
 }
 
-const Token& takeToken(Parser& parser) {
+static const Token& takeToken(Parser& parser) {
 	const Token& token = peekToken(parser, 0);
 	parser.at += 1;
 	return token;
 }
 
-bool isSymbol(const Token& token, const char* text) {
+static bool isSymbol(const Token& token, const char* text) {
 	return token.kind == TokenKind::Symbol && token.text == text;
 }
 
-bool isName(const Token& token, const char* text) {
+static bool isName(const Token& token, const char* text) {
 	return token.kind == TokenKind::Name && token.text == text;
 }
 
-bool accept(Parser& parser, const char* symbol) {
+static bool accept(Parser& parser, const char* symbol) {
 	if (!isSymbol(peekToken(parser, 0), symbol)) {
 		return false;
 	}
@@ -46,20 +46,20 @@ bool accept(Parser& parser, const char* symbol) {
 	return true;
 }
 
-void expect(Parser& parser, const char* symbol) {
+static void expect(Parser& parser, const char* symbol) {
 	if (!accept(parser, symbol)) {
 		fail(peekToken(parser, 0).location, std::string("expected '") + symbol + "'");
 	}
 }
 
-void expectWord(Parser& parser, const char* word) {
+static void expectWord(Parser& parser, const char* word) {
 	if (!isName(peekToken(parser, 0), word)) {
 		fail(peekToken(parser, 0).location, std::string("expected '") + word + "'");
 	}
 	parser.at += 1;
 }
 
-std::string expectName(Parser& parser) {
+static std::string expectName(Parser& parser) {
 	const Token& token = peekToken(parser, 0);
 	if (token.kind != TokenKind::Name) {
 		fail(token.location, "expected a name");
@@ -68,7 +68,7 @@ std::string expectName(Parser& parser) {
 	return token.text;
 }
 
-bool continues(Parser& parser, const char* close) {
+static bool continues(Parser& parser, const char* close) {
 	if (accept(parser, ",")) {
 		return !accept(parser, close);
 	}
@@ -76,9 +76,9 @@ bool continues(Parser& parser, const char* close) {
 	return false;
 }
 
-Expression parseExpression(Parser& parser);
+static Expression parseExpression(Parser& parser);
 
-Expression makeExpression(ExpressionKind kind, const Location& location, const std::string& text) {
+static Expression makeExpression(ExpressionKind kind, const Location& location, const std::string& text) {
 	return Expression {
 		.kind     = kind,
 		.location = location,
@@ -93,7 +93,7 @@ Expression makeExpression(ExpressionKind kind, const Location& location, const s
 	};
 }
 
-LanguageWord languageWord(const char* text, WordRole role, std::uint8_t value) {
+static LanguageWord languageWord(const char* text, WordRole role, std::uint8_t value) {
 	return LanguageWord {
 		.text  = text,
 		.role  = role,
@@ -101,7 +101,7 @@ LanguageWord languageWord(const char* text, WordRole role, std::uint8_t value) {
 	};
 }
 
-const std::vector<LanguageWord>& languageWords() {
+static const std::vector<LanguageWord>& languageWords() {
 	static const std::vector<LanguageWord> words = {
 		languageWord("import", WordRole::Keyword, std::uint8_t(Keyword::Import)),
 		languageWord("let", WordRole::Keyword, std::uint8_t(Keyword::Let)),
@@ -187,7 +187,7 @@ const std::vector<LanguageWord>& languageWords() {
 	return words;
 }
 
-std::uint8_t wordValue(const std::string& text, WordRole role) {
+static std::uint8_t wordValue(const std::string& text, WordRole role) {
 	static const std::unordered_multimap<std::string, LanguageWord> index = [] {
 		std::unordered_multimap<std::string, LanguageWord> words;
 		for (const LanguageWord& word : languageWords()) {
@@ -214,11 +214,11 @@ Builtin builtinOf(const std::string& name) {
 	return Builtin(wordValue(name, WordRole::Builtin));
 }
 
-bool isNamedArgument(const Parser& parser) {
+static bool isNamedArgument(const Parser& parser) {
 	return peekToken(parser, 0).kind == TokenKind::Name && isSymbol(peekToken(parser, 1), "=");
 }
 
-void parseArgument(Parser& parser, Expression& call) {
+static void parseArgument(Parser& parser, Expression& call) {
 	if (!isNamedArgument(parser)) {
 		call.names.push_back("");
 		call.items.push_back(parseExpression(parser));
@@ -229,7 +229,7 @@ void parseArgument(Parser& parser, Expression& call) {
 	call.items.push_back(parseExpression(parser));
 }
 
-void parseArguments(Parser& parser, Expression& call) {
+static void parseArguments(Parser& parser, Expression& call) {
 	if (accept(parser, ")")) {
 		return;
 	}
@@ -238,9 +238,9 @@ void parseArguments(Parser& parser, Expression& call) {
 	} while (continues(parser, ")"));
 }
 
-Expression parseLoopSource(Parser& parser);
+static Expression parseLoopSource(Parser& parser);
 
-void parseFilter(Parser& parser, Expression& comprehension) {
+static void parseFilter(Parser& parser, Expression& comprehension) {
 	if (isName(peekToken(parser, 0), "if")) {
 		parser.at += 1;
 		comprehension.text = "if";
@@ -248,7 +248,7 @@ void parseFilter(Parser& parser, Expression& comprehension) {
 	}
 }
 
-Expression parseComprehension(Parser& parser, Expression element) {
+static Expression parseComprehension(Parser& parser, Expression element) {
 	Expression comprehension = makeExpression(ExpressionKind::Comprehension, element.location, "");
 	comprehension.items.push_back(std::move(element));
 	expectWord(parser, "for");
@@ -262,7 +262,7 @@ Expression parseComprehension(Parser& parser, Expression element) {
 	return comprehension;
 }
 
-Expression parseList(Parser& parser, const Location& location) {
+static Expression parseList(Parser& parser, const Location& location) {
 	Expression list = makeExpression(ExpressionKind::List, location, "");
 	if (accept(parser, "]")) {
 		return list;
@@ -277,7 +277,7 @@ Expression parseList(Parser& parser, const Location& location) {
 	return list;
 }
 
-void parseRecordField(Parser& parser, Expression& record) {
+static void parseRecordField(Parser& parser, Expression& record) {
 	const Token& token     = peekToken(parser, 0);
 	const std::string name = expectName(parser);
 	if (std::find(record.names.begin(), record.names.end(), name) != record.names.end()) {
@@ -288,7 +288,7 @@ void parseRecordField(Parser& parser, Expression& record) {
 	record.items.push_back(parseExpression(parser));
 }
 
-Expression parseRecord(Parser& parser, const Location& location) {
+static Expression parseRecord(Parser& parser, const Location& location) {
 	Expression record = makeExpression(ExpressionKind::Record, location, "");
 	if (accept(parser, "}")) {
 		return record;
@@ -299,13 +299,13 @@ Expression parseRecord(Parser& parser, const Location& location) {
 	return record;
 }
 
-Expression parseGroup(Parser& parser) {
+static Expression parseGroup(Parser& parser) {
 	const Expression inner = parseExpression(parser);
 	expect(parser, ")");
 	return inner;
 }
 
-Expression parsePrimary(Parser& parser) {
+static Expression parsePrimary(Parser& parser) {
 	const Token& token = takeToken(parser);
 	switch (token.kind) {
 		case TokenKind::Number: return Expression {
@@ -338,7 +338,7 @@ Expression parsePrimary(Parser& parser) {
 	return makeExpression(ExpressionKind::Number, token.location, "");
 }
 
-Expression parseIndex(Parser& parser, Expression target) {
+static Expression parseIndex(Parser& parser, Expression target) {
 	Expression index = makeExpression(ExpressionKind::Index, target.location, "");
 	index.items.push_back(std::move(target));
 	index.items.push_back(parseExpression(parser));
@@ -346,13 +346,13 @@ Expression parseIndex(Parser& parser, Expression target) {
 	return index;
 }
 
-Expression parseMember(Parser& parser, Expression target) {
+static Expression parseMember(Parser& parser, Expression target) {
 	Expression member = makeExpression(ExpressionKind::Member, target.location, expectName(parser));
 	member.items.push_back(std::move(target));
 	return member;
 }
 
-Expression parsePostfix(Parser& parser) {
+static Expression parsePostfix(Parser& parser) {
 	Expression expression = parsePrimary(parser);
 	while (true) {
 		if (expression.kind == ExpressionKind::Name && accept(parser, "(")) {
@@ -376,7 +376,7 @@ Expression parsePostfix(Parser& parser) {
 	}
 }
 
-Expression parseUnary(Parser& parser) {
+static Expression parseUnary(Parser& parser) {
 	const Token& token = peekToken(parser, 0);
 	if (!isSymbol(token, "-") && !isSymbol(token, "!")) {
 		return parsePostfix(parser);
@@ -387,7 +387,7 @@ Expression parseUnary(Parser& parser) {
 	return unary;
 }
 
-const std::vector<std::vector<std::string>>& binaryLevels() {
+static const std::vector<std::vector<std::string>>& binaryLevels() {
 	static const std::vector<std::vector<std::string>> levels = {
 		{ "||" },
 		{ "&&" },
@@ -399,12 +399,12 @@ const std::vector<std::vector<std::string>>& binaryLevels() {
 	return levels;
 }
 
-bool isLevelOperator(const Token& token, std::size_t level) {
+static bool isLevelOperator(const Token& token, std::size_t level) {
 	const std::vector<std::string>& symbols = binaryLevels()[level];
 	return token.kind == TokenKind::Symbol && std::find(symbols.begin(), symbols.end(), token.text) != symbols.end();
 }
 
-Expression parseLevel(Parser& parser, std::size_t level) {
+static Expression parseLevel(Parser& parser, std::size_t level) {
 	if (level == binaryLevels().size()) {
 		return parseUnary(parser);
 	}
@@ -419,11 +419,11 @@ Expression parseLevel(Parser& parser, std::size_t level) {
 	return left;
 }
 
-Expression parseExpression(Parser& parser) {
+static Expression parseExpression(Parser& parser) {
 	return parseLevel(parser, 0);
 }
 
-Statement makeStatement(StatementKind kind, const Location& location, const std::string& text) {
+static Statement makeStatement(StatementKind kind, const Location& location, const std::string& text) {
 	return Statement {
 		.kind        = kind,
 		.location    = location,
@@ -437,10 +437,10 @@ Statement makeStatement(StatementKind kind, const Location& location, const std:
 	};
 }
 
-std::vector<Statement> parseBlock(Parser& parser);
-Statement parseStatement(Parser& parser);
+static std::vector<Statement> parseBlock(Parser& parser);
+static Statement parseStatement(Parser& parser);
 
-Statement parseImport(Parser& parser, const Location& location) {
+static Statement parseImport(Parser& parser, const Location& location) {
 	const Token& path = takeToken(parser);
 	if (path.kind != TokenKind::String) {
 		fail(path.location, "expected a path in quotes");
@@ -449,7 +449,7 @@ Statement parseImport(Parser& parser, const Location& location) {
 	return makeStatement(StatementKind::Import, location, path.text);
 }
 
-Statement parseLet(Parser& parser, const Location& location) {
+static Statement parseLet(Parser& parser, const Location& location) {
 	Statement let = makeStatement(StatementKind::Let, location, expectName(parser));
 	expect(parser, "=");
 	let.expressions = { parseExpression(parser) };
@@ -457,7 +457,7 @@ Statement parseLet(Parser& parser, const Location& location) {
 	return let;
 }
 
-Expression parseLoopSource(Parser& parser) {
+static Expression parseLoopSource(Parser& parser) {
 	const Expression from   = parseExpression(parser);
 	const Location location = peekToken(parser, 0).location;
 	if (!accept(parser, "..")) {
@@ -468,7 +468,7 @@ Expression parseLoopSource(Parser& parser) {
 	return range;
 }
 
-Statement parseFor(Parser& parser, const Location& location) {
+static Statement parseFor(Parser& parser, const Location& location) {
 	Statement loop = makeStatement(StatementKind::For, location, "");
 	do {
 		loop.names.push_back(expectName(parser));
@@ -479,14 +479,14 @@ Statement parseFor(Parser& parser, const Location& location) {
 	return loop;
 }
 
-Statement parseIf(Parser& parser, const Location& location) {
+static Statement parseIf(Parser& parser, const Location& location) {
 	Statement branch   = makeStatement(StatementKind::If, location, "");
 	branch.expressions = { parseExpression(parser) };
 	branch.body        = parseBlock(parser);
 	return branch;
 }
 
-Statement parseReturn(Parser& parser, const Location& location) {
+static Statement parseReturn(Parser& parser, const Location& location) {
 	Statement result = makeStatement(StatementKind::Return, location, "");
 	if (accept(parser, ";")) {
 		return result;
@@ -496,7 +496,7 @@ Statement parseReturn(Parser& parser, const Location& location) {
 	return result;
 }
 
-std::vector<std::string> parseParameters(Parser& parser) {
+static std::vector<std::string> parseParameters(Parser& parser) {
 	std::vector<std::string> names;
 	expect(parser, "(");
 	if (accept(parser, ")")) {
@@ -508,21 +508,21 @@ std::vector<std::string> parseParameters(Parser& parser) {
 	return names;
 }
 
-Statement parseDefinition(Parser& parser, StatementKind kind, const Location& location) {
+static Statement parseDefinition(Parser& parser, StatementKind kind, const Location& location) {
 	Statement definition = makeStatement(kind, location, expectName(parser));
 	definition.names     = parseParameters(parser);
 	definition.body      = parseBlock(parser);
 	return definition;
 }
 
-void parseField(Parser& parser, Statement& setting) {
+static void parseField(Parser& parser, Statement& setting) {
 	setting.names.push_back(expectName(parser));
 	expect(parser, "=");
 	setting.expressions.push_back(parseExpression(parser));
 	expect(parser, ";");
 }
 
-Statement parseSetting(Parser& parser, const Location& location, const std::string& block) {
+static Statement parseSetting(Parser& parser, const Location& location, const std::string& block) {
 	Statement setting = makeStatement(StatementKind::Setting, location, block);
 	if (setting.setting == SettingWord::Sky || setting.setting == SettingWord::Light) {
 		setting.word = expectName(parser);
@@ -534,15 +534,15 @@ Statement parseSetting(Parser& parser, const Location& location, const std::stri
 	return setting;
 }
 
-std::uint8_t tokenWord(const Token& token, WordRole role) {
+static std::uint8_t tokenWord(const Token& token, WordRole role) {
 	return token.kind == TokenKind::Name ? wordValue(token.text, role) : 0;
 }
 
-bool isModifier(const Parser& parser) {
+static bool isModifier(const Parser& parser) {
 	return tokenWord(peekToken(parser, 0), WordRole::Modifier) != 0 && isSymbol(peekToken(parser, 1), "(");
 }
 
-bool isSetting(const Parser& parser) {
+static bool isSetting(const Parser& parser) {
 	switch (SettingWord(tokenWord(peekToken(parser, 0), WordRole::Setting))) {
 		case SettingWord::None: return false;
 		case SettingWord::Clip: return isSymbol(peekToken(parser, 1), "{") && peekToken(parser, 2).kind == TokenKind::Name && isSymbol(peekToken(parser, 3), "=");
@@ -552,7 +552,7 @@ bool isSetting(const Parser& parser) {
 	}
 }
 
-std::vector<Expression> parseModifiers(Parser& parser) {
+static std::vector<Expression> parseModifiers(Parser& parser) {
 	std::vector<Expression> modifiers;
 	while (isModifier(parser)) {
 		modifiers.push_back(parsePostfix(parser));
@@ -560,7 +560,7 @@ std::vector<Expression> parseModifiers(Parser& parser) {
 	return modifiers;
 }
 
-void refuseReturns(const std::vector<Statement>& body) {
+static void refuseReturns(const std::vector<Statement>& body) {
 	for (const Statement& statement : body) {
 		if (statement.kind == StatementKind::Return) {
 			fail(statement.location, "return may not stand inside a join or a repeat");
@@ -570,7 +570,7 @@ void refuseReturns(const std::vector<Statement>& body) {
 	}
 }
 
-Statement parseJoin(Parser& parser, const Location& location) {
+static Statement parseJoin(Parser& parser, const Location& location) {
 	Statement join = makeStatement(StatementKind::Join, location, expectName(parser));
 	if (accept(parser, "(")) {
 		join.expressions = { parseGroup(parser) };
@@ -580,7 +580,7 @@ Statement parseJoin(Parser& parser, const Location& location) {
 	return join;
 }
 
-Statement parseRepeat(Parser& parser, const Location& location) {
+static Statement parseRepeat(Parser& parser, const Location& location) {
 	Statement repeat   = makeStatement(StatementKind::Join, location, "repeat");
 	repeat.expressions = { parsePostfix(parser) };
 	if (repeat.expressions[0].kind != ExpressionKind::Call) {
@@ -591,7 +591,7 @@ Statement parseRepeat(Parser& parser, const Location& location) {
 	return repeat;
 }
 
-Statement parseTiles(Parser& parser, const Location& location) {
+static Statement parseTiles(Parser& parser, const Location& location) {
 	Statement tiles   = makeStatement(StatementKind::Tiles, location, "tiles");
 	tiles.expressions = { parsePostfix(parser) };
 	if (tiles.expressions[0].kind != ExpressionKind::Call) {
@@ -601,7 +601,7 @@ Statement parseTiles(Parser& parser, const Location& location) {
 	return tiles;
 }
 
-Statement parsePlace(Parser& parser, const Location& location, bool block) {
+static Statement parsePlace(Parser& parser, const Location& location, bool block) {
 	Statement place   = makeStatement(StatementKind::Place, location, "");
 	place.expressions = parseModifiers(parser);
 	if (place.expressions.empty()) {
@@ -618,7 +618,7 @@ Statement parsePlace(Parser& parser, const Location& location, bool block) {
 	return place;
 }
 
-Statement parseCall(Parser& parser, const Location& location) {
+static Statement parseCall(Parser& parser, const Location& location) {
 	if (isName(peekToken(parser, 0), "else")) {
 		fail(location, "there is no else");
 	}
@@ -631,14 +631,14 @@ Statement parseCall(Parser& parser, const Location& location) {
 	return call;
 }
 
-StatementKind definitionKind(Keyword keyword) {
+static StatementKind definitionKind(Keyword keyword) {
 	if (keyword == Keyword::Surface) {
 		return StatementKind::Surface;
 	}
 	return keyword == Keyword::Shape ? StatementKind::Shape : StatementKind::Function;
 }
 
-std::optional<Statement> parseKeyword(Parser& parser) {
+static std::optional<Statement> parseKeyword(Parser& parser) {
 	const Token& token      = peekToken(parser, 0);
 	const Location location = token.location;
 	const Keyword keyword   = Keyword(tokenWord(token, WordRole::Keyword));
@@ -657,7 +657,7 @@ std::optional<Statement> parseKeyword(Parser& parser) {
 	}
 }
 
-Statement parseStatement(Parser& parser) {
+static Statement parseStatement(Parser& parser) {
 	if (std::optional<Statement> keyword = parseKeyword(parser)) {
 		return std::move(*keyword);
 	}
@@ -682,11 +682,11 @@ Statement parseStatement(Parser& parser) {
 	return parseCall(parser, token.location);
 }
 
-bool returnsValue(const Statement& statement) {
+static bool returnsValue(const Statement& statement) {
 	return statement.kind == StatementKind::Return && !statement.expressions.empty();
 }
 
-std::vector<Statement> parseBlock(Parser& parser) {
+static std::vector<Statement> parseBlock(Parser& parser) {
 	expect(parser, "{");
 	std::vector<Statement> body;
 	while (!accept(parser, "}")) {
@@ -703,7 +703,7 @@ std::vector<Statement> parseBlock(Parser& parser) {
 	return body;
 }
 
-std::vector<Statement> parseFile(const std::vector<Token>& tokens) {
+static std::vector<Statement> parseFile(const std::vector<Token>& tokens) {
 	Parser parser = {
 		.tokens = tokens,
 		.at     = 0,

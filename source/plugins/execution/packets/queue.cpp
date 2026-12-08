@@ -15,7 +15,7 @@ void queued(RayQueues& queues, RayKind kind, const HeldRay& held) {
 	queues.kinds[std::size_t(kind)].buckets[std::size_t(descendingOf(held.ray))].push_back(held);
 }
 
-int fullestOctant(const RayQueue& queue, std::size_t least) {
+static int fullestOctant(const RayQueue& queue, std::size_t least) {
 	for (int octant = 0; octant < 8; ++octant) {
 		if (queue.buckets[std::size_t(octant)].size() >= least) {
 			return octant;
@@ -24,7 +24,7 @@ int fullestOctant(const RayQueue& queue, std::size_t least) {
 	return -1;
 }
 
-QueuePick pickedBucket(const RayQueues& queues, std::size_t least) {
+static QueuePick pickedBucket(const RayQueues& queues, std::size_t least) {
 	for (int kind = rayKindCount - 1; kind >= 0; --kind) {
 		const int octant = fullestOctant(queues.kinds[std::size_t(kind)], least);
 		if (octant >= 0) {
@@ -40,7 +40,7 @@ QueuePick pickedBucket(const RayQueues& queues, std::size_t least) {
 	};
 }
 
-Packet emptyPacket() {
+static Packet emptyPacket() {
 	return Packet {
 		.rays       = {},
 		.tokens     = {},

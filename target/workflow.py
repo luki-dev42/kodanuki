@@ -169,7 +169,8 @@ def unpacked(command):
 
 
 def program(config, name):
-    compiled(config, binaries(config), (), (name,))
+    debug = 'ON' if os.environ.get('KODANUKI_DEBUG') == '1' else 'OFF'
+    compiled(config, binaries(config), ('-DKODANUKI_DEBUG=' + debug,), (name,))
     return binaries(config) / name
 
 
@@ -236,7 +237,7 @@ def variants():
 
 def export(scene, config):
     unpacked('export')
-    portable = ['-DKODANUKI_PORTABLE=ON', '-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc -s']
+    portable = ['-DKODANUKI_PORTABLE=ON', '-DKODANUKI_DEBUG=OFF', '-DKODANUKI_LTO_CACHE=OFF', '-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc -s']
     directories = []
     for named, variant in variants():
         directory = OUTPUT / 'export' / named

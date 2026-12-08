@@ -64,16 +64,16 @@ GlowCells noGlowCells() {
 	};
 }
 
-double meanGlow(const Colour& colour, double scale) {
+static double meanGlow(const Colour& colour, double scale) {
 	return std::max(channelMean(colour) * scale, 0.0);
 }
 
-double materialGlow(const Looks& looks, std::uint32_t material) {
+static double materialGlow(const Looks& looks, std::uint32_t material) {
 	const Material& worn = looks.materials[material];
 	return worn.aimed ? meanGlow(worn.glow, double(worn.strength)) : 0;
 }
 
-double sceneLeafGlow(const Looks& looks, const Leaf& leaf) {
+static double sceneLeafGlow(const Looks& looks, const Leaf& leaf) {
 	double worn  = materialGlow(looks, leaf.material);
 	double added = 0;
 	for (const std::uint32_t coat : leaf.coats) {
@@ -84,7 +84,7 @@ double sceneLeafGlow(const Looks& looks, const Leaf& leaf) {
 	return worn + added;
 }
 
-double stepsGlow(const std::vector<Step>& steps, const std::vector<double>& leaves) {
+static double stepsGlow(const std::vector<Step>& steps, const std::vector<double>& leaves) {
 	double brightest = 0;
 	for (const Step& step : steps) {
 		brightest = step.leaf == noLeaf ? brightest : std::max(brightest, leaves[step.leaf]);
@@ -92,7 +92,7 @@ double stepsGlow(const std::vector<Step>& steps, const std::vector<double>& leav
 	return brightest;
 }
 
-std::vector<double> programGlows(const std::vector<Program>& programs, const std::vector<double>& leaves) {
+static std::vector<double> programGlows(const std::vector<Program>& programs, const std::vector<double>& leaves) {
 	std::vector<double> glows;
 	for (const Program& program : programs) {
 		glows.push_back(stepsGlow(program.steps, leaves));
@@ -100,7 +100,7 @@ std::vector<double> programGlows(const std::vector<Program>& programs, const std
 	return glows;
 }
 
-GlowSources glowSources(const Geometry& geometry, const Looks& looks) {
+static GlowSources glowSources(const Geometry& geometry, const Looks& looks) {
 	std::vector<double> leaves;
 	for (const Leaf& leaf : geometry.scene.leaves) {
 		leaves.push_back(sceneLeafGlow(looks, leaf));
@@ -111,19 +111,19 @@ GlowSources glowSources(const Geometry& geometry, const Looks& looks) {
 	};
 }
 
-bool anyGlow(const GlowSources& sources) {
+static bool anyGlow(const GlowSources& sources) {
 	return std::any_of(sources.leaves.begin(), sources.leaves.end(), [](double glow) {
 		return glow > 0;
 	});
 }
 
-double sourcedGlow(const GlowSources& sources, const Sourced& sourced) {
+static double sourcedGlow(const GlowSources& sources, const Sourced& sourced) {
 	const double near = sourced.leaf == noLeaf ? 0 : sources.leaves[sourced.leaf];
 	const bool seam   = sourced.other != noLeaf && sourced.share > 0;
 	return seam ? std::max(near, sources.leaves[sourced.other]) : near;
 }
 
-CellBox gridBox(const GlowCells& glows, const std::uint32_t* place) {
+static CellBox gridBox(const GlowCells& glows, const std::uint32_t* place) {
 	const double cells        = std::ldexp(1.0, glows.depth);
 	const Region& region      = glows.region;
 	const math::Vector half   = { 0.5 * region.size[0] / cells, 0.5 * region.size[1] / cells, 0.5 * region.size[2] / cells };
@@ -135,32 +135,32 @@ CellBox gridBox(const GlowCells& glows, const std::uint32_t* place) {
 	};
 }
 
-std::uint64_t gridPlace(int depth, const std::uint32_t* place) {
+static std::uint64_t gridPlace(int depth, const std::uint32_t* place) {
 	const std::uint64_t cells = std::uint64_t(1) << depth;
 	return place[0] + cells * (place[1] + cells * std::uint64_t(place[2]));
 }
 
-GlowCells gridOf(const Geometry& geometry, int depth) {
+static GlowCells gridOf(const Geometry& geometry, int depth) {
 	GlowCells glows = noGlowCells();
 	glows.region    = treeOf(geometry).region;
 	glows.depth     = depth;
 	return glows;
 }
 
-math::Interval spanAround(double middle, double half) {
+static math::Interval spanAround(double middle, double half) {
 	return math::Interval {
 		.lower = middle - half,
 		.upper = middle + half,
 	};
 }
 
-Box gridCellBox(const CellBox& box) {
+static Box gridCellBox(const CellBox& box) {
 	return Box {
 		.axes = { spanAround(box.middle.x, box.half.x), spanAround(box.middle.y, box.half.y), spanAround(box.middle.z, box.half.z) },
 	};
 }
 
-void keepGridCell(const GridGathering& gathering, const std::vector<std::uint32_t>& near, const std::uint32_t* place) {
+static void keepGridCell(const GridGathering& gathering, const std::vector<std::uint32_t>& near, const std::uint32_t* place) {
 	const CellBox box     = gridBox(gridOf(gathering.geometry, gathering.depth), place);
 	const Sourced sourced = objectsSurface(gathering.geometry.scene, objectsMeeting(gathering.geometry, near, gridCellBox(box)), box.middle);
 	const double guess    = sourcedGlow(gathering.sources, sourced);
@@ -179,17 +179,17 @@ void keepGridCell(const GridGathering& gathering, const std::vector<std::uint32_
 	gathering.found.push_back(found);
 }
 
-double gridCellSide(const GridGathering& gathering, int axis) {
+static double gridCellSide(const GridGathering& gathering, int axis) {
 	return std::ldexp(treeOf(gathering.geometry).region.size[axis], -gathering.depth);
 }
 
-std::uint32_t firstGridStep(const GridGathering& gathering, const Box& box, int axis) {
+static std::uint32_t firstGridStep(const GridGathering& gathering, const Box& box, int axis) {
 	const double side   = gridCellSide(gathering, axis);
 	const double inside = box.axes[axis].lower + 0.5 * std::min(side, box.axes[axis].upper - box.axes[axis].lower);
 	return std::uint32_t((inside - treeOf(gathering.geometry).region.lower[axis]) / side);
 }
 
-void keepCoveredCells(const GridGathering& gathering, const std::vector<std::uint32_t>& near, const Box& box) {
+static void keepCoveredCells(const GridGathering& gathering, const std::vector<std::uint32_t>& near, const Box& box) {
 	const std::uint32_t side     = std::uint32_t(std::max(1.0, std::round((box.axes[0].upper - box.axes[0].lower) / gridCellSide(gathering, 0))));
 	const std::uint32_t first[3] = { firstGridStep(gathering, box, 0), firstGridStep(gathering, box, 1), firstGridStep(gathering, box, 2) };
 	for (std::uint32_t k = 0; k < side * side * side; ++k) {
@@ -198,7 +198,7 @@ void keepCoveredCells(const GridGathering& gathering, const std::vector<std::uin
 	}
 }
 
-Box coveredHull(const GridGathering& gathering, const std::vector<Box>& boxes) {
+static Box coveredHull(const GridGathering& gathering, const std::vector<Box>& boxes) {
 	Box hull = nothingBox();
 	for (const Box& box : boxes) {
 		hull = boxHull(hull, box);
@@ -210,7 +210,7 @@ Box coveredHull(const GridGathering& gathering, const std::vector<Box>& boxes) {
 	return hull;
 }
 
-void gatherGridObject(const GridGathering& gathering, std::uint32_t object) {
+static void gatherGridObject(const GridGathering& gathering, std::uint32_t object) {
 	if (!(gathering.sources.objects[object] > 0)) {
 		return;
 	}
@@ -227,7 +227,7 @@ void gatherGridObject(const GridGathering& gathering, std::uint32_t object) {
 	}
 }
 
-std::vector<FoundCell> mergedCells(std::vector<FoundCell> found) {
+static std::vector<FoundCell> mergedCells(std::vector<FoundCell> found) {
 	std::stable_sort(found.begin(), found.end(), [](const FoundCell& a, const FoundCell& b) {
 		return a.place < b.place;
 	});
@@ -244,7 +244,7 @@ std::vector<FoundCell> mergedCells(std::vector<FoundCell> found) {
 	return merged;
 }
 
-GlowCells keptCells(const GlowCells& empty, const std::vector<FoundCell>& found) {
+static GlowCells keptCells(const GlowCells& empty, const std::vector<FoundCell>& found) {
 	GlowCells glows = empty;
 	double total    = 0;
 	for (const FoundCell& cell : mergedCells(found)) {
@@ -260,7 +260,7 @@ GlowCells keptCells(const GlowCells& empty, const std::vector<FoundCell>& found)
 
 constexpr int ballLevels = 10;
 
-math::Vector boxesMiddle(const std::vector<Box>& boxes) {
+static math::Vector boxesMiddle(const std::vector<Box>& boxes) {
 	math::Vector lower = { 1e300, 1e300, 1e300 };
 	math::Vector upper = { -1e300, -1e300, -1e300 };
 	for (const Box& box : boxes) {
@@ -270,7 +270,7 @@ math::Vector boxesMiddle(const std::vector<Box>& boxes) {
 	return (lower + upper) * 0.5;
 }
 
-double boxesReach(const std::vector<Box>& boxes, const math::Vector& centre) {
+static double boxesReach(const std::vector<Box>& boxes, const math::Vector& centre) {
 	double radius = 0;
 	for (const Box& box : boxes) {
 		const math::Vector far = { std::max(std::abs(box.axes[0].lower - centre.x), std::abs(box.axes[0].upper - centre.x)), std::max(std::abs(box.axes[1].lower - centre.y), std::abs(box.axes[1].upper - centre.y)), std::max(std::abs(box.axes[2].lower - centre.z), std::abs(box.axes[2].upper - centre.z)) };
@@ -316,12 +316,12 @@ GlowCells gatheredGlowGrid(const Geometry& geometry, const Looks& looks, int lev
 	return keptCells(gridOf(geometry, depth), found);
 }
 
-std::uint32_t placeIndex(const GlowCells& glows, std::uint64_t place) {
+static std::uint32_t placeIndex(const GlowCells& glows, std::uint64_t place) {
 	const auto found = std::lower_bound(glows.places.begin(), glows.places.end(), place);
 	return found != glows.places.end() && *found == place ? std::uint32_t(found - glows.places.begin()) : noCell;
 }
 
-std::uint32_t gridCellAt(const GlowCells& glows, const math::Vector& point) {
+static std::uint32_t gridCellAt(const GlowCells& glows, const math::Vector& point) {
 	const double cells = std::ldexp(1.0, glows.depth);
 	std::uint32_t place[3];
 	for (int axis = 0; axis < 3; ++axis) {
@@ -334,23 +334,23 @@ std::uint32_t gridCellAt(const GlowCells& glows, const math::Vector& point) {
 	return placeIndex(glows, gridPlace(glows.depth, place));
 }
 
-std::uint32_t cellAt(const GlowCells& glows, const math::Vector& place) {
+static std::uint32_t cellAt(const GlowCells& glows, const math::Vector& place) {
 	return glows.places.empty() ? noCell : gridCellAt(glows, place);
 }
 
-double coneFall(double radius, double distance) {
+static double coneFall(double radius, double distance) {
 	const double sideways = radius / distance;
 	return sideways * sideways / (1 + std::sqrt(std::max(1 - sideways * sideways, 0.0)));
 }
 
-BoxSpan noSpan() {
+static BoxSpan noSpan() {
 	return BoxSpan {
 		.enter = 0,
 		.leave = -1,
 	};
 }
 
-BoxSpan cellSpan(const GlowCells& glows, std::uint32_t cell, const math::Vector& origin, const math::Vector& direction) {
+static BoxSpan cellSpan(const GlowCells& glows, std::uint32_t cell, const math::Vector& origin, const math::Vector& direction) {
 	BoxSpan span = {
 		.enter = -std::numeric_limits<double>::infinity(),
 		.leave = std::numeric_limits<double>::infinity(),
@@ -372,16 +372,16 @@ BoxSpan cellSpan(const GlowCells& glows, std::uint32_t cell, const math::Vector&
 	return span;
 }
 
-bool spanAhead(const BoxSpan& span) {
+static bool spanAhead(const BoxSpan& span) {
 	return span.leave > std::max(span.enter, 0.0);
 }
 
-double drawShare(const GlowCells& glows, std::uint32_t cell) {
+static double drawShare(const GlowCells& glows, std::uint32_t cell) {
 	const double before = cell > 0 ? glows.running[cell - 1] : 0;
 	return (glows.running[cell] - before) / glows.running.back();
 }
 
-double cellDensity(const GlowCells& glows, std::uint32_t cell, const math::Vector& from, const math::Vector& toward) {
+static double cellDensity(const GlowCells& glows, std::uint32_t cell, const math::Vector& from, const math::Vector& toward) {
 	const math::Vector offset = glows.middles[cell] - from;
 	const double distance     = math::length(offset);
 	const double radius       = math::length(glows.halves[cell]);
@@ -395,14 +395,14 @@ double cellDensity(const GlowCells& glows, std::uint32_t cell, const math::Vecto
 	return drawShare(glows, cell) / (2 * math::pi * fall);
 }
 
-std::uint32_t drawnCell(const GlowCells& glows, double part) {
+static std::uint32_t drawnCell(const GlowCells& glows, double part) {
 	const double target    = part * glows.running.back();
 	const std::size_t last = glows.running.size() - 1;
 	const std::size_t cell = std::size_t(std::upper_bound(glows.running.begin(), glows.running.end(), target) - glows.running.begin());
 	return std::uint32_t(std::min(cell, last));
 }
 
-math::Vector inCone(const math::Vector& axis, double fall, const math::UnitPair& pair) {
+static math::Vector inCone(const math::Vector& axis, double fall, const math::UnitPair& pair) {
 	const double drop        = pair.u * fall;
 	const double ring        = std::sqrt(std::max(drop * (2 - drop), 0.0));
 	const double angle       = 2 * math::pi * pair.v;
@@ -410,7 +410,7 @@ math::Vector inCone(const math::Vector& axis, double fall, const math::UnitPair&
 	return math::normalized(math::toWorld(math::basisAround(axis), local));
 }
 
-LightAim missedGlow() {
+static LightAim missedGlow() {
 	return LightAim {
 		.found    = false,
 		.toward   = { 0, 0, 1 },
@@ -427,7 +427,7 @@ struct BallCone {
 	double distance;
 };
 
-BallCone ballCone(const GlowCells& glows, std::size_t ball, const math::Vector& from) {
+static BallCone ballCone(const GlowCells& glows, std::size_t ball, const math::Vector& from) {
 	const double distance = math::length(glows.ballCentres[ball] - from);
 	const double radius   = glows.ballRadii[ball];
 	return BallCone {
@@ -436,7 +436,7 @@ BallCone ballCone(const GlowCells& glows, std::size_t ball, const math::Vector& 
 	};
 }
 
-double glowNear(const GlowCells& glows, const math::Vector& from) {
+static double glowNear(const GlowCells& glows, const math::Vector& from) {
 	double total = 0;
 	for (std::size_t ball = 0; ball < glows.ballCentres.size(); ++ball) {
 		total += glows.ballGuesses[ball] * 2 * math::pi * ballCone(glows, ball, from).fall;
@@ -444,7 +444,7 @@ double glowNear(const GlowCells& glows, const math::Vector& from) {
 	return total;
 }
 
-std::size_t ballHolding(const GlowCells& glows, const math::Vector& place) {
+static std::size_t ballHolding(const GlowCells& glows, const math::Vector& place) {
 	for (std::size_t ball = 0; ball < glows.ballCentres.size(); ++ball) {
 		if (math::length(place - glows.ballCentres[ball]) <= glows.ballRadii[ball]) {
 			return ball;
@@ -453,7 +453,7 @@ std::size_t ballHolding(const GlowCells& glows, const math::Vector& place) {
 	return glows.ballCentres.size();
 }
 
-double ballDensity(const GlowCells& glows, std::size_t ball, const math::Vector& from) {
+static double ballDensity(const GlowCells& glows, std::size_t ball, const math::Vector& from) {
 	if (ball >= glows.ballCentres.size() || !(ballCone(glows, ball, from).fall > 0)) {
 		return 0;
 	}
@@ -461,7 +461,7 @@ double ballDensity(const GlowCells& glows, std::size_t ball, const math::Vector&
 	return near > 0 ? glows.ballGuesses[ball] / near : 0;
 }
 
-LightAim ballAim(const GlowCells& glows, const GlowDraw& draw) {
+static LightAim ballAim(const GlowCells& glows, const GlowDraw& draw) {
 	const double near = glowNear(glows, draw.from);
 	if (!(near > 0)) {
 		return missedGlow();
@@ -551,7 +551,7 @@ double glowCounted(const GlowCells& glows, std::uint32_t cell, const math::Vecto
 	return cell != noCell && cellAt(glows, place) == cell ? 1 / glows.guesses[cell] : 0;
 }
 
-std::shared_ptr<void> openedGlowCells() {
+static std::shared_ptr<void> openedGlowCells() {
 	return std::make_shared<GlowCells>(noGlowCells());
 }
 

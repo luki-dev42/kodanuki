@@ -54,7 +54,7 @@ double channelMean(const Colour& colour) {
 	return (colour.red + colour.green + colour.blue) / 3;
 }
 
-double channelOf(const Colour& colour, int channel) {
+static double channelOf(const Colour& colour, int channel) {
 	switch (channel) {
 		case 0: return colour.red;
 		case 1: return colour.green;
@@ -63,7 +63,7 @@ double channelOf(const Colour& colour, int channel) {
 	return colour.blue;
 }
 
-Spectrum4 basisOf(const Wavelengths& wavelengths, int channel) {
+static Spectrum4 basisOf(const Wavelengths& wavelengths, int channel) {
 	switch (channel) {
 		case 0: return wavelengths.red;
 		case 1: return wavelengths.green;
@@ -72,14 +72,14 @@ Spectrum4 basisOf(const Wavelengths& wavelengths, int channel) {
 	return wavelengths.blue;
 }
 
-int leastChannel(const Colour& colour) {
+static int leastChannel(const Colour& colour) {
 	if (colour.red <= colour.green && colour.red <= colour.blue) {
 		return 0;
 	}
 	return colour.green <= colour.red && colour.green <= colour.blue ? 1 : 2;
 }
 
-int mostChannel(const Colour& colour, int least) {
+static int mostChannel(const Colour& colour, int least) {
 	const int first  = least == 0 ? 1 : 0;
 	const int second = least == 2 ? 1 : 2;
 	return channelOf(colour, first) <= channelOf(colour, second) ? second : first;
@@ -100,25 +100,25 @@ Spectrum4 spectrumOf(const Colour& colour, const Wavelengths& wavelengths) {
 	return answer;
 }
 
-double skewedLobe(double nanometres, double peak, double below, double above) {
+static double skewedLobe(double nanometres, double peak, double below, double above) {
 	const double width  = nanometres < peak ? below : above;
 	const double offset = (nanometres - peak) / width;
 	return std::exp(-0.5 * offset * offset);
 }
 
-double fittedX(double nanometres) {
+static double fittedX(double nanometres) {
 	return 1.056 * skewedLobe(nanometres, 599.8, 37.9, 31.0) + 0.362 * skewedLobe(nanometres, 442.0, 16.0, 26.7) - 0.065 * skewedLobe(nanometres, 501.1, 20.4, 26.2);
 }
 
-double fittedY(double nanometres) {
+static double fittedY(double nanometres) {
 	return 0.821 * skewedLobe(nanometres, 568.8, 46.9, 40.5) + 0.286 * skewedLobe(nanometres, 530.9, 16.3, 31.1);
 }
 
-double fittedZ(double nanometres) {
+static double fittedZ(double nanometres) {
 	return 1.217 * skewedLobe(nanometres, 437.0, 11.8, 36.0) + 0.681 * skewedLobe(nanometres, 459.0, 26.0, 13.8);
 }
 
-Colour linearOf(const Tristimulus& xyz) {
+static Colour linearOf(const Tristimulus& xyz) {
 	return {
 		3.2406 * xyz.x - 1.5372 * xyz.y - 0.4986 * xyz.z,
 		-0.9689 * xyz.x + 1.8758 * xyz.y + 0.0415 * xyz.z,
@@ -126,7 +126,7 @@ Colour linearOf(const Tristimulus& xyz) {
 	};
 }
 
-Matching tabledCurves() {
+static Matching tabledCurves() {
 	Matching filled = {
 		.x     = {},
 		.y     = {},
@@ -149,7 +149,7 @@ Matching tabledCurves() {
 	return filled;
 }
 
-std::array<double, tableSize> seenResponse(const Matching& curves) {
+static std::array<double, tableSize> seenResponse(const Matching& curves) {
 	std::array<double, tableSize> seen = {};
 	for (int slot = 0; slot < tableSize; ++slot) {
 		const Tristimulus xyz = { curves.x[slot], curves.y[slot], curves.z[slot] };
@@ -159,7 +159,7 @@ std::array<double, tableSize> seenResponse(const Matching& curves) {
 	return seen;
 }
 
-std::array<double, tableSlices> sliceShares(const Matching& curves) {
+static std::array<double, tableSlices> sliceShares(const Matching& curves) {
 	const std::array<double, tableSize> seen = seenResponse(curves);
 	double total                             = 0;
 	for (int slice = 0; slice < tableSlices; ++slice) {
@@ -172,7 +172,7 @@ std::array<double, tableSlices> sliceShares(const Matching& curves) {
 	return shares;
 }
 
-std::array<double, wavelengthCuts + 1> cutsOf(const std::array<double, tableSlices>& shares) {
+static std::array<double, wavelengthCuts + 1> cutsOf(const std::array<double, tableSlices>& shares) {
 	std::array<double, tableSlices + 1> before = {};
 	for (int slice = 0; slice < tableSlices; ++slice) {
 		before[slice + 1] = before[slice] + shares[slice];
@@ -192,18 +192,18 @@ std::array<double, wavelengthCuts + 1> cutsOf(const std::array<double, tableSlic
 	return cuts;
 }
 
-Matching builtMatching() {
+static Matching builtMatching() {
 	Matching curves = tabledCurves();
 	curves.cuts     = cutsOf(sliceShares(curves));
 	return curves;
 }
 
-const Matching& matching() {
+static const Matching& matching() {
 	static const Matching curves = builtMatching();
 	return curves;
 }
 
-double tableAt(const std::array<double, tableSize>& curve, double nanometres) {
+static double tableAt(const std::array<double, tableSize>& curve, double nanometres) {
 	const double slot  = (nanometres - shortestWavelength) / tableStep;
 	const int below    = std::clamp(int(slot), 0, tableSize - 2);
 	const double blend = std::clamp(slot - below, 0.0, 1.0);

@@ -42,7 +42,7 @@ struct TableRow {
 	double share;
 };
 
-math::Vector facetOnGrid(const FacetGrid& grid, int ring, int spoke) {
+static math::Vector facetOnGrid(const FacetGrid& grid, int ring, int spoke) {
 	const double along  = (ring + 0.5) / grid.rings;
 	const double tilt   = std::sqrt((1 - along) / (1 + (grid.width * grid.width - 1) * along));
 	const double spread = std::sqrt(std::max(1 - tilt * tilt, 0.0));
@@ -50,7 +50,7 @@ math::Vector facetOnGrid(const FacetGrid& grid, int ring, int spoke) {
 	return { spread * std::cos(angle), spread * std::sin(angle), tilt };
 }
 
-LaidGrid laidGrid(const FacetGrid& grid) {
+static LaidGrid laidGrid(const FacetGrid& grid) {
 	LaidGrid laid = {
 		.grid   = grid,
 		.facets = {},
@@ -64,11 +64,11 @@ LaidGrid laidGrid(const FacetGrid& grid) {
 	return laid;
 }
 
-math::Vector viewAt(double leaving) {
+static math::Vector viewAt(double leaving) {
 	return { std::sqrt(std::max(1 - leaving * leaving, 0.0)), 0, leaving };
 }
 
-double facetReflection(const FacetGrid& grid, const math::Vector& outgoing, const math::Vector& facet) {
+static double facetReflection(const FacetGrid& grid, const math::Vector& outgoing, const math::Vector& facet) {
 	const double onto = math::dot(outgoing, facet);
 	if (onto <= 0) {
 		return 0;
@@ -86,7 +86,7 @@ double facetReflection(const FacetGrid& grid, const math::Vector& outgoing, cons
 	return 4 * smithVisibility(cosines, grid.width) * incoming.z * onto / facet.z;
 }
 
-double escapeAtView(const LaidGrid& laid, double leaving) {
+static double escapeAtView(const LaidGrid& laid, double leaving) {
 	const math::Vector outgoing = viewAt(leaving);
 	double total                = 0;
 	for (const math::Vector& facet : laid.facets) {
@@ -126,17 +126,7 @@ double escapeAt(const Escape& escape, double cosine) {
 	return escape.table[lower] * (1 - share) + escape.table[upper] * share;
 }
 
-double compensationLobe(const Escape& escape, const Cosines& cosines) {
-	const double room = 1 - escape.average;
-	if (room <= 1e-6) {
-		return 0;
-	}
-	const double left  = 1 - escapeAt(escape, cosines.leaving);
-	const double right = 1 - escapeAt(escape, cosines.arriving);
-	return left * right / (math::pi * room);
-}
-
-SeenFacet seenFacet(const FacetGrid& grid, const math::Vector& outgoing, const math::Vector& facet) {
+static SeenFacet seenFacet(const FacetGrid& grid, const math::Vector& outgoing, const math::Vector& facet) {
 	const double onto          = math::dot(outgoing, facet);
 	const math::Vector bounced = facet * (2 * onto) - outgoing;
 
@@ -154,7 +144,7 @@ SeenFacet seenFacet(const FacetGrid& grid, const math::Vector& outgoing, const m
 	};
 }
 
-LaidView laidView(const LaidGrid& laid, double leaving) {
+static LaidView laidView(const LaidGrid& laid, double leaving) {
 	LaidView view = {
 		.grid     = laid.grid,
 		.outgoing = viewAt(leaving),
@@ -167,7 +157,7 @@ LaidView laidView(const LaidGrid& laid, double leaving) {
 	return view;
 }
 
-SingleBounce facetBounce(const LaidView& view, const SeenFacet& seen, double ratio) {
+static SingleBounce facetBounce(const LaidView& view, const SeenFacet& seen, double ratio) {
 	if (seen.onto <= 0) {
 		return { 0, 0 };
 	}
@@ -186,7 +176,7 @@ SingleBounce facetBounce(const LaidView& view, const SeenFacet& seen, double rat
 	return { kept, went };
 }
 
-SingleBounce bounceAtView(const LaidView& view, double ratio) {
+static SingleBounce bounceAtView(const LaidView& view, double ratio) {
 	SingleBounce total = { 0, 0 };
 	for (const SeenFacet& seen : view.facets) {
 		const SingleBounce one = facetBounce(view, seen, ratio);
@@ -196,11 +186,11 @@ SingleBounce bounceAtView(const LaidView& view, double ratio) {
 	return { total.returned / count, total.passed / count };
 }
 
-double ratioOfRow(int row) {
+static double ratioOfRow(int row) {
 	return 1 + (densestRatio - 1) * row / (boundaryRatios - 1);
 }
 
-double throughShare(const Boundary& boundary, int row, double passed) {
+static double throughShare(const Boundary& boundary, int row, double passed) {
 	const double ratio    = ratioOfRow(row);
 	const double rarer    = boundary.rarerAverage[row];
 	const double nearLost = 1 - rarer;
@@ -209,7 +199,7 @@ double throughShare(const Boundary& boundary, int row, double passed) {
 	return bothLose ? std::min(passed / rarer, farLost * ratio * ratio / nearLost) : 0;
 }
 
-void fillBoundaryRow(Boundary& boundary, const std::vector<LaidView>& views, int row) {
+static void fillBoundaryRow(Boundary& boundary, const std::vector<LaidView>& views, int row) {
 	const double ratio = ratioOfRow(row);
 	double passed      = 0;
 	for (int view = 0; view < energyViews; ++view) {
@@ -253,7 +243,7 @@ Boundary boundaryOf(double width) {
 	return boundary;
 }
 
-TableRow rowOf(const Indices& indices) {
+static TableRow rowOf(const Indices& indices) {
 	const double ratio = std::max(indices.near, indices.far) / std::min(indices.near, indices.far);
 	const double place = (std::min(ratio, densestRatio) - 1) / (densestRatio - 1) * (boundaryRatios - 1);
 	const int lower    = std::clamp(int(std::floor(place)), 0, boundaryRatios - 1);
@@ -267,11 +257,11 @@ TableRow rowOf(const Indices& indices) {
 	return row;
 }
 
-double blendedRow(const std::array<double, boundaryRatios>& values, const TableRow& row) {
+static double blendedRow(const std::array<double, boundaryRatios>& values, const TableRow& row) {
 	return values[row.lower] * (1 - row.share) + values[row.upper] * row.share;
 }
 
-Loss lossless(double nearAverage, double farAverage) {
+static Loss lossless(double nearAverage, double farAverage) {
 	return Loss {
 		.nearAverage = nearAverage,
 		.farAverage  = farAverage,
@@ -306,7 +296,7 @@ Loss lossAt(const Boundary& boundary, const Indices& indices) {
 	};
 }
 
-double rowAt(const std::array<double, boundaryRatios * energyViews>& table, int row, double cosine) {
+static double rowAt(const std::array<double, boundaryRatios * energyViews>& table, int row, double cosine) {
 	const double place = std::clamp(cosine, 0.0, 1.0) * energyViews - 0.5;
 	const int lower    = std::clamp(int(std::floor(place)), 0, energyViews - 1);
 	const int upper    = std::min(lower + 1, energyViews - 1);

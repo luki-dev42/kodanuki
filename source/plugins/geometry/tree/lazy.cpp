@@ -106,7 +106,7 @@ struct MovedIn {
 	std::vector<std::uint64_t> slots;
 };
 
-bool keyedBefore(const Keyed& a, const Keyed& b) {
+static bool keyedBefore(const Keyed& a, const Keyed& b) {
 	return a.key < b.key;
 }
 
@@ -114,7 +114,7 @@ Tree& growingTree(const Geometry& geometry) {
 	return const_cast<Tree&>(treeOf(geometry));
 }
 
-std::size_t reservedBytes(std::size_t asked) {
+static std::size_t reservedBytes(std::size_t asked) {
 	const std::size_t most = asked > 0 ? asked : machineMemory() / 4;
 	return std::min(most, mostReserved);
 }
@@ -125,9 +125,9 @@ void reserveParts(std::vector<T>& held, std::size_t reserved, std::size_t parts)
 	held.reserve(bytes / sizeof(T));
 }
 
-void reserveTiles(Tree& tree, std::size_t reserved);
+static void reserveTiles(Tree& tree, std::size_t reserved);
 
-void reserveTree(Tree& tree, std::size_t asked) {
+static void reserveTree(Tree& tree, std::size_t asked) {
 	const std::size_t reserved = reservedBytes(asked);
 	reserveTiles(tree, reserved);
 	reserveParts(tree.nodes, reserved, 2);
@@ -142,14 +142,14 @@ void reserveTree(Tree& tree, std::size_t asked) {
 	reserveParts(tree.cutSteps, reserved, 19);
 }
 
-Span spanOf(std::uint32_t first, std::size_t count) {
+static Span spanOf(std::uint32_t first, std::size_t count) {
 	return Span {
 		.first = first,
 		.count = std::uint32_t(count),
 	};
 }
 
-NodeSpans noSpans() {
+static NodeSpans noSpans() {
 	return NodeSpans {
 		.nodes    = spanOf(0, 0),
 		.surfaces = spanOf(0, 0),
@@ -159,7 +159,7 @@ NodeSpans noSpans() {
 	};
 }
 
-PackedNode unbuiltNode() {
+static PackedNode unbuiltNode() {
 	return PackedNode {
 		.lowerKinds   = 0,
 		.upperKinds   = 0,
@@ -173,7 +173,7 @@ PackedNode unbuiltNode() {
 	};
 }
 
-Tree emptyTree(const Region& region) {
+static Tree emptyTree(const Region& region) {
 	const CellEntry root = {
 		.kind    = CellKind::Empty,
 		.payload = 0,
@@ -195,20 +195,20 @@ Tree emptyTree(const Region& region) {
 	};
 }
 
-Box slotBox(const Box& box, int slot) {
+static Box slotBox(const Box& box, int slot) {
 	return octantBox(octantBox(box, slot >> 3), slot & 7);
 }
 
-bool nearSpan(const math::Interval& span, const math::Interval& former) {
+static bool nearSpan(const math::Interval& span, const math::Interval& former) {
 	const double slack = formerShare * (former.upper - former.lower);
 	return std::abs(span.lower - former.lower) <= slack && std::abs(span.upper - former.upper) <= slack;
 }
 
-bool nearBox(const Box& box, const Box& former) {
+static bool nearBox(const Box& box, const Box& former) {
 	return nearSpan(box.axes[0], former.axes[0]) && nearSpan(box.axes[1], former.axes[1]) && nearSpan(box.axes[2], former.axes[2]);
 }
 
-Box childBox(const Tree& tree, const Box& box, int slot) {
+static Box childBox(const Tree& tree, const Box& box, int slot) {
 	const Box halved = slotBox(box, slot);
 	for (const Box& former : tree.growth->formerRoots) {
 		if (nearBox(halved, former)) {
@@ -242,7 +242,7 @@ std::uint32_t standingNode(const Tree& tree, std::uint32_t node) {
 	return noNode;
 }
 
-bool parentShows(std::uint8_t state) {
+static bool parentShows(std::uint8_t state) {
 	return NodeState(state) != NodeState::Unbuilt;
 }
 
@@ -258,11 +258,11 @@ bool nodeShown(const Tree& tree, std::uint32_t node) {
 	return slotKind(parent, record.slot) == CellKind::Branch && slotPayload(parent, record.slot) == node && nodeShown(tree, record.parent);
 }
 
-std::vector<std::uint32_t> spanObjects(const Growth& growth, const Span& list) {
+static std::vector<std::uint32_t> spanObjects(const Growth& growth, const Span& list) {
 	return std::vector<std::uint32_t>(growth.objects.begin() + list.first, growth.objects.begin() + list.first + list.count);
 }
 
-std::vector<std::uint32_t> unitedList(const Growth& growth, const Span& list, const std::vector<std::uint32_t>& more) {
+static std::vector<std::uint32_t> unitedList(const Growth& growth, const Span& list, const std::vector<std::uint32_t>& more) {
 	std::vector<std::uint32_t> united = spanObjects(growth, list);
 	united.insert(united.end(), more.begin(), more.end());
 	std::sort(united.begin(), united.end());
@@ -270,7 +270,7 @@ std::vector<std::uint32_t> unitedList(const Growth& growth, const Span& list, co
 	return united;
 }
 
-CellPrograms listedPrograms(const Growth& growth, const std::vector<std::uint32_t>& objects, const Box& box) {
+static CellPrograms listedPrograms(const Growth& growth, const std::vector<std::uint32_t>& objects, const Box& box) {
 	CellPrograms listed = {
 		.objects  = {},
 		.programs = {},
@@ -285,7 +285,7 @@ CellPrograms listedPrograms(const Growth& growth, const std::vector<std::uint32_
 	return listed;
 }
 
-std::vector<Plan> plannedChildren(const NodePlanning& planning, const std::shared_ptr<const CellPrograms>& programs) {
+static std::vector<Plan> plannedChildren(const NodePlanning& planning, const std::shared_ptr<const CellPrograms>& programs) {
 	std::vector<Plan> plans(8, pendingPlan());
 	inParallel(planning.threads, 8, [&](std::size_t octant) {
 		const Sprout child = {
@@ -300,7 +300,7 @@ std::vector<Plan> plannedChildren(const NodePlanning& planning, const std::share
 	return plans;
 }
 
-std::vector<Plan> plannedSlots(const NodePlanning& planning, const std::vector<Plan>& children) {
+static std::vector<Plan> plannedSlots(const NodePlanning& planning, const std::vector<Plan>& children) {
 	std::vector<std::shared_ptr<const CellPrograms>> cut(8);
 	std::vector<int> slots;
 	for (int slot = 0; slot < 64; ++slot) {
@@ -325,7 +325,7 @@ std::vector<Plan> plannedSlots(const NodePlanning& planning, const std::vector<P
 	return plans;
 }
 
-PlannedNode plannedNode(Growth& growth, const NodePlanning& planning, const std::shared_ptr<const CellPrograms>& programs) {
+static PlannedNode plannedNode(Growth& growth, const NodePlanning& planning, const std::shared_ptr<const CellPrograms>& programs) {
 	const int lent      = planning.depth < parallelDepth ? growth.idle.exchange(0) : 0;
 	NodePlanning spread = planning;
 	spread.threads      = 1 + std::max(lent, 0);
@@ -340,14 +340,14 @@ PlannedNode plannedNode(Growth& growth, const NodePlanning& planning, const std:
 	return planned;
 }
 
-CellKind forcedKind(Occupancy occupancy, bool clear) {
+static CellKind forcedKind(Occupancy occupancy, bool clear) {
 	if (occupancy == Occupancy::Filled) {
 		return CellKind::Filled;
 	}
 	return clear && occupancy == Occupancy::Empty ? CellKind::Empty : CellKind::Branch;
 }
 
-Plan forcedPlan(const CellPrograms& programs, const Box& box, bool clear) {
+static Plan forcedPlan(const CellPrograms& programs, const Box& box, bool clear) {
 	const CellCut cut = cutCell(programs, box);
 	Plan plan         = pendingPlan();
 	plan.kind         = forcedKind(cut.occupancy, clear);
@@ -355,7 +355,7 @@ Plan forcedPlan(const CellPrograms& programs, const Box& box, bool clear) {
 	return plan;
 }
 
-PlannedNode forcedNode(const NodePlanning& planning, const CellPrograms& programs, const ClearedCells& cleared) {
+static PlannedNode forcedNode(const NodePlanning& planning, const CellPrograms& programs, const ClearedCells& cleared) {
 	PlannedNode planned = {
 		.children = {},
 		.slots    = std::vector<Plan>(64, pendingPlan()),
@@ -373,7 +373,7 @@ PlannedNode forcedNode(const NodePlanning& planning, const CellPrograms& program
 	return planned;
 }
 
-std::uint64_t clearedSlots(Tree& tree, const Box& box, int octant) {
+static std::uint64_t clearedSlots(Tree& tree, const Box& box, int octant) {
 	std::uint64_t slots = 0;
 	for (int slot = 8 * octant; slot < 8 * octant + 8; ++slot) {
 		slots |= cellClearOfTiles(tree, slotBox(box, slot)) ? std::uint64_t(1) << slot : 0;
@@ -381,7 +381,7 @@ std::uint64_t clearedSlots(Tree& tree, const Box& box, int octant) {
 	return slots;
 }
 
-ClearedCells clearedCells(Tree& tree, const Box& box) {
+static ClearedCells clearedCells(Tree& tree, const Box& box) {
 	ClearedCells cleared = {
 		.octants = 0,
 		.slots   = 0,
@@ -395,7 +395,7 @@ ClearedCells clearedCells(Tree& tree, const Box& box) {
 	return cleared;
 }
 
-TileLoad tileLoad(Tree& tree, const NodeRecord& record, const Box& box) {
+static TileLoad tileLoad(Tree& tree, const NodeRecord& record, const Box& box) {
 	TileLoad load = {
 		.beside = false,
 		.forced = false,
@@ -428,11 +428,11 @@ TileLoad tileLoad(Tree& tree, const NodeRecord& record, const Box& box) {
 	return load;
 }
 
-bool branches(const PlannedNode& planned, int slot) {
+static bool branches(const PlannedNode& planned, int slot) {
 	return planned.children[std::size_t(slot >> 3)].kind == CellKind::Branch;
 }
 
-Subtree plannedOctree(const Sprout& root, const PlannedNode& planned) {
+static Subtree plannedOctree(const Sprout& root, const PlannedNode& planned) {
 	Subtree octree            = emptySubtree(root);
 	const std::uint32_t first = openBranch(octree, 0);
 	for (int slot = 0; slot < 64; slot += 8) {
@@ -448,7 +448,7 @@ Subtree plannedOctree(const Sprout& root, const PlannedNode& planned) {
 	return octree;
 }
 
-std::vector<PendingChild> pendingChildren(const PlannedNode& planned) {
+static std::vector<PendingChild> pendingChildren(const PlannedNode& planned) {
 	std::vector<PendingChild> pending;
 	for (int slot = 0; slot < 64; ++slot) {
 		if (!branches(planned, slot) || planned.slots[std::size_t(slot)].kind != CellKind::Branch) {
@@ -465,11 +465,11 @@ std::vector<PendingChild> pendingChildren(const PlannedNode& planned) {
 	return pending;
 }
 
-bool fittedLooser(const Detail& detail, const Plan& plan, const Box& box) {
+static bool fittedLooser(const Detail& detail, const Plan& plan, const Box& box) {
 	return plan.kind != CellKind::Branch && !plan.run.empty() && cellTolerance(detail, box) > sharpTolerance(detail, box);
 }
 
-bool anyLooser(const NodePlanning& planning, const PlannedNode& planned) {
+static bool anyLooser(const NodePlanning& planning, const PlannedNode& planned) {
 	if (planning.context.sharp) {
 		return false;
 	}
@@ -482,7 +482,7 @@ bool anyLooser(const NodePlanning& planning, const PlannedNode& planned) {
 	return false;
 }
 
-Subtree passedSubtree(const PassRound& round, const PassQuery& query, PassState& state) {
+static Subtree passedSubtree(const PassRound& round, const PassQuery& query, PassState& state) {
 	Subtree passed = query.subtree;
 	for (const PassMember member : round.passes) {
 		if (passMoment(member) != round.moment) {
@@ -501,7 +501,7 @@ Subtree passedSubtree(const PassRound& round, const PassQuery& query, PassState&
 	return passed;
 }
 
-Subtree finishedNode(const std::vector<PassMember>& passes, const PassQuery& query) {
+static Subtree finishedNode(const std::vector<PassMember>& passes, const PassQuery& query) {
 	PassState state = emptyPassState();
 
 	const PassRound grown = {
@@ -526,7 +526,7 @@ Subtree finishedNode(const std::vector<PassMember>& passes, const PassQuery& que
 	return passedSubtree(placed, asked, state);
 }
 
-BuiltNode builtNode(Tree& tree, const Opening& opening) {
+static BuiltNode builtNode(Tree& tree, const Opening& opening) {
 	Growth& growth           = *tree.growth;
 	const NodeRecord& record = growth.records[opening.node];
 	const Box box            = nodeBox(tree, opening.node);
@@ -578,7 +578,7 @@ BuiltNode builtNode(Tree& tree, const Opening& opening) {
 	};
 }
 
-std::vector<SurfaceLeaf> placedSurfaces(const Subtree& packed, std::uint32_t runs, const std::vector<std::uint32_t>& lists) {
+static std::vector<SurfaceLeaf> placedSurfaces(const Subtree& packed, std::uint32_t runs, const std::vector<std::uint32_t>& lists) {
 	std::vector<SurfaceLeaf> surfaces = packed.surfaces;
 	for (SurfaceLeaf& leaf : surfaces) {
 		leaf.run += runs;
@@ -587,7 +587,7 @@ std::vector<SurfaceLeaf> placedSurfaces(const Subtree& packed, std::uint32_t run
 	return surfaces;
 }
 
-std::vector<SolidLeaf> placedSolids(const Subtree& packed, const std::vector<std::uint32_t>& lists) {
+static std::vector<SolidLeaf> placedSolids(const Subtree& packed, const std::vector<std::uint32_t>& lists) {
 	std::vector<SolidLeaf> solids = packed.solids;
 	for (SolidLeaf& leaf : solids) {
 		leaf.programs = lists[leaf.programs];
@@ -595,7 +595,7 @@ std::vector<SolidLeaf> placedSolids(const Subtree& packed, const std::vector<std
 	return solids;
 }
 
-NodeSpans storedLeaves(Tree& tree, const Subtree& packed, const std::vector<std::uint32_t>& lists) {
+static NodeSpans storedLeaves(Tree& tree, const Subtree& packed, const std::vector<std::uint32_t>& lists) {
 	TreeStores& stores = tree.growth->stores;
 	NodeSpans owned    = noSpans();
 	owned.runs         = storedRow(tree.runs, stores.runs, packed.runs, "face runs");
@@ -604,13 +604,13 @@ NodeSpans storedLeaves(Tree& tree, const Subtree& packed, const std::vector<std:
 	return owned;
 }
 
-Span storedNodes(Tree& tree, const std::vector<NodeRecord>& records, const std::vector<PackedNode>& nodes) {
+static Span storedNodes(Tree& tree, const std::vector<NodeRecord>& records, const std::vector<PackedNode>& nodes) {
 	const std::uint32_t first = placedSpan(tree.growth->stores.nodes, tree.nodes.size(), nodes.size());
 	writtenRow(tree.growth->records, first, records, "node records");
 	return writtenRow(tree.nodes, first, nodes, "nodes");
 }
 
-std::vector<std::uint32_t> childObjects(const std::vector<PendingChild>& pending) {
+static std::vector<std::uint32_t> childObjects(const std::vector<PendingChild>& pending) {
 	std::vector<std::uint32_t> objects;
 	for (const PendingChild& child : pending) {
 		objects.insert(objects.end(), child.objects.begin(), child.objects.end());
@@ -618,7 +618,7 @@ std::vector<std::uint32_t> childObjects(const std::vector<PendingChild>& pending
 	return objects;
 }
 
-NodeSpans writtenPlaceholders(Tree& tree, std::uint32_t parent, const std::vector<PendingChild>& pending, TileListing listing) {
+static NodeSpans writtenPlaceholders(Tree& tree, std::uint32_t parent, const std::vector<PendingChild>& pending, TileListing listing) {
 	Growth& growth           = *tree.growth;
 	const std::uint8_t depth = parent == noNode ? 0 : std::uint8_t(growth.records[parent].depth + 2);
 	NodeSpans written        = noSpans();
@@ -644,7 +644,7 @@ NodeSpans writtenPlaceholders(Tree& tree, std::uint32_t parent, const std::vecto
 	return written;
 }
 
-std::uint32_t refinedPlace(Tree& tree, std::uint32_t loose) {
+static std::uint32_t refinedPlace(Tree& tree, std::uint32_t loose) {
 	NodeRecord record = tree.growth->records[loose];
 	record.forward    = noNode;
 	record.owned      = noSpans();
@@ -656,7 +656,7 @@ std::uint32_t refinedPlace(Tree& tree, std::uint32_t loose) {
 	return storedNodes(tree, records, nodes).first;
 }
 
-PackedNode branchingNode(const PackedNode& packed, const std::vector<PendingChild>& pending) {
+static PackedNode branchingNode(const PackedNode& packed, const std::vector<PendingChild>& pending) {
 	PackedNode node = packed;
 	for (const PendingChild& child : pending) {
 		const std::uint64_t bit = std::uint64_t(1) << child.slot;
@@ -667,7 +667,7 @@ PackedNode branchingNode(const PackedNode& packed, const std::vector<PendingChil
 	return node;
 }
 
-void writeNode(PackedNode& held, const PackedNode& node) {
+static void writeNode(PackedNode& held, const PackedNode& node) {
 	held.lowerKinds   = node.lowerKinds;
 	held.upperKinds   = node.upperKinds;
 	held.firstBranch  = node.firstBranch;
@@ -677,9 +677,9 @@ void writeNode(PackedNode& held, const PackedNode& node) {
 	held.busy         = node.busy;
 }
 
-void relistNode(Growth& growth, std::uint32_t node, const std::vector<std::uint32_t>& listed);
+static void relistNode(Growth& growth, std::uint32_t node, const std::vector<std::uint32_t>& listed);
 
-void ranInto(Tree& tree, std::uint32_t node, const TileLoad& tiles) {
+static void ranInto(Tree& tree, std::uint32_t node, const TileLoad& tiles) {
 	if (tiles.beside) {
 		tree.growth->records[node].tiles = TileListing::Listed;
 	}
@@ -693,11 +693,11 @@ void ranInto(Tree& tree, std::uint32_t node, const TileLoad& tiles) {
 	tree.growth->records[node].tiles = TileListing::Ran;
 }
 
-TileListing childListing(const TileLoad& tiles) {
+static TileListing childListing(const TileLoad& tiles) {
 	return tiles.forced || tiles.beyond ? TileListing::Waiting : TileListing::Listed;
 }
 
-std::uint32_t placedNode(Tree& tree, const Opening& opening, const BuiltNode& built) {
+static std::uint32_t placedNode(Tree& tree, const Opening& opening, const BuiltNode& built) {
 	NodeSpans owned            = storedLeaves(tree, built.packed, sharedLists(tree, built.packed));
 	const std::uint32_t placed = opening.refined ? refinedPlace(tree, opening.node) : opening.node;
 	ranInto(tree, placed, built.tiles);
@@ -714,7 +714,7 @@ std::uint32_t placedNode(Tree& tree, const Opening& opening, const BuiltNode& bu
 	return placed;
 }
 
-void publishNode(Tree& tree, const Opening& opening, const BuiltNode& built) {
+static void publishNode(Tree& tree, const Opening& opening, const BuiltNode& built) {
 	const std::lock_guard<std::mutex> hold(tree.growth->lock);
 	const std::uint32_t placed                 = placedNode(tree, opening, built);
 	const NodeState state                      = opening.refined ? NodeState::Forwarded : built.loose ? NodeState::Loose
@@ -729,13 +729,13 @@ void publishNode(Tree& tree, const Opening& opening, const BuiltNode& built) {
 	published.notify_all();
 }
 
-void awaitNode(Tree& tree, std::uint32_t node) {
+static void awaitNode(Tree& tree, std::uint32_t node) {
 	tree.growth->idle.fetch_add(1);
 	std::atomic_ref<std::uint8_t>(tree.nodes[node].state).wait(std::uint8_t(NodeState::Opening), std::memory_order_acquire);
 	tree.growth->idle.fetch_sub(1);
 }
 
-std::uint32_t openedCell(Tree& tree, std::uint32_t node, bool sharp) {
+static std::uint32_t openedCell(Tree& tree, std::uint32_t node, bool sharp) {
 	std::atomic_ref<std::uint8_t> state(tree.nodes[node].state);
 	std::uint8_t found = state.load(std::memory_order_acquire);
 	switch (NodeState(found)) {
@@ -771,7 +771,7 @@ std::uint32_t openedNode(const Geometry& geometry, std::uint32_t node, bool shar
 	return openedCell(growingTree(geometry), node, sharp);
 }
 
-bool walkedAs(std::uint8_t state, bool sharp) {
+static bool walkedAs(std::uint8_t state, bool sharp) {
 	return NodeState(state) == NodeState::Fine || (NodeState(state) == NodeState::Loose && !sharp);
 }
 
@@ -786,7 +786,7 @@ std::uint32_t enteredNode(const Geometry& geometry, std::uint32_t node, bool sha
 	return entered;
 }
 
-std::vector<Program> reachedPrograms(const std::vector<Program>& programs, const Reach& reach) {
+static std::vector<Program> reachedPrograms(const std::vector<Program>& programs, const Reach& reach) {
 	std::vector<Program> reached;
 	for (const Program& program : programs) {
 		reached.push_back(reachedProgram(program, reach));
@@ -794,7 +794,7 @@ std::vector<Program> reachedPrograms(const std::vector<Program>& programs, const
 	return reached;
 }
 
-std::vector<ObjectSlot> sceneSlots(const Scene& scene, const std::vector<Program>& reached) {
+static std::vector<ObjectSlot> sceneSlots(const Scene& scene, const std::vector<Program>& reached) {
 	std::vector<ObjectSlot> slots;
 	for (const std::uint64_t key : objectKeys(scene)) {
 		const ObjectSlot slot = {
@@ -810,11 +810,11 @@ std::vector<ObjectSlot> sceneSlots(const Scene& scene, const std::vector<Program
 	return slots;
 }
 
-TileListing rootListing(const Scene& scene) {
+static TileListing rootListing(const Scene& scene) {
 	return scene.tiles.empty() ? TileListing::Listed : TileListing::Waiting;
 }
 
-void reserveTiles(Tree& tree, std::size_t reserved) {
+static void reserveTiles(Tree& tree, std::size_t reserved) {
 	Growth& growth = *tree.growth;
 	if (growth.scene.tiles.empty()) {
 		return;
@@ -825,7 +825,7 @@ void reserveTiles(Tree& tree, std::size_t reserved) {
 	reserveParts(growth.scene.tileLeaves->leaves, reserved, 1);
 }
 
-TileSource tileSource(const LazyInput& input) {
+static TileSource tileSource(const LazyInput& input) {
 	return TileSource {
 		.scene     = input.scene,
 		.least     = input.detail.least,
@@ -886,7 +886,7 @@ Tree lazyTree(const LazyInput& input) {
 	return tree;
 }
 
-void freedNodes(Tree& tree, const Span& span) {
+static void freedNodes(Tree& tree, const Span& span) {
 	if (span.count == 0) {
 		return;
 	}
@@ -897,7 +897,7 @@ void freedNodes(Tree& tree, const Span& span) {
 	droppedEnd(store, joined, tree.nodes.size());
 }
 
-void releasedLeafLists(Tree& tree, const NodeSpans& owned) {
+static void releasedLeafLists(Tree& tree, const NodeSpans& owned) {
 	for (std::uint32_t k = owned.surfaces.first; k < owned.surfaces.first + owned.surfaces.count; ++k) {
 		releasedList(tree, tree.surfaces[k].programs);
 	}
@@ -906,7 +906,7 @@ void releasedLeafLists(Tree& tree, const NodeSpans& owned) {
 	}
 }
 
-void releasedRows(Tree& tree, const NodeSpans& owned) {
+static void releasedRows(Tree& tree, const NodeSpans& owned) {
 	TreeStores& stores = tree.growth->stores;
 	releasedLeafLists(tree, owned);
 	freedRow(tree.surfaces, stores.surfaces, owned.surfaces);
@@ -916,7 +916,7 @@ void releasedRows(Tree& tree, const NodeSpans& owned) {
 	freedNodes(tree, owned.nodes);
 }
 
-bool listedAside(const Growth& growth, std::uint32_t node) {
+static bool listedAside(const Growth& growth, std::uint32_t node) {
 	const NodeRecord& record = growth.records[node];
 	if (record.objects.count == 0) {
 		return false;
@@ -928,18 +928,18 @@ bool listedAside(const Growth& growth, std::uint32_t node) {
 	return record.objects.first < lists.first || record.objects.first >= lists.first + lists.count;
 }
 
-void dropList(Growth& growth, std::uint32_t node) {
+static void dropList(Growth& growth, std::uint32_t node) {
 	if (listedAside(growth, node)) {
 		freedRow(growth.objects, growth.stores.objects, growth.records[node].objects);
 	}
 	growth.records[node].objects = spanOf(0, 0);
 }
 
-bool builtState(std::uint8_t state) {
+static bool builtState(std::uint8_t state) {
 	return NodeState(state) == NodeState::Loose || NodeState(state) == NodeState::Fine || NodeState(state) == NodeState::Forwarded;
 }
 
-std::uint32_t droppedBelow(Tree& tree, std::uint32_t node) {
+static std::uint32_t droppedBelow(Tree& tree, std::uint32_t node) {
 	Growth& growth = *tree.growth;
 	if (!builtState(tree.nodes[node].state)) {
 		return 0;
@@ -964,7 +964,7 @@ std::uint32_t droppedBelow(Tree& tree, std::uint32_t node) {
 	return dropped;
 }
 
-std::uint32_t clearedNode(Tree& tree, std::uint32_t node) {
+static std::uint32_t clearedNode(Tree& tree, std::uint32_t node) {
 	const std::uint32_t dropped = droppedBelow(tree, node);
 	const std::uint8_t stamp    = tree.nodes[node].stamp;
 	tree.nodes[node]            = unbuiltNode();
@@ -972,7 +972,7 @@ std::uint32_t clearedNode(Tree& tree, std::uint32_t node) {
 	return dropped;
 }
 
-void resetNode(Tree& tree, std::uint32_t node) {
+static void resetNode(Tree& tree, std::uint32_t node) {
 	tree.growth->reset += clearedNode(tree, node);
 }
 
@@ -997,14 +997,14 @@ void collapseForward(Tree& tree, std::uint32_t loose) {
 	freedNodes(tree, spanOf(finer, 1));
 }
 
-void collapseForwards(Tree& tree) {
+static void collapseForwards(Tree& tree) {
 	const std::vector<std::uint32_t> forwarded = std::exchange(tree.growth->forwarded, {});
 	for (const std::uint32_t loose : forwarded) {
 		collapseForward(tree, loose);
 	}
 }
 
-void unforwarded(Tree& tree, std::uint32_t node) {
+static void unforwarded(Tree& tree, std::uint32_t node) {
 	Growth& growth            = *tree.growth;
 	const std::uint32_t finer = growth.records[node].forward;
 	growth.reset += droppedBelow(tree, finer);
@@ -1014,26 +1014,26 @@ void unforwarded(Tree& tree, std::uint32_t node) {
 	tree.nodes[node].state       = std::uint8_t(NodeState::Loose);
 }
 
-void loosenedStale(Tree& tree, std::uint32_t node) {
+static void loosenedStale(Tree& tree, std::uint32_t node) {
 	std::atomic_ref<std::uint8_t> state(tree.nodes[node].state);
 	if (NodeState(state.load(std::memory_order_acquire)) == NodeState::Fine) {
 		state.store(std::uint8_t(NodeState::Loose), std::memory_order_release);
 	}
 }
 
-void staleNode(Tree& tree, std::uint32_t node) {
+static void staleNode(Tree& tree, std::uint32_t node) {
 	if (NodeState(tree.nodes[node].state) == NodeState::Forwarded) {
 		unforwarded(tree, node);
 	}
 	loosenedStale(tree, node);
 }
 
-void staleRegion(Tree& tree, std::uint32_t node) {
+static void staleRegion(Tree& tree, std::uint32_t node) {
 	staleNode(tree, node);
 	tree.growth->records[node].tiles = TileListing::Waiting;
 }
 
-std::uint32_t tileRegion(const Growth& growth, std::uint32_t node) {
+static std::uint32_t tileRegion(const Growth& growth, std::uint32_t node) {
 	std::uint32_t region = node;
 	for (std::uint32_t at = node; at != noNode; at = growth.records[at].parent) {
 		region = growth.records[at].tiles == TileListing::Ran ? at : region;
@@ -1041,7 +1041,7 @@ std::uint32_t tileRegion(const Growth& growth, std::uint32_t node) {
 	return region;
 }
 
-void resetStale(Tree& tree, const Visit& visit) {
+static void resetStale(Tree& tree, const Visit& visit) {
 	const Growth& growth  = *tree.growth;
 	const NodeState state = NodeState(tree.nodes[visit.node].state);
 	if (!builtState(tree.nodes[visit.node].state)) {
@@ -1067,33 +1067,33 @@ void resetStale(Tree& tree, const Visit& visit) {
 	}
 }
 
-Visit rootVisit(const Tree& tree) {
+static Visit rootVisit(const Tree& tree) {
 	return Visit {
 		.node = tree.root.payload,
 		.box  = regionBox(tree.region),
 	};
 }
 
-std::size_t arrayBytes(const Tree& tree) {
+static std::size_t arrayBytes(const Tree& tree) {
 	const std::size_t leaves   = tree.nodes.size() * sizeof(PackedNode) + tree.surfaces.size() * sizeof(SurfaceLeaf) + tree.solids.size() * sizeof(SolidLeaf);
 	const std::size_t programs = tree.lists.size() * sizeof(ProgramList) + tree.references.size() * sizeof(ProgramReference);
 	const std::size_t cuts     = tree.cuts.size() * sizeof(ProgramCut) + tree.cutSteps.size() * sizeof(std::uint16_t);
 	return leaves + tree.runs.size() * sizeof(std::uint32_t) + programs + cuts;
 }
 
-std::size_t freeBytes(const TreeStores& stores) {
+static std::size_t freeBytes(const TreeStores& stores) {
 	const std::size_t leaves   = stores.nodes.free * (sizeof(PackedNode) + sizeof(NodeRecord)) + stores.surfaces.free * sizeof(SurfaceLeaf) + stores.solids.free * sizeof(SolidLeaf);
 	const std::size_t programs = stores.lists.free * sizeof(ProgramList) + stores.references.free * sizeof(ProgramReference);
 	const std::size_t cuts     = stores.cuts.free * sizeof(ProgramCut) + stores.cutSteps.free * sizeof(std::uint16_t);
 	return leaves + (stores.runs.free + stores.objects.free) * sizeof(std::uint32_t) + programs + cuts;
 }
 
-std::size_t growthBytes(const Growth& growth) {
+static std::size_t growthBytes(const Growth& growth) {
 	const std::size_t records = growth.records.size() * sizeof(NodeRecord) + growth.objects.size() * sizeof(std::uint32_t);
 	return records + sharedBytes(growth.shared) - freeBytes(growth.stores);
 }
 
-std::size_t slotBytes(const Growth& growth) {
+static std::size_t slotBytes(const Growth& growth) {
 	return growth.slots.size() * sizeof(ObjectSlot) + growth.boxes.boxes.size() * sizeof(Box);
 }
 
@@ -1106,26 +1106,26 @@ bool filledOver(const std::vector<T>& held, const SpanStore& store, double share
 	return double(held.size() - store.free) > 0.75 * share * double(held.capacity());
 }
 
-bool arraysFilledOver(const Tree& tree, double share) {
+static bool arraysFilledOver(const Tree& tree, double share) {
 	const TreeStores& stores = tree.growth->stores;
 	const bool leaves        = filledOver(tree.nodes, stores.nodes, share) || filledOver(tree.surfaces, stores.surfaces, share) || filledOver(tree.solids, stores.solids, share) || filledOver(tree.runs, stores.runs, share);
 	const bool programs      = filledOver(tree.lists, stores.lists, share) || filledOver(tree.references, stores.references, share) || filledOver(tree.cuts, stores.cuts, share) || filledOver(tree.cutSteps, stores.cutSteps, share);
 	return leaves || programs || filledOver(tree.growth->objects, stores.objects, share);
 }
 
-bool heldOver(const Tree& tree, double share) {
+static bool heldOver(const Tree& tree, double share) {
 	return double(heldBytes(tree)) > share * double(tree.growth->memory) || arraysFilledOver(tree, share);
 }
 
-bool overMemory(const Tree& tree) {
+static bool overMemory(const Tree& tree) {
 	return heldOver(tree, 1);
 }
 
-bool enteredLately(const Tree& tree, std::uint32_t node) {
+static bool enteredLately(const Tree& tree, std::uint32_t node) {
 	return std::uint8_t(tree.frame - tree.nodes[node].stamp) < forgetAge;
 }
 
-void agedBelow(Tree& tree, std::uint32_t node) {
+static void agedBelow(Tree& tree, std::uint32_t node) {
 	if (!builtState(tree.nodes[node].state)) {
 		return;
 	}
@@ -1136,7 +1136,7 @@ void agedBelow(Tree& tree, std::uint32_t node) {
 	}
 }
 
-std::vector<Aged> agedNodes(Tree& tree, const Visit& visit) {
+static std::vector<Aged> agedNodes(Tree& tree, const Visit& visit) {
 	if (!builtState(tree.nodes[visit.node].state)) {
 		return {};
 	}
@@ -1164,7 +1164,7 @@ std::vector<Aged> agedNodes(Tree& tree, const Visit& visit) {
 	return aged;
 }
 
-void markedTiles(Tree& tree, const Visit& visit) {
+static void markedTiles(Tree& tree, const Visit& visit) {
 	const NodeRecord& record = tree.growth->records[visit.node];
 	markListedTiles(tree, record.objects);
 	if (record.tiles == TileListing::Ran) {
@@ -1192,7 +1192,7 @@ void markedTiles(Tree& tree, const Visit& visit) {
 	}
 }
 
-void unlistedTiles(Tree& tree, std::uint32_t node) {
+static void unlistedTiles(Tree& tree, std::uint32_t node) {
 	Growth& growth = *tree.growth;
 	if (growth.records[node].tiles != TileListing::Ran) {
 		return;
@@ -1207,13 +1207,13 @@ void unlistedTiles(Tree& tree, std::uint32_t node) {
 	growth.records[node].tiles = TileListing::Waiting;
 }
 
-void sweepTiles(Tree& tree) {
+static void sweepTiles(Tree& tree) {
 	markedTiles(tree, rootVisit(tree));
 	sweptTiles(tree);
 	tree.growth->swept = tree.growth->reset + tree.growth->forgotten;
 }
 
-void forgetTiles(Tree& tree) {
+static void forgetTiles(Tree& tree) {
 	const Growth& growth = *tree.growth;
 	if (growth.scene.tiles.empty() || growth.reset + growth.forgotten == growth.swept) {
 		return;
@@ -1221,7 +1221,7 @@ void forgetTiles(Tree& tree) {
 	sweepTiles(tree);
 }
 
-void forgetOld(Tree& tree) {
+static void forgetOld(Tree& tree) {
 	std::vector<Aged> aged = agedNodes(tree, rootVisit(tree));
 	if (!overMemory(tree)) {
 		return;
@@ -1242,7 +1242,7 @@ void forgetOld(Tree& tree) {
 	}
 }
 
-void leftReach(Tree& tree, std::uint32_t node) {
+static void leftReach(Tree& tree, std::uint32_t node) {
 	const TileListing tiles = tree.growth->records[node].tiles;
 	if (tiles == TileListing::Listed || tiles == TileListing::Beyond) {
 		return;
@@ -1253,7 +1253,7 @@ void leftReach(Tree& tree, std::uint32_t node) {
 	unlistedTiles(tree, node);
 }
 
-void reachedBelow(Tree& tree, const Visit& visit) {
+static void reachedBelow(Tree& tree, const Visit& visit) {
 	Growth& growth = *tree.growth;
 	if (!reachMeets(growth.reach, visit.box)) {
 		leftReach(tree, visit.node);
@@ -1282,15 +1282,15 @@ void reachedBelow(Tree& tree, const Visit& visit) {
 	}
 }
 
-bool sameReach(const Reach& a, const Reach& b) {
+static bool sameReach(const Reach& a, const Reach& b) {
 	return a.eye.x == b.eye.x && a.eye.y == b.eye.y && a.eye.z == b.eye.z && a.far == b.far && a.spread == b.spread;
 }
 
-bool settledBox(const Box& box, const Reach& old, const Reach& now) {
+static bool settledBox(const Box& box, const Reach& old, const Reach& now) {
 	return (reachHolds(old, box) && reachHolds(now, box)) || (!reachMeets(old, box) && !reachMeets(now, box));
 }
 
-void movedPrograms(Growth& growth) {
+static void movedPrograms(Growth& growth) {
 	for (Program& program : growth.reached) {
 		movedReach(program, growth.reach);
 	}
@@ -1304,11 +1304,11 @@ void movedPrograms(Growth& growth) {
 	}
 }
 
-bool reachedEmpty(const Growth& growth, std::uint32_t node, const Box& box) {
+static bool reachedEmpty(const Growth& growth, std::uint32_t node, const Box& box) {
 	return cutCell(listedPrograms(growth, spanObjects(growth, growth.records[node].objects), box), box).occupancy == Occupancy::Empty;
 }
 
-bool recutSlots(const Tree& tree, const Visit& visit, const Reach& old) {
+static bool recutSlots(const Tree& tree, const Visit& visit, const Reach& old) {
 	const PackedNode& node = tree.nodes[visit.node];
 	for (int slot = 0; slot < 64; ++slot) {
 		const Box box = slotBox(visit.box, slot);
@@ -1322,9 +1322,9 @@ bool recutSlots(const Tree& tree, const Visit& visit, const Reach& old) {
 	return false;
 }
 
-std::vector<std::uint32_t> listedMeeting(const Growth& growth, const Span& list, const Box& box);
+static std::vector<std::uint32_t> listedMeeting(const Growth& growth, const Span& list, const Box& box);
 
-void relistedFromParent(Growth& growth, const Visit& visit) {
+static void relistedFromParent(Growth& growth, const Visit& visit) {
 	const std::uint32_t parent = growth.records[visit.node].parent;
 	if (parent == noNode || !reachMeets(growth.reach, visit.box)) {
 		return;
@@ -1332,7 +1332,7 @@ void relistedFromParent(Growth& growth, const Visit& visit) {
 	relistNode(growth, visit.node, unitedList(growth, growth.records[visit.node].objects, listedMeeting(growth, growth.records[parent].objects, visit.box)));
 }
 
-void recutBelow(Tree& tree, const Visit& visit, const Reach& old) {
+static void recutBelow(Tree& tree, const Visit& visit, const Reach& old) {
 	Growth& growth = *tree.growth;
 	if (settledBox(visit.box, old, growth.reach)) {
 		return;
@@ -1371,15 +1371,15 @@ void recutBelow(Tree& tree, const Visit& visit, const Reach& old) {
 	}
 }
 
-void reachedTiles(Tree& tree) {
+static void reachedTiles(Tree& tree) {
 	if (tree.growth->scene.tiles.empty() || tree.growth->tiles.refused) {
 		return;
 	}
 	reachedBelow(tree, rootVisit(tree));
 }
 
-void followTiles(Tree& tree);
-std::vector<bool> namedSlots(const Tree& tree);
+static void followTiles(Tree& tree);
+static std::vector<bool> namedSlots(const Tree& tree);
 
 void moveReach(Tree& tree, const Reach& reach) {
 	if (!tree.growth || sameReach(reach, tree.growth->reach)) {
@@ -1419,7 +1419,7 @@ void prepareTree(Tree& tree, const Shot& shot, bool moved) {
 	tree.frame = std::uint8_t(tree.frame + 1);
 }
 
-std::vector<Keyed> keyedSlots(const std::vector<ObjectSlot>& slots) {
+static std::vector<Keyed> keyedSlots(const std::vector<ObjectSlot>& slots) {
 	std::vector<Keyed> keyed;
 	for (std::uint32_t slot = 0; slot < slots.size(); ++slot) {
 		const Keyed held = {
@@ -1435,7 +1435,7 @@ std::vector<Keyed> keyedSlots(const std::vector<ObjectSlot>& slots) {
 	return keyed;
 }
 
-std::vector<Keyed> keyedObjects(const std::vector<std::uint64_t>& keys) {
+static std::vector<Keyed> keyedObjects(const std::vector<std::uint64_t>& keys) {
 	std::vector<Keyed> keyed;
 	for (std::uint32_t object = 0; object < keys.size(); ++object) {
 		const Keyed listed = {
@@ -1449,7 +1449,7 @@ std::vector<Keyed> keyedObjects(const std::vector<std::uint64_t>& keys) {
 	return keyed;
 }
 
-std::vector<std::uint32_t> keptObjects(const std::vector<ObjectSlot>& slots, const std::vector<std::uint64_t>& keys) {
+static std::vector<std::uint32_t> keptObjects(const std::vector<ObjectSlot>& slots, const std::vector<std::uint64_t>& keys) {
 	const std::vector<Keyed> held   = keyedSlots(slots);
 	const std::vector<Keyed> listed = keyedObjects(keys);
 	std::vector<std::uint32_t> kept(slots.size(), noObject);
@@ -1466,7 +1466,7 @@ std::vector<std::uint32_t> keptObjects(const std::vector<ObjectSlot>& slots, con
 	return kept;
 }
 
-std::uint32_t freeSlot(std::vector<ObjectSlot>& slots, std::uint32_t from) {
+static std::uint32_t freeSlot(std::vector<ObjectSlot>& slots, std::uint32_t from) {
 	std::uint32_t slot = from;
 	while (slot < slots.size() && slots[slot].object != noObject) {
 		slot += 1;
@@ -1485,7 +1485,7 @@ std::uint32_t freeSlot(std::vector<ObjectSlot>& slots, std::uint32_t from) {
 	return slot;
 }
 
-std::vector<std::uint32_t> keptSlots(Growth& growth, const std::vector<std::uint64_t>& keys) {
+static std::vector<std::uint32_t> keptSlots(Growth& growth, const std::vector<std::uint64_t>& keys) {
 	const std::vector<std::uint32_t> kept = keptObjects(growth.slots, keys);
 	std::vector<std::uint32_t> freed;
 	growth.objectSlots.assign(keys.size(), noObject);
@@ -1507,7 +1507,7 @@ std::vector<std::uint32_t> keptSlots(Growth& growth, const std::vector<std::uint
 	return freed;
 }
 
-std::vector<std::uint32_t> placedObjects(Growth& growth, const std::vector<std::uint64_t>& keys) {
+static std::vector<std::uint32_t> placedObjects(Growth& growth, const std::vector<std::uint64_t>& keys) {
 	std::vector<std::uint32_t> changed = keptSlots(growth, keys);
 	std::uint32_t free                 = 0;
 	for (std::uint32_t object = 0; object < keys.size(); ++object) {
@@ -1527,7 +1527,7 @@ std::vector<std::uint32_t> placedObjects(Growth& growth, const std::vector<std::
 	return changed;
 }
 
-void boxedSlots(Growth& growth, const std::vector<std::uint32_t>& changed) {
+static void boxedSlots(Growth& growth, const std::vector<std::uint32_t>& changed) {
 	std::vector<std::uint32_t> objects;
 	for (const std::uint32_t slot : changed) {
 		if (growth.slots[slot].object != noObject) {
@@ -1544,11 +1544,11 @@ void boxedSlots(Growth& growth, const std::vector<std::uint32_t>& changed) {
 	}
 }
 
-bool listedIn(const Growth& growth, const Span& list, std::uint32_t object) {
+static bool listedIn(const Growth& growth, const Span& list, std::uint32_t object) {
 	return std::binary_search(growth.objects.begin() + list.first, growth.objects.begin() + list.first + list.count, object);
 }
 
-std::vector<Moved> movedAt(const Growth& growth, std::uint32_t node, const std::vector<Moved>& arriving) {
+static std::vector<Moved> movedAt(const Growth& growth, std::uint32_t node, const std::vector<Moved>& arriving) {
 	const bool waiting = growth.records[node].tiles == TileListing::Waiting;
 	std::vector<Moved> moved;
 	for (const Moved& one : arriving) {
@@ -1559,7 +1559,7 @@ std::vector<Moved> movedAt(const Growth& growth, std::uint32_t node, const std::
 	return moved;
 }
 
-std::vector<std::uint32_t> movedObjects(const std::vector<Moved>& moved) {
+static std::vector<std::uint32_t> movedObjects(const std::vector<Moved>& moved) {
 	std::vector<std::uint32_t> objects;
 	for (const Moved& one : moved) {
 		objects.push_back(one.object);
@@ -1567,12 +1567,12 @@ std::vector<std::uint32_t> movedObjects(const std::vector<Moved>& moved) {
 	return objects;
 }
 
-bool listsTiles(const Growth& growth, std::uint32_t node) {
+static bool listsTiles(const Growth& growth, std::uint32_t node) {
 	const TileListing tiles = growth.records[node].tiles;
 	return tiles != TileListing::Waiting && tiles != TileListing::Beyond;
 }
 
-std::vector<std::uint32_t> relisted(const Growth& growth, std::uint32_t node, const std::vector<Moved>& moved) {
+static std::vector<std::uint32_t> relisted(const Growth& growth, std::uint32_t node, const std::vector<Moved>& moved) {
 	const Span list                          = growth.records[node].objects;
 	const bool tiled                         = listsTiles(growth, node);
 	const std::vector<std::uint32_t> objects = movedObjects(moved);
@@ -1591,7 +1591,7 @@ std::vector<std::uint32_t> relisted(const Growth& growth, std::uint32_t node, co
 	return listed;
 }
 
-void relistNode(Growth& growth, std::uint32_t node, const std::vector<std::uint32_t>& listed) {
+static void relistNode(Growth& growth, std::uint32_t node, const std::vector<std::uint32_t>& listed) {
 	const Span list  = growth.records[node].objects;
 	const bool aside = listedAside(growth, node);
 	if (listed.size() == list.count && std::equal(listed.begin(), listed.end(), growth.objects.begin() + list.first)) {
@@ -1609,7 +1609,7 @@ void relistNode(Growth& growth, std::uint32_t node, const std::vector<std::uint3
 	}
 }
 
-std::uint64_t reachedOctant(const CellPrograms& programs, const Box& box, bool coarse) {
+static std::uint64_t reachedOctant(const CellPrograms& programs, const Box& box, bool coarse) {
 	const CellCut cut = cutCell(programs, box);
 	if (cut.occupancy == Occupancy::Empty) {
 		return 0;
@@ -1624,7 +1624,7 @@ std::uint64_t reachedOctant(const CellPrograms& programs, const Box& box, bool c
 	return reached;
 }
 
-std::uint64_t reachedSlots(const Tree& tree, const Visit& visit, const Moved& moved) {
+static std::uint64_t reachedSlots(const Tree& tree, const Visit& visit, const Moved& moved) {
 	if (!moved.reaches || !boxesMeet(tree.growth->boxes.boxes[moved.object], visit.box)) {
 		return 0;
 	}
@@ -1643,7 +1643,7 @@ std::uint64_t reachedSlots(const Tree& tree, const Visit& visit, const Moved& mo
 	return reached;
 }
 
-MovedIn movedIn(const Tree& tree, const Visit& visit, const std::vector<Moved>& moved) {
+static MovedIn movedIn(const Tree& tree, const Visit& visit, const std::vector<Moved>& moved) {
 	MovedIn in = {
 		.objects = movedObjects(moved),
 		.slots   = {},
@@ -1655,7 +1655,7 @@ MovedIn movedIn(const Tree& tree, const Visit& visit, const std::vector<Moved>& 
 	return in;
 }
 
-bool namesMoved(const Tree& tree, std::uint32_t list, const std::vector<std::uint32_t>& objects) {
+static bool namesMoved(const Tree& tree, std::uint32_t list, const std::vector<std::uint32_t>& objects) {
 	const ProgramList& programs = tree.lists[list];
 	for (std::uint32_t k = 0; k < programs.count; ++k) {
 		if (std::binary_search(objects.begin(), objects.end(), referencedSlot(tree, tree.references[programs.first + k]))) {
@@ -1665,7 +1665,7 @@ bool namesMoved(const Tree& tree, std::uint32_t list, const std::vector<std::uin
 	return false;
 }
 
-std::uint32_t slotList(const Tree& tree, const PackedNode& node, int slot) {
+static std::uint32_t slotList(const Tree& tree, const PackedNode& node, int slot) {
 	switch (slotKind(node, slot)) {
 		case CellKind::Surface: return tree.surfaces[slotPayload(node, slot)].programs;
 		case CellKind::Filled: return tree.solids[slotPayload(node, slot)].programs;
@@ -1676,7 +1676,7 @@ std::uint32_t slotList(const Tree& tree, const PackedNode& node, int slot) {
 	return noList;
 }
 
-bool touchedNode(const Tree& tree, std::uint32_t node, const MovedIn& in) {
+static bool touchedNode(const Tree& tree, std::uint32_t node, const MovedIn& in) {
 	std::uint64_t reached = 0;
 	for (const std::uint64_t slots : in.slots) {
 		reached |= slots;
@@ -1692,7 +1692,7 @@ bool touchedNode(const Tree& tree, std::uint32_t node, const MovedIn& in) {
 	return false;
 }
 
-std::vector<Moved> movedInto(const MovedIn& in, int slot) {
+static std::vector<Moved> movedInto(const MovedIn& in, int slot) {
 	std::vector<Moved> moved;
 	for (std::size_t k = 0; k < in.objects.size(); ++k) {
 		const Moved one = {
@@ -1705,9 +1705,9 @@ std::vector<Moved> movedInto(const MovedIn& in, int slot) {
 	return moved;
 }
 
-void followMoved(Tree& tree, const Visit& visit, const std::vector<Moved>& arriving, bool stale);
+static void followMoved(Tree& tree, const Visit& visit, const std::vector<Moved>& arriving, bool stale);
 
-void followBelow(Tree& tree, const Visit& visit, const MovedIn& in, bool stale) {
+static void followBelow(Tree& tree, const Visit& visit, const MovedIn& in, bool stale) {
 	for (int slot = 0; slot < 64; ++slot) {
 		if (slotKind(tree.nodes[visit.node], slot) != CellKind::Branch) {
 			continue;
@@ -1722,7 +1722,7 @@ void followBelow(Tree& tree, const Visit& visit, const MovedIn& in, bool stale) 
 	}
 }
 
-void followForward(Tree& tree, const Visit& visit, const std::vector<Moved>& moved, bool stale) {
+static void followForward(Tree& tree, const Visit& visit, const std::vector<Moved>& moved, bool stale) {
 	const std::uint32_t finer = tree.growth->records[visit.node].forward;
 	if (finer == noNode || !builtState(tree.nodes[finer].state)) {
 		return;
@@ -1745,7 +1745,7 @@ void followForward(Tree& tree, const Visit& visit, const std::vector<Moved>& mov
 	followBelow(tree, at, in, stale);
 }
 
-void followMoved(Tree& tree, const Visit& visit, const std::vector<Moved>& arriving, bool stale) {
+static void followMoved(Tree& tree, const Visit& visit, const std::vector<Moved>& arriving, bool stale) {
 	Growth& growth                 = *tree.growth;
 	const std::vector<Moved> moved = movedAt(growth, visit.node, arriving);
 	if (moved.empty()) {
@@ -1771,7 +1771,7 @@ void followMoved(Tree& tree, const Visit& visit, const std::vector<Moved>& arriv
 	followBelow(tree, visit, in, stale || touched);
 }
 
-std::vector<bool> namedSlots(const Tree& tree) {
+static std::vector<bool> namedSlots(const Tree& tree) {
 	std::vector<bool> named(tree.growth->slots.size(), false);
 	std::vector<bool> seen(tree.lists.size(), false);
 	for (std::uint32_t node = 0; node < tree.nodes.size(); ++node) {
@@ -1790,7 +1790,7 @@ std::vector<bool> namedSlots(const Tree& tree) {
 	return named;
 }
 
-void followSlots(Tree& tree, const std::vector<std::uint32_t>& changed) {
+static void followSlots(Tree& tree, const std::vector<std::uint32_t>& changed) {
 	if (changed.empty()) {
 		return;
 	}
@@ -1807,7 +1807,7 @@ void followSlots(Tree& tree, const std::vector<std::uint32_t>& changed) {
 	followMoved(tree, rootVisit(tree), moved, false);
 }
 
-void followTiles(Tree& tree) {
+static void followTiles(Tree& tree) {
 	const std::vector<std::uint32_t> stale = staleTiles(tree);
 	for (std::size_t first = 0; first < stale.size(); first += followedChunk) {
 		const std::vector<std::uint32_t> chunk(stale.begin() + std::ptrdiff_t(first), stale.begin() + std::ptrdiff_t(std::min(stale.size(), first + followedChunk)));
@@ -1836,7 +1836,7 @@ struct Quarter {
 	double off;
 };
 
-Quarter quarterOf(const math::Interval& span, const math::Interval& held, int quarter) {
+static Quarter quarterOf(const math::Interval& span, const math::Interval& held, int quarter) {
 	const double side  = span.upper - span.lower;
 	const double lower = span.lower - quarter * side;
 	const double upper = span.upper + (3 - quarter) * side;
@@ -1847,7 +1847,7 @@ Quarter quarterOf(const math::Interval& span, const math::Interval& held, int qu
 	};
 }
 
-int heldQuarter(const math::Interval& span, const math::Interval& held) {
+static int heldQuarter(const math::Interval& span, const math::Interval& held) {
 	Quarter best = quarterOf(span, held, 0);
 	for (int quarter = 1; quarter < 4; ++quarter) {
 		const Quarter tried = quarterOf(span, held, quarter);
@@ -1856,7 +1856,7 @@ int heldQuarter(const math::Interval& span, const math::Interval& held) {
 	return best.quarter;
 }
 
-int rootSlot(const int* quarters) {
+static int rootSlot(const int* quarters) {
 	int slot = 0;
 	for (int axis = 0; axis < 3; ++axis) {
 		slot |= (quarters[axis] >> 1) << (axis + 3);
@@ -1865,7 +1865,7 @@ int rootSlot(const int* quarters) {
 	return slot;
 }
 
-Region widerRegion(const Region& region, const int* quarters) {
+static Region widerRegion(const Region& region, const int* quarters) {
 	Region wider = region;
 	for (int axis = 0; axis < 3; ++axis) {
 		wider.lower[axis] = region.lower[axis] - quarters[axis] * region.size[axis];
@@ -1874,7 +1874,7 @@ Region widerRegion(const Region& region, const int* quarters) {
 	return wider;
 }
 
-std::vector<std::uint32_t> listedMeeting(const Growth& growth, const Span& list, const Box& box) {
+static std::vector<std::uint32_t> listedMeeting(const Growth& growth, const Span& list, const Box& box) {
 	std::vector<std::uint32_t> meeting;
 	for (std::uint32_t k = 0; k < list.count; ++k) {
 		const std::uint32_t object = growth.objects[list.first + k];
@@ -1885,7 +1885,7 @@ std::vector<std::uint32_t> listedMeeting(const Growth& growth, const Span& list,
 	return meeting;
 }
 
-std::uint32_t placedRoot(Tree& tree, const Span& list) {
+static std::uint32_t placedRoot(Tree& tree, const Span& list) {
 	Growth& growth = *tree.growth;
 	const std::vector<std::uint32_t> listed(growth.objects.begin() + list.first, growth.objects.begin() + list.first + list.count);
 
@@ -1905,7 +1905,7 @@ std::uint32_t placedRoot(Tree& tree, const Span& list) {
 	return storedNodes(tree, records, nodes).first;
 }
 
-void movedNode(Tree& tree, std::uint32_t from, std::uint32_t to) {
+static void movedNode(Tree& tree, std::uint32_t from, std::uint32_t to) {
 	Growth& growth            = *tree.growth;
 	const NodeRecord placed   = growth.records[to];
 	tree.nodes[to]            = tree.nodes[from];
@@ -1922,7 +1922,7 @@ void movedNode(Tree& tree, std::uint32_t from, std::uint32_t to) {
 	freedNodes(tree, spanOf(from, 1));
 }
 
-void rootAbove(Tree& tree, const int* quarters) {
+static void rootAbove(Tree& tree, const int* quarters) {
 	Growth& growth          = *tree.growth;
 	const std::uint32_t old = tree.root.payload;
 	const int slot          = rootSlot(quarters);
@@ -1955,7 +1955,7 @@ void rootAbove(Tree& tree, const int* quarters) {
 	growth.rooted += 1;
 }
 
-bool finiteBox(const Box& box) {
+static bool finiteBox(const Box& box) {
 	for (int axis = 0; axis < 3; ++axis) {
 		if (!std::isfinite(box.axes[axis].lower) || !std::isfinite(box.axes[axis].upper)) {
 			return false;
@@ -1976,7 +1976,7 @@ void growRegion(Tree& tree, const Box& held) {
 	}
 }
 
-void openRound(Tree& tree, const std::vector<std::uint32_t>& round, int workers) {
+static void openRound(Tree& tree, const std::vector<std::uint32_t>& round, int workers) {
 	const int spare = round.size() < std::size_t(workers) ? workers - int(round.size()) : 0;
 	tree.growth->idle.fetch_add(spare);
 	inParallel(workers, round.size(), [&](std::size_t k) {
@@ -1986,7 +1986,7 @@ void openRound(Tree& tree, const std::vector<std::uint32_t>& round, int workers)
 	tree.growth->idle.fetch_sub(spare);
 }
 
-std::vector<std::uint32_t> nodesBelow(const Tree& tree, const std::vector<std::uint32_t>& round) {
+static std::vector<std::uint32_t> nodesBelow(const Tree& tree, const std::vector<std::uint32_t>& round) {
 	std::vector<std::uint32_t> below;
 	for (const std::uint32_t node : round) {
 		const std::uint32_t standing = standingNode(tree, node);

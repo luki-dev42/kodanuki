@@ -58,7 +58,7 @@ struct Inverse {
 	bool found;
 };
 
-math::Interval spanFrom(double lower, double upper) {
+static math::Interval spanFrom(double lower, double upper) {
 	return math::Interval {
 		.lower = lower,
 		.upper = upper,
@@ -73,7 +73,7 @@ Box nothingBox() {
 	};
 }
 
-Box everywhereBox() {
+static Box everywhereBox() {
 	const double far           = std::numeric_limits<double>::infinity();
 	const math::Interval whole = spanFrom(-far, far);
 	return Box {
@@ -113,18 +113,18 @@ bool boxesMeet(const Box& a, const Box& b) {
 	return !boxEmpty(boxOverlap(a, b));
 }
 
-double sideKey(const SideSearch& search, const Box& box) {
+static double sideKey(const SideSearch& search, const Box& box) {
 	return search.upper ? -box.axes[search.axis].upper : box.axes[search.axis].lower;
 }
 
-bool partBelowLevel(const PrimitiveSearch& primitive, const Box& box) {
+static bool partBelowLevel(const PrimitiveSearch& primitive, const Box& box) {
 	thread_local std::vector<math::Interval> registers;
 	Inputs<math::Interval> inputs = boxInputs(box);
 	inputs.arguments              = primitive.arguments;
 	return !(evaluate(primitive.program, inputs, registers).lower >= primitive.level);
 }
 
-int splitAxis(const Box& box) {
+static int splitAxis(const Box& box) {
 	for (int axis = 0; axis < 3; ++axis) {
 		if (box.axes[axis].lower < 0 && box.axes[axis].upper > 0) {
 			return axis;
@@ -133,7 +133,7 @@ int splitAxis(const Box& box) {
 	return -1;
 }
 
-bool belowLevel(const PrimitiveSearch& primitive, const Box& box) {
+static bool belowLevel(const PrimitiveSearch& primitive, const Box& box) {
 	const int axis = splitAxis(box);
 	if (axis < 0) {
 		return partBelowLevel(primitive, box);
@@ -145,9 +145,9 @@ bool belowLevel(const PrimitiveSearch& primitive, const Box& box) {
 	return belowLevel(primitive, below) || belowLevel(primitive, above);
 }
 
-double cellKey(const SideSearch& search, const SearchCell& cell, double best);
+static double cellKey(const SideSearch& search, const SearchCell& cell, double best);
 
-double octantsKey(const SideSearch& search, const SearchCell& cell, double best) {
+static double octantsKey(const SideSearch& search, const SearchCell& cell, double best) {
 	const int near = search.upper ? 1 : 0;
 	double found   = best;
 	for (int rank = 0; rank < 16; ++rank) {
@@ -166,7 +166,7 @@ double octantsKey(const SideSearch& search, const SearchCell& cell, double best)
 	return found;
 }
 
-double cellKey(const SideSearch& search, const SearchCell& cell, double best) {
+static double cellKey(const SideSearch& search, const SearchCell& cell, double best) {
 	if (sideKey(search, cell.box) >= best || !belowLevel(search.primitive, cell.box)) {
 		return best;
 	}
@@ -176,13 +176,13 @@ double cellKey(const SideSearch& search, const SearchCell& cell, double best) {
 	return octantsKey(search, cell, best);
 }
 
-Box sideMoved(const Box& box, const SideSearch& search, double key) {
+static Box sideMoved(const Box& box, const SideSearch& search, double key) {
 	Box moved               = box;
 	moved.axes[search.axis] = search.upper ? spanFrom(box.axes[search.axis].lower, -key) : spanFrom(key, box.axes[search.axis].upper);
 	return moved;
 }
 
-Box cellBox(const PrimitiveSearch& primitive, const Box& cube) {
+static Box cellBox(const PrimitiveSearch& primitive, const Box& cube) {
 	const SearchCell whole = {
 		.box   = cube,
 		.depth = cellDepth,
@@ -205,14 +205,14 @@ Box cellBox(const PrimitiveSearch& primitive, const Box& cube) {
 	return found;
 }
 
-Box halfBox(const Box& box, int axis, int half) {
+static Box halfBox(const Box& box, int axis, int half) {
 	const double middle = 0.5 * (box.axes[axis].lower + box.axes[axis].upper);
 	Box part            = box;
 	part.axes[axis]     = half == 0 ? spanFrom(box.axes[axis].lower, middle) : spanFrom(middle, box.axes[axis].upper);
 	return part;
 }
 
-double extremeKey(const SideSearch& search, const Box& slab, int depth) {
+static double extremeKey(const SideSearch& search, const Box& slab, int depth) {
 	if (!belowLevel(search.primitive, slab)) {
 		return std::numeric_limits<double>::infinity();
 	}
@@ -224,7 +224,7 @@ double extremeKey(const SideSearch& search, const Box& slab, int depth) {
 	return key < std::numeric_limits<double>::infinity() ? key : extremeKey(search, halfBox(slab, search.axis, 1 - near), depth - 1);
 }
 
-Box sweptBox(const PrimitiveSearch& primitive, const Box& box) {
+static Box sweptBox(const PrimitiveSearch& primitive, const Box& box) {
 	Box found = box;
 	for (int side = 0; side < 6; ++side) {
 		const SideSearch search = {
@@ -242,11 +242,11 @@ Box sweptBox(const PrimitiveSearch& primitive, const Box& box) {
 	return found;
 }
 
-double sidesTotal(const Box& box) {
+static double sidesTotal(const Box& box) {
 	return box.axes[0].upper - box.axes[0].lower + box.axes[1].upper - box.axes[1].lower + box.axes[2].upper - box.axes[2].lower;
 }
 
-Box refinedBox(const PrimitiveSearch& primitive, const Box& found, int passes) {
+static Box refinedBox(const PrimitiveSearch& primitive, const Box& found, int passes) {
 	if (passes == 0 || boxEmpty(found)) {
 		return found;
 	}
@@ -257,7 +257,7 @@ Box refinedBox(const PrimitiveSearch& primitive, const Box& found, int passes) {
 	return refinedBox(primitive, tighter, passes - 1);
 }
 
-Box zoomedBox(const PrimitiveSearch& primitive, const Box& found, int passes) {
+static Box zoomedBox(const PrimitiveSearch& primitive, const Box& found, int passes) {
 	if (passes == 0 || boxEmpty(found)) {
 		return found;
 	}
@@ -268,7 +268,7 @@ Box zoomedBox(const PrimitiveSearch& primitive, const Box& found, int passes) {
 	return zoomedBox(primitive, tighter, passes - 1);
 }
 
-bool reachesEdge(const Box& box, double reach) {
+static bool reachesEdge(const Box& box, double reach) {
 	for (const math::Interval& span : box.axes) {
 		if (span.lower <= -unboundedEdge * reach || span.upper >= unboundedEdge * reach) {
 			return true;
@@ -277,7 +277,7 @@ bool reachesEdge(const Box& box, double reach) {
 	return false;
 }
 
-Box openedSides(const Box& box, double reach) {
+static Box openedSides(const Box& box, double reach) {
 	const double far = std::numeric_limits<double>::infinity();
 	Box opened       = box;
 	for (int axis = 0; axis < 3; ++axis) {
@@ -286,7 +286,7 @@ Box openedSides(const Box& box, double reach) {
 	return opened;
 }
 
-Box boxWithin(const PrimitiveSearch& primitive, double reach) {
+static Box boxWithin(const PrimitiveSearch& primitive, double reach) {
 	const Box cube = {
 		.axes = { spanFrom(-reach, reach), spanFrom(-reach, reach), spanFrom(-reach, reach) },
 	};
@@ -298,7 +298,7 @@ Box boxWithin(const PrimitiveSearch& primitive, double reach) {
 	return openedSides(zoomedBox(primitive, slabbed, boxPasses), reach);
 }
 
-Box primitiveBox(const Scene& scene, const Unbounded& unbounded) {
+static Box primitiveBox(const Scene& scene, const Unbounded& unbounded) {
 	const PrimitiveSearch primitive = {
 		.program   = scene.programs[unbounded.program],
 		.arguments = unbounded.key.data() + 3,
@@ -313,7 +313,7 @@ Box primitiveBox(const Scene& scene, const Unbounded& unbounded) {
 	return boxEmpty(far) && belowLevel(primitive, everywhereBox()) ? everywhereBox() : far;
 }
 
-std::vector<double> primitiveKey(const Scene& scene, const Primitive& primitive) {
+static std::vector<double> primitiveKey(const Scene& scene, const Primitive& primitive) {
 	const Leaf& leaf            = scene.leaves[primitive.leaf];
 	const auto arguments        = scene.arguments.begin() + leaf.arguments;
 	const std::uint64_t program = programKey(scene.programs[leaf.program]);
@@ -322,7 +322,7 @@ std::vector<double> primitiveKey(const Scene& scene, const Primitive& primitive)
 	return key;
 }
 
-double childLevel(const Node& node, std::size_t child, double level) {
+static double childLevel(const Node& node, std::size_t child, double level) {
 	if (node.join != Join::Merge || node.radius <= 0) {
 		return level;
 	}
@@ -330,11 +330,11 @@ double childLevel(const Node& node, std::size_t child, double level) {
 	return level + double(joins) * node.radius / 4;
 }
 
-std::size_t boundingChildren(const Node& node) {
+static std::size_t boundingChildren(const Node& node) {
 	return node.join == Join::Cut ? 1 : node.children.size();
 }
 
-std::vector<Primitive> nodePrimitives(const Scene& scene, std::uint32_t node, double level) {
+static std::vector<Primitive> nodePrimitives(const Scene& scene, std::uint32_t node, double level) {
 	const Node& held = scene.nodes[node];
 	if (held.join == Join::Leaf) {
 		const Primitive primitive = {
@@ -352,11 +352,11 @@ std::vector<Primitive> nodePrimitives(const Scene& scene, std::uint32_t node, do
 	return found;
 }
 
-bool placedSearch(const Leaf& leaf) {
+static bool placedSearch(const Leaf& leaf) {
 	return leaf.placement.stretch > 0;
 }
 
-std::vector<Unbounded> missingPrimitives(const ObjectBoxes& boxes, const Scene& scene, const std::vector<std::uint32_t>& objects) {
+static std::vector<Unbounded> missingPrimitives(const ObjectBoxes& boxes, const Scene& scene, const std::vector<std::uint32_t>& objects) {
 	std::vector<Unbounded> missing;
 	for (const std::uint32_t object : objects) {
 		for (const Primitive& primitive : nodePrimitives(scene, scene.objects[object], 0)) {
@@ -381,7 +381,7 @@ std::vector<Unbounded> missingPrimitives(const ObjectBoxes& boxes, const Scene& 
 	return missing;
 }
 
-Inverse inverseOf(const Placement& placement) {
+static Inverse inverseOf(const Placement& placement) {
 	const math::Vector rows[3] = { { placement.linear[0][0], placement.linear[0][1], placement.linear[0][2] }, { placement.linear[1][0], placement.linear[1][1], placement.linear[1][2] }, { placement.linear[2][0], placement.linear[2][1], placement.linear[2][2] } };
 	const double determinant   = math::dot(rows[0], math::cross(rows[1], rows[2]));
 	return Inverse {
@@ -390,14 +390,14 @@ Inverse inverseOf(const Placement& placement) {
 	};
 }
 
-math::Interval scaledSpan(double scale, const math::Interval& span) {
+static math::Interval scaledSpan(double scale, const math::Interval& span) {
 	if (scale == 0) {
 		return spanFrom(0, 0);
 	}
 	return scale > 0 ? spanFrom(scale * span.lower, scale * span.upper) : spanFrom(scale * span.upper, scale * span.lower);
 }
 
-math::Interval worldSpan(const Inverse& inverse, const Box& local, int axis) {
+static math::Interval worldSpan(const Inverse& inverse, const Box& local, int axis) {
 	math::Interval span = spanFrom(0, 0);
 	for (int k = 0; k < 3; ++k) {
 		const math::Interval term = scaledSpan(math::component(inverse.columns[k], axis), local.axes[k]);
@@ -406,7 +406,7 @@ math::Interval worldSpan(const Inverse& inverse, const Box& local, int axis) {
 	return span;
 }
 
-Box placedBox(const Placement& placement, const Box& local) {
+static Box placedBox(const Placement& placement, const Box& local) {
 	const Inverse inverse = inverseOf(placement);
 	if (boxEmpty(local) || !inverse.found) {
 		return boxEmpty(local) ? nothingBox() : everywhereBox();
@@ -419,7 +419,7 @@ Box placedBox(const Placement& placement, const Box& local) {
 	return placed;
 }
 
-Box leafBox(const Bounding& bounding, const Primitive& primitive) {
+static Box leafBox(const Bounding& bounding, const Primitive& primitive) {
 	const Leaf& leaf = bounding.scene.leaves[primitive.leaf];
 	if (!placedSearch(leaf)) {
 		return everywhereBox();
@@ -427,7 +427,7 @@ Box leafBox(const Bounding& bounding, const Primitive& primitive) {
 	return placedBox(leaf.placement, bounding.primitives.at(primitiveKey(bounding.scene, primitive)));
 }
 
-Box joinedNodeBox(const Bounding& bounding, std::uint32_t node, double level) {
+static Box joinedNodeBox(const Bounding& bounding, std::uint32_t node, double level) {
 	const Node& held = bounding.scene.nodes[node];
 	if (held.join == Join::Leaf) {
 		const Primitive primitive = {

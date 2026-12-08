@@ -23,18 +23,18 @@ static_assert(std::is_trivially_copyable_v<ProgramList>, "what the kernels read 
 static_assert(std::is_trivially_copyable_v<ProgramReference>, "what the kernels read is plain data");
 static_assert(std::is_trivially_copyable_v<ProgramCut>, "what the kernels read is plain data");
 
-TreeWorld* treeWorld(const Renderer& renderer) {
+static TreeWorld* treeWorld(const Renderer& renderer) {
 	return static_cast<TreeWorld*>(stateOf(renderer, "geometry/tree"));
 }
 
-TreeWorld& openedTreeWorld(Renderer& renderer) {
+static TreeWorld& openedTreeWorld(Renderer& renderer) {
 	if (!treeWorld(renderer)) {
 		keptState(renderer, "geometry/tree", std::make_shared<TreeWorld>());
 	}
 	return *treeWorld(renderer);
 }
 
-void remadeWorld(TreeWorld& world, const SceneFile& file, const Choices& choices) {
+static void remadeWorld(TreeWorld& world, const SceneFile& file, const Choices& choices) {
 	const std::uint64_t opened    = world->tree.growth->opened;
 	const std::uint64_t reset     = world->tree.growth->reset;
 	const std::uint64_t forgotten = world->tree.growth->forgotten;
@@ -49,7 +49,7 @@ void remadeWorld(TreeWorld& world, const SceneFile& file, const Choices& choices
 	world->tree.growth->rooted    = rooted;
 }
 
-Geometry treeBuilt(Renderer& renderer) {
+static Geometry treeBuilt(Renderer& renderer) {
 	TreeWorld& world       = openedTreeWorld(renderer);
 	const Choices& choices = renderer.options.choices;
 	if (!world) {
@@ -62,7 +62,7 @@ Geometry treeBuilt(Renderer& renderer) {
 	return treeGeometry(renderer.file.scene, world->tree);
 }
 
-void treePrepared(Renderer& renderer) {
+static void treePrepared(Renderer& renderer) {
 	TreeWorld& world = openedTreeWorld(renderer);
 	if (!world) {
 		return;
@@ -77,7 +77,7 @@ void treePrepared(Renderer& renderer) {
 	prepareTree(world->tree, shot, changedBy(renderer.step.change, joinedChange(Change::Cut, Change::Moved)));
 }
 
-std::vector<Counter> treePublished(const Renderer& renderer) {
+static std::vector<Counter> treePublished(const Renderer& renderer) {
 	const TreeWorld* world = treeWorld(renderer);
 	const Tree* tree       = world && *world ? &(*world)->tree : nullptr;
 	return {

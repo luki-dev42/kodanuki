@@ -13,7 +13,7 @@ constexpr std::uint32_t deepFound   = 64;
 constexpr double deepCell           = 0.3;
 constexpr std::uint32_t noGuideKind = 0xFFFFFFFFu;
 
-double keptMass() {
+static double keptMass() {
 	return 1 - std::exp(-0.5 * lumpCutoff);
 }
 
@@ -27,7 +27,7 @@ Guide noGuide() {
 	return guide;
 }
 
-DeepGuide noDeepGuide() {
+static DeepGuide noDeepGuide() {
 	const PackedGuide head = {
 		.first     = 0,
 		.count     = 0,
@@ -41,15 +41,15 @@ DeepGuide noDeepGuide() {
 	return deep;
 }
 
-math::Vector floatVector(const std::array<float, 3>& v) {
+static math::Vector floatVector(const std::array<float, 3>& v) {
 	return { double(v[0]), double(v[1]), double(v[2]) };
 }
 
-std::array<float, 3> floatsOf(const math::Vector& v) {
+static std::array<float, 3> floatsOf(const math::Vector& v) {
 	return { float(v.x), float(v.y), float(v.z) };
 }
 
-Lump unpackedLump(const PackedLump& packed) {
+static Lump unpackedLump(const PackedLump& packed) {
 	const math::Vector axis            = math::normalized(floatVector(packed.axis));
 	const math::Vector raw             = floatVector(packed.across);
 	const math::Vector across          = math::normalized(raw - axis * math::dot(raw, axis));
@@ -73,7 +73,7 @@ Lump unpackedLump(const PackedLump& packed) {
 	};
 }
 
-void headInto(const PackedGuide& head, Guide& guide) {
+static void headInto(const PackedGuide& head, Guide& guide) {
 	guide.live      = head.count > 0;
 	guide.material  = head.material;
 	guide.count     = head.count;
@@ -81,7 +81,7 @@ void headInto(const PackedGuide& head, Guide& guide) {
 	guide.sharpness = double(head.sharpness);
 }
 
-void unpackGuide(const PackedGuide& head, const PackedLump* lumps, Guide& guide) {
+static void unpackGuide(const PackedGuide& head, const PackedLump* lumps, Guide& guide) {
 	double total = 0;
 	for (std::uint32_t k = 0; k < head.count; ++k) {
 		guide.lumps[k] = unpackedLump(lumps[k]);
@@ -102,7 +102,7 @@ Guide unpackedGuide(const PackedGuide& head, const PackedLump* lumps) {
 	return guide;
 }
 
-PackedLump packedLump(const Lump& lump) {
+static PackedLump packedLump(const Lump& lump) {
 	return PackedLump {
 		.axis   = floatsOf(lump.axis),
 		.across = floatsOf(lump.across),
@@ -127,7 +127,7 @@ PackedGuide packedGuide(const Guide& guide, std::uint32_t first, std::vector<Pac
 	};
 }
 
-std::array<float, 2> shiftedCentre(const Lump& lump, const math::Vector& place) {
+static std::array<float, 2> shiftedCentre(const Lump& lump, const math::Vector& place) {
 	const math::Vector to = math::normalized(lump.point - place);
 	const double along    = math::dot(to, lump.axis);
 	if (!(along > 1e-3)) {
@@ -153,17 +153,17 @@ void unsteered(GuideState& state) {
 	state.steering.guide.count = 0;
 }
 
-void turnSteering(const GuidePlace& place, SeenLumps& seen) {
+static void turnSteering(const GuidePlace& place, SeenLumps& seen) {
 	for (std::uint32_t k = 0; k < seen.guide.count; ++k) {
 		seen.centres[k] = shiftedCentre(seen.guide.lumps[k], place.point);
 	}
 }
 
-bool steersPlace(const PackedGuide& head, const GuidePlace& place) {
+static bool steersPlace(const PackedGuide& head, const GuidePlace& place) {
 	return !place.inside && head.count > 0 && head.material == place.material;
 }
 
-void steerByHead(const PackedGuide& head, const PackedLump* lumps, const GuidePlace& place, GuideState& state) {
+static void steerByHead(const PackedGuide& head, const PackedLump* lumps, const GuidePlace& place, GuideState& state) {
 	if (!steersPlace(head, place)) {
 		unsteered(state);
 		return;
@@ -173,7 +173,7 @@ void steerByHead(const PackedGuide& head, const PackedLump* lumps, const GuidePl
 	turnSteering(place, state.steering);
 }
 
-void steerByKeptHead(const PackedGuide& head, const GuidePlace& place, GuideState& state) {
+static void steerByKeptHead(const PackedGuide& head, const GuidePlace& place, GuideState& state) {
 	if (!steersPlace(head, place)) {
 		unsteered(state);
 		return;
@@ -182,7 +182,7 @@ void steerByKeptHead(const PackedGuide& head, const GuidePlace& place, GuideStat
 	turnSteering(place, state.steering);
 }
 
-bool pixelGuided(const HighlightGuides& guides, std::uint32_t pixel) {
+static bool pixelGuided(const HighlightGuides& guides, std::uint32_t pixel) {
 	return pixel != unguided && pixel < guides.heads.size() && guides.heads[pixel] != unguided;
 }
 
@@ -205,7 +205,7 @@ void steerByDeep(const DeepGuide& deep, const GuidePlace& place, GuideState& sta
 	steerByHead(deep.head, deep.lumps.data(), place, state);
 }
 
-double lumpAt(const Lump& lump, const std::array<float, 2>& centre, const math::Vector& direction) {
+static double lumpAt(const Lump& lump, const std::array<float, 2>& centre, const math::Vector& direction) {
 	const double along = math::dot(direction, lump.axis);
 	if (along <= 1e-9) {
 		return 0;
@@ -219,7 +219,7 @@ double lumpAt(const Lump& lump, const std::array<float, 2>& centre, const math::
 	return lump.height / keptMass() * std::exp(-0.5 * spread) / (along * along * along);
 }
 
-bool aboveBoth(const math::Vector& normal, const math::Vector& outgoing, const math::Vector& incoming) {
+static bool aboveBoth(const math::Vector& normal, const math::Vector& outgoing, const math::Vector& incoming) {
 	return math::dot(normal, incoming) > 0 && math::dot(normal, outgoing) > 0;
 }
 
@@ -234,7 +234,7 @@ double lumpDensity(const SeenLumps& lumps, const LumpPair& pair) {
 	return sum;
 }
 
-std::uint32_t pickedLump(const Guide& guide, double pick) {
+static std::uint32_t pickedLump(const Guide& guide, double pick) {
 	std::uint32_t index = 0;
 	double below        = guide.lumps[0].weight;
 	while (index + 1 < guide.count && pick >= below) {
@@ -244,7 +244,7 @@ std::uint32_t pickedLump(const Guide& guide, double pick) {
 	return index;
 }
 
-math::Vector drawnFromLump(const SeenLumps& lumps, const LumpQuery& query) {
+static math::Vector drawnFromLump(const SeenLumps& lumps, const LumpQuery& query) {
 	const std::uint32_t index        = pickedLump(lumps.guide, query.pick);
 	const Lump& lump                 = lumps.guide.lumps[index];
 	const std::array<float, 2>& seen = lumps.centres[index];
@@ -293,7 +293,7 @@ struct DeepSpot {
 	double near;
 };
 
-Lump spreadLump(const Highlight& spot, const math::Vector& towards, const std::array<double, 3>& spread) {
+static Lump spreadLump(const Highlight& spot, const math::Vector& towards, const std::array<double, 3>& spread) {
 	const double distance     = math::length(towards);
 	const math::Vector axis   = towards * (1 / distance);
 	const math::Vector across = math::normalized(spot.across - axis * math::dot(spot.across, axis));
@@ -314,17 +314,17 @@ Lump spreadLump(const Highlight& spot, const math::Vector& towards, const std::a
 	};
 }
 
-math::Vector movedPoint(const Highlight& spot, const math::Vector& standing) {
+static math::Vector movedPoint(const Highlight& spot, const math::Vector& standing) {
 	const math::Vector away = standing - spot.origin;
 	return spot.point + spot.motion[0] * math::dot(away, spot.sideways[0]) + spot.motion[1] * math::dot(away, spot.sideways[1]);
 }
 
-std::array<double, 3> scaledSpread(const Highlight& spot, double distance) {
+static std::array<double, 3> scaledSpread(const Highlight& spot, double distance) {
 	const double scale = spot.distance * spot.distance / (distance * distance);
 	return { spot.spread[0] * scale, spot.spread[1] * scale, spot.spread[2] * scale };
 }
 
-bool spreadFits(const std::array<double, 3>& spread) {
+static bool spreadFits(const std::array<double, 3>& spread) {
 	const double det = spread[0] * spread[2] - spread[1] * spread[1];
 	return det > 1e-24 && spread[0] < 1 && spread[2] < 1;
 }
@@ -334,7 +334,7 @@ struct FoundLumps {
 	std::uint32_t count;
 };
 
-void foundDeepSpot(const DeepGuides& deep, const DeepSpot& found, FoundLumps& into) {
+static void foundDeepSpot(const DeepGuides& deep, const DeepSpot& found, FoundLumps& into) {
 	const Highlight& spot      = found.spot;
 	const math::Vector point   = movedPoint(spot, found.place.point);
 	const math::Vector towards = point - found.place.point;
@@ -358,12 +358,12 @@ void foundDeepSpot(const DeepGuides& deep, const DeepSpot& found, FoundLumps& in
 	into.count += 1;
 }
 
-bool nearSurvey(const Highlight& front, const DeepPlace& place) {
+static bool nearSurvey(const Highlight& front, const DeepPlace& place) {
 	const double apart = math::length(place.point - front.origin);
 	return front.seen == place.material && apart <= 1.5 * deepCell && math::dot(front.seenNormal, place.normal) >= 0.9;
 }
 
-void foundDeepPoint(const DeepGuides& deep, const std::vector<Highlight>& spots, const DeepPlace& place, FoundLumps& into) {
+static void foundDeepPoint(const DeepGuides& deep, const std::vector<Highlight>& spots, const DeepPlace& place, FoundLumps& into) {
 	const double reach  = 1.5 * deepCell;
 	const double apart  = math::length(place.point - spots.front().origin);
 	const double near   = (1 - apart / reach) * (1 - apart / reach);
@@ -384,7 +384,7 @@ void foundDeepPoint(const DeepGuides& deep, const std::vector<Highlight>& spots,
 	}
 }
 
-FoundLumps foundDeepLumps(const DeepGuides& deep, const std::vector<std::uint32_t>& points, const DeepPlace& place) {
+static FoundLumps foundDeepLumps(const DeepGuides& deep, const std::vector<std::uint32_t>& points, const DeepPlace& place) {
 	FoundLumps found;
 	found.count = 0;
 
@@ -403,7 +403,7 @@ FoundLumps foundDeepLumps(const DeepGuides& deep, const std::vector<std::uint32_
 	return found;
 }
 
-Guide keptDeepLumps(const DeepGuides& deep, FoundLumps& found, std::uint32_t material) {
+static Guide keptDeepLumps(const DeepGuides& deep, FoundLumps& found, std::uint32_t material) {
 	std::sort(found.lumps.begin(), found.lumps.begin() + found.count, [](const Lump& a, const Lump& b) {
 		return a.weight > b.weight;
 	});
@@ -476,7 +476,7 @@ HighlightGuides noHighlightGuides() {
 	};
 }
 
-std::shared_ptr<void> openedHighlightGuides() {
+static std::shared_ptr<void> openedHighlightGuides() {
 	return std::make_shared<HighlightGuides>(noHighlightGuides());
 }
 

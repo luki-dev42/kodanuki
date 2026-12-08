@@ -13,17 +13,17 @@
 
 namespace kodanuki {
 
-std::string framePath(const std::string& directory, int frame, const char* extension) {
+static std::string framePath(const std::string& directory, int frame, const char* extension) {
 	char name[32];
 	std::snprintf(name, sizeof(name), "frame-%04d.%s", frame, extension);
 	return (std::filesystem::path(directory) / name).string();
 }
 
-StepSeconds& framesSeconds(void* state) {
+static StepSeconds& framesSeconds(void* state) {
 	return *static_cast<StepSeconds*>(state);
 }
 
-void framesOpened(Renderer& renderer) {
+static void framesOpened(Renderer& renderer) {
 	if (renderer.options.out.empty()) {
 		std::fprintf(stderr, "sink/frames: --out names the directory\n");
 		std::exit(1);
@@ -32,11 +32,11 @@ void framesOpened(Renderer& renderer) {
 	keptState(renderer, "sink/frames", std::make_shared<StepSeconds>(noSeconds()));
 }
 
-void framesObserved(void* state, const StepEvent& event) {
+static void framesObserved(void* state, const StepEvent& event) {
 	addedStep(framesSeconds(state), event);
 }
 
-void framesDelivered(Renderer& renderer, const Image& shown) {
+static void framesDelivered(Renderer& renderer, const Image& shown) {
 	const int frame        = renderer.frame.index;
 	const std::string& out = renderer.options.out;
 	StepSeconds& took      = framesSeconds(stateOf(renderer, "sink/frames"));

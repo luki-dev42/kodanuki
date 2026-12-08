@@ -31,7 +31,7 @@ Context rootContext() {
 	};
 }
 
-bool hasSun(const Lighting& lighting) {
+static bool hasSun(const Lighting& lighting) {
 	for (const Light& light : lighting.lights) {
 		if (light.kind == LightKind::Sun) {
 			return true;
@@ -40,7 +40,7 @@ bool hasSun(const Lighting& lighting) {
 	return false;
 }
 
-std::string sceneError(const SceneFile& file, const std::string& path) {
+static std::string sceneError(const SceneFile& file, const std::string& path) {
 	if (file.scene.objects.empty() && file.scene.tiles.empty()) {
 		return path + ": the scene has no shapes";
 	}
@@ -59,14 +59,14 @@ std::string longObjectError(const Scene& scene, const std::string& path) {
 	return {};
 }
 
-LoadedScene failedLoad(const std::string& error) {
+static LoadedScene failedLoad(const std::string& error) {
 	return LoadedScene {
 		.file  = emptySceneFile(),
 		.error = error,
 	};
 }
 
-Scope timedScope(double time) {
+static Scope timedScope(double time) {
 	Scope scope;
 	scope["time"] = numberValue(time);
 	return scope;

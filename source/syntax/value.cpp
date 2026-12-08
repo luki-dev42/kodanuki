@@ -50,7 +50,7 @@ Value listValue(std::vector<Value> items) {
 	return list;
 }
 
-std::vector<std::size_t> sortedOrder(const std::vector<std::string>& names) {
+static std::vector<std::size_t> sortedOrder(const std::vector<std::string>& names) {
 	std::vector<std::size_t> order(names.size());
 	std::iota(order.begin(), order.end(), 0);
 	std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
@@ -115,7 +115,7 @@ bool sameFields(const Value& a, const Value& b) {
 	return a.shared == b.shared || (isRecord(a) && isRecord(b) && recordFields(a) == recordFields(b));
 }
 
-bool sameItems(const Value& a, const Value& b) {
+static bool sameItems(const Value& a, const Value& b) {
 	if (a.items.size() != b.items.size()) {
 		return false;
 	}
@@ -201,7 +201,7 @@ Value fieldOf(const Value& record, const std::string& name, const Location& loca
 	return record.items[std::size_t(found - fields.begin())];
 }
 
-double srgbToLinear(double c) {
+static double srgbToLinear(double c) {
 	return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
 }
 
@@ -214,7 +214,7 @@ Value colourValue(const std::string& hex) {
 	return listValue(std::move(items));
 }
 
-void printItems(std::ostringstream& out, const Value& value) {
+static void printItems(std::ostringstream& out, const Value& value) {
 	for (std::size_t i = 0; i < value.items.size(); ++i) {
 		out << (i > 0 ? ", " : "");
 		if (value.kind == ValueKind::Record) {
@@ -247,7 +247,7 @@ std::uint64_t textKey(std::uint64_t key, const std::string& text) {
 	return mixedKey(key, std::hash<std::string> {}(text));
 }
 
-std::uint64_t patternKey(const Pattern& pattern) {
+static std::uint64_t patternKey(const Pattern& pattern) {
 	std::uint64_t key = textKey(std::uint64_t(pattern.world), pattern.function->text);
 	key               = mixedKey(mixedKey(key, std::uint64_t(pattern.function->location.line)), std::uint64_t(pattern.function->location.column));
 	for (const Value& argument : pattern.arguments) {
@@ -259,7 +259,7 @@ std::uint64_t patternKey(const Pattern& pattern) {
 	return key;
 }
 
-std::uint64_t fieldsKey(std::uint64_t key, const Value& value) {
+static std::uint64_t fieldsKey(std::uint64_t key, const Value& value) {
 	if (!isRecord(value)) {
 		return key;
 	}

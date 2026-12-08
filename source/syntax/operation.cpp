@@ -44,7 +44,7 @@ double fold(Opcode opcode, const Numbers& n) {
 	}
 }
 
-Value applyScalar(Evaluator& evaluator, const Operation& operation) {
+static Value applyScalar(Evaluator& evaluator, const Operation& operation) {
 	if (isKnown(operation.a) && isKnown(operation.b) && isKnown(operation.c)) {
 		const Numbers operands = {
 			.a = operation.a.number,
@@ -63,11 +63,11 @@ Value applyScalar(Evaluator& evaluator, const Operation& operation) {
 	return emitOperation(evaluator, operation);
 }
 
-bool hasList(const Operation& operation) {
+static bool hasList(const Operation& operation) {
 	return operation.a.kind == ValueKind::List || operation.b.kind == ValueKind::List || operation.c.kind == ValueKind::List;
 }
 
-std::size_t broadcastSize(const Operation& operation) {
+static std::size_t broadcastSize(const Operation& operation) {
 	std::size_t size = 0;
 	for (const Value* value : { &operation.a, &operation.b, &operation.c }) {
 		if (value->kind != ValueKind::List) {
@@ -82,11 +82,11 @@ std::size_t broadcastSize(const Operation& operation) {
 	return size;
 }
 
-const Value& itemOrSelf(const Value& value, std::size_t index) {
+static const Value& itemOrSelf(const Value& value, std::size_t index) {
 	return value.kind == ValueKind::List ? value.items[index] : value;
 }
 
-Operation itemOperation(const Operation& operation, std::size_t i) {
+static Operation itemOperation(const Operation& operation, std::size_t i) {
 	return Operation {
 		.opcode   = operation.opcode,
 		.a        = itemOrSelf(operation.a, i),
@@ -96,7 +96,7 @@ Operation itemOperation(const Operation& operation, std::size_t i) {
 	};
 }
 
-Value apply(Evaluator& evaluator, const Operation& operation) {
+static Value apply(Evaluator& evaluator, const Operation& operation) {
 	if (!hasList(operation)) {
 		return applyScalar(evaluator, operation);
 	}
@@ -121,7 +121,7 @@ Value applied(Evaluator& evaluator, Opcode opcode, const Value& a, const Value& 
 	return apply(evaluator, operation);
 }
 
-Value foldList(Evaluator& evaluator, const Operation& operation) {
+static Value foldList(Evaluator& evaluator, const Operation& operation) {
 	if (operation.a.kind != ValueKind::List || operation.a.items.empty()) {
 		return operation.a;
 	}
@@ -132,7 +132,7 @@ Value foldList(Evaluator& evaluator, const Operation& operation) {
 	return total;
 }
 
-Value dotValue(Evaluator& evaluator, const Operation& operation) {
+static Value dotValue(Evaluator& evaluator, const Operation& operation) {
 	const Value products = applied(evaluator, Opcode::Multiply, operation.a, operation.b, operation.location);
 
 	const Operation sum = {
@@ -146,7 +146,7 @@ Value dotValue(Evaluator& evaluator, const Operation& operation) {
 	return foldList(evaluator, sum);
 }
 
-Value lengthValue(Evaluator& evaluator, const Value& a, const Location& location) {
+static Value lengthValue(Evaluator& evaluator, const Value& a, const Location& location) {
 	if (a.kind != ValueKind::List) {
 		return applied(evaluator, Opcode::Absolute, a, zeroValue(), location);
 	}
@@ -164,7 +164,7 @@ Value lengthValue(Evaluator& evaluator, const Value& a, const Location& location
 	return applied(evaluator, Opcode::SquareRoot, squared, zeroValue(), location);
 }
 
-Value crossItem(Evaluator& evaluator, const Operation& operation, std::size_t i) {
+static Value crossItem(Evaluator& evaluator, const Operation& operation, std::size_t i) {
 	const std::size_t j = (i + 1) % 3;
 	const std::size_t k = (i + 2) % 3;
 
@@ -177,7 +177,7 @@ Value crossItem(Evaluator& evaluator, const Operation& operation, std::size_t i)
 	return applied(evaluator, Opcode::Subtract, left, right, operation.location);
 }
 
-Value crossValue(Evaluator& evaluator, const Operation& operation) {
+static Value crossValue(Evaluator& evaluator, const Operation& operation) {
 	return listValue({ crossItem(evaluator, operation, 0), crossItem(evaluator, operation, 1), crossItem(evaluator, operation, 2) });
 }
 
@@ -202,7 +202,7 @@ Operation operationOf(const Call& call, Opcode opcode, std::size_t count) {
 	};
 }
 
-const Value* unpickable(const Value& value) {
+static const Value* unpickable(const Value& value) {
 	if (value.kind == ValueKind::Number) {
 		return nullptr;
 	}
@@ -217,7 +217,7 @@ const Value* unpickable(const Value& value) {
 	return nullptr;
 }
 
-void expectPickable(const Value& value, const Location& location) {
+static void expectPickable(const Value& value, const Location& location) {
 	if (const Value* found = unpickable(value); found && found->kind != ValueKind::Word) {
 		fail(location, std::string("select picks ") + kindName(found->kind) + " only by a condition known when the scene loads");
 	}
@@ -239,7 +239,7 @@ Value selectValue(Evaluator& evaluator, const Operation& operation) {
 	return apply(evaluator, selection);
 }
 
-Value pickedValue(Evaluator& evaluator, const Operation& operation) {
+static Value pickedValue(Evaluator& evaluator, const Operation& operation) {
 	if (!isKnown(operation.a)) {
 		expectPickable(operation.b, operation.location);
 		expectPickable(operation.c, operation.location);
@@ -247,23 +247,23 @@ Value pickedValue(Evaluator& evaluator, const Operation& operation) {
 	return selectValue(evaluator, operation);
 }
 
-Value clampValue(Evaluator& evaluator, const Operation& operation) {
+static Value clampValue(Evaluator& evaluator, const Operation& operation) {
 	const Value low = applied(evaluator, Opcode::Maximum, operation.a, operation.b, operation.location);
 	return applied(evaluator, Opcode::Minimum, low, operation.c, operation.location);
 }
 
-Value mixValue(Evaluator& evaluator, const Operation& operation) {
+static Value mixValue(Evaluator& evaluator, const Operation& operation) {
 	const Value span = applied(evaluator, Opcode::Subtract, operation.b, operation.a, operation.location);
 	const Value step = applied(evaluator, Opcode::Multiply, span, operation.c, operation.location);
 	return applied(evaluator, Opcode::Add, operation.a, step, operation.location);
 }
 
-Value normalizeValue(Evaluator& evaluator, const Operation& operation) {
+static Value normalizeValue(Evaluator& evaluator, const Operation& operation) {
 	const Value length = lengthValue(evaluator, operation.a, operation.location);
 	return applied(evaluator, Opcode::Divide, operation.a, length, operation.location);
 }
 
-Value countValue(const Operation& operation) {
+static Value countValue(const Operation& operation) {
 	if (operation.a.kind != ValueKind::List) {
 		fail(operation.location, "count takes a list");
 		return numberValue(0);
@@ -271,7 +271,7 @@ Value countValue(const Operation& operation) {
 	return numberValue(double(operation.a.items.size()));
 }
 
-BuiltinStep builtinStepOf(Opcode opcode, std::size_t count, bool numeric) {
+static BuiltinStep builtinStepOf(Opcode opcode, std::size_t count, bool numeric) {
 	return BuiltinStep {
 		.opcode  = opcode,
 		.count   = count,
@@ -332,7 +332,7 @@ struct NumericArguments {
 	double numbers[3];
 };
 
-bool evaluateNumbers(Evaluator& evaluator, const Expression& call, NumericArguments& arguments) {
+static bool evaluateNumbers(Evaluator& evaluator, const Expression& call, NumericArguments& arguments) {
 	bool known = true;
 	for (std::size_t i = 0; i < call.items.size(); ++i) {
 		std::optional<Value>& held = arguments.held[i];

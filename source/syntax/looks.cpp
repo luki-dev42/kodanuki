@@ -40,7 +40,7 @@ float floatOf(const Value& value, const Location& location) {
 	return float(knownOf(value, location));
 }
 
-std::vector<float> rampStops(const Pattern& pattern) {
+static std::vector<float> rampStops(const Pattern& pattern) {
 	std::vector<float> stops;
 	for (const Value& stop : pattern.stops) {
 		const std::vector<float> colour = floats(stop, 3, pattern.location);
@@ -49,7 +49,7 @@ std::vector<float> rampStops(const Pattern& pattern) {
 	return stops;
 }
 
-Albedo colourAlbedo(const std::vector<float>& colour) {
+static Albedo colourAlbedo(const std::vector<float>& colour) {
 	return Albedo {
 		.stops     = colour,
 		.program   = -1,
@@ -58,7 +58,7 @@ Albedo colourAlbedo(const std::vector<float>& colour) {
 	};
 }
 
-Albedo patternAlbedo(Evaluator& evaluator, const Pattern& pattern) {
+static Albedo patternAlbedo(Evaluator& evaluator, const Pattern& pattern) {
 	Albedo albedo = {
 		.stops     = rampStops(pattern),
 		.program   = std::int32_t(specialise(evaluator, pattern)),
@@ -70,7 +70,7 @@ Albedo patternAlbedo(Evaluator& evaluator, const Pattern& pattern) {
 	return albedo;
 }
 
-Albedo rampAlbedo(Evaluator& evaluator, const Pattern& pattern) {
+static Albedo rampAlbedo(Evaluator& evaluator, const Pattern& pattern) {
 	if (pattern.stops.empty()) {
 		fail(pattern.location, "a pattern paints through ramp(pattern, colours...)");
 		return colourAlbedo({ 0, 0, 0 });
@@ -78,7 +78,7 @@ Albedo rampAlbedo(Evaluator& evaluator, const Pattern& pattern) {
 	return patternAlbedo(evaluator, pattern);
 }
 
-Albedo makeAlbedo(Evaluator& evaluator, const Value& value, const Location& location) {
+static Albedo makeAlbedo(Evaluator& evaluator, const Value& value, const Location& location) {
 	if (value.kind != ValueKind::Pattern) {
 		return Albedo {
 			.stops     = floats(value, 3, location),
@@ -96,19 +96,19 @@ struct MaterialField {
 	const Location& location;
 };
 
-void expectGlass(const Material& material, const MaterialField& field) {
+static void expectGlass(const Material& material, const MaterialField& field) {
 	if (material.kind != MaterialKind::Glass) {
 		fail(field.location, "only a glass takes '" + field.name + "'");
 	}
 }
 
-void expectFilmed(const Material& material, const MaterialField& field) {
+static void expectFilmed(const Material& material, const MaterialField& field) {
 	if (material.kind == MaterialKind::Matte) {
 		fail(field.location, "a matte takes no film");
 	}
 }
 
-void readMaterialField(Material& material, const MaterialField& field) {
+static void readMaterialField(Material& material, const MaterialField& field) {
 	const std::string& name = field.name;
 	if (name == "roughness" || name == "refraction" || name == "strength") {
 		float& into = name == "roughness" ? material.roughness : (name == "refraction" ? material.refraction : material.strength);
@@ -148,7 +148,7 @@ bool makesMaterial(Builtin builtin) {
 	return builtin == Builtin::Matte || builtin == Builtin::Plastic || builtin == Builtin::Metal || builtin == Builtin::Glass;
 }
 
-MaterialKind materialKind(Builtin builtin) {
+static MaterialKind materialKind(Builtin builtin) {
 	switch (builtin) {
 		case Builtin::Plastic: return MaterialKind::Plastic;
 		case Builtin::Metal: return MaterialKind::Metal;
@@ -157,7 +157,7 @@ MaterialKind materialKind(Builtin builtin) {
 	}
 }
 
-Material baseMaterial(MaterialKind kind, const Albedo& albedo) {
+static Material baseMaterial(MaterialKind kind, const Albedo& albedo) {
 	return Material {
 		.kind       = kind,
 		.albedo     = albedo,
@@ -176,7 +176,7 @@ Material baseMaterial(MaterialKind kind, const Albedo& albedo) {
 	};
 }
 
-Value pushMaterial(Evaluator& evaluator, const Material& material) {
+static Value pushMaterial(Evaluator& evaluator, const Material& material) {
 	evaluator.looks.materials.push_back(material);
 	Value value    = valueOfKind(ValueKind::Material);
 	value.material = std::uint32_t(evaluator.looks.materials.size() - 1);
@@ -201,7 +201,7 @@ Value madeMaterial(Evaluator& evaluator, const Call& call) {
 	return pushMaterial(evaluator, material);
 }
 
-std::optional<Pattern> patternArgument(const Call& call) {
+static std::optional<Pattern> patternArgument(const Call& call) {
 	const Value first = positional(call, 0);
 	if (first.kind != ValueKind::Pattern) {
 		fail(call.expression.location, call.expression.text + " takes a pattern first");
@@ -235,7 +235,7 @@ Value rampPattern(const Call& call) {
 	return patternValue(ramp);
 }
 
-Coat blankCoat() {
+static Coat blankCoat() {
 	return Coat {
 		.mask    = CoatMask::Pattern,
 		.effect  = CoatEffect::Tint,
@@ -257,12 +257,12 @@ Coat blankCoat() {
 	};
 }
 
-float namedFloat(const Call& call, const std::string& name, float otherwise) {
+static float namedFloat(const Call& call, const std::string& name, float otherwise) {
 	const auto found = call.arguments.named.find(name);
 	return found == call.arguments.named.end() ? otherwise : floatOf(found->second, call.expression.location);
 }
 
-std::vector<float> unitFloats(const Value& value, const Location& location) {
+static std::vector<float> unitFloats(const Value& value, const Location& location) {
 	const std::vector<float> axis = floats(value, 3, location);
 	const float size              = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
 	if (!(size > 0)) {
@@ -272,7 +272,7 @@ std::vector<float> unitFloats(const Value& value, const Location& location) {
 	return { axis[0] / size, axis[1] / size, axis[2] / size };
 }
 
-std::vector<float> coatAxis(const Call& call, bool positionalAxis) {
+static std::vector<float> coatAxis(const Call& call, bool positionalAxis) {
 	const auto found   = call.arguments.named.find("axis");
 	const bool given   = positionalAxis && !call.arguments.positional.empty();
 	const Value up     = listValue({ numberValue(0), numberValue(0), numberValue(1) });
@@ -280,19 +280,19 @@ std::vector<float> coatAxis(const Call& call, bool positionalAxis) {
 	return unitFloats(value, call.expression.location);
 }
 
-std::vector<float> namedUnit(const Call& call, const std::string& name, const std::vector<float>& otherwise) {
+static std::vector<float> namedUnit(const Call& call, const std::string& name, const std::vector<float>& otherwise) {
 	const auto found = call.arguments.named.find(name);
 	return found == call.arguments.named.end() ? otherwise : unitFloats(found->second, call.expression.location);
 }
 
-void checkNamed(const Call& call, const std::vector<std::string>& known) {
+static void checkNamed(const Call& call, const std::vector<std::string>& known) {
 	const std::string unknown = unknownName(call.arguments.named, known);
 	if (!unknown.empty()) {
 		fail(call.expression.location, call.expression.text + " has no field '" + unknown + "'");
 	}
 }
 
-CoatEffect coatEffect(EffectWord effect) {
+static CoatEffect coatEffect(EffectWord effect) {
 	switch (effect) {
 		case EffectWord::Shade: return CoatEffect::Shade;
 		case EffectWord::Rough: return CoatEffect::Rough;
@@ -303,7 +303,7 @@ CoatEffect coatEffect(EffectWord effect) {
 	}
 }
 
-Coat namedEffect(const Coat& base, const Call& call) {
+static Coat namedEffect(const Coat& base, const Call& call) {
 	const EffectWord effect = call.expression.effect;
 	checkNamed(call, { "strength" });
 	Coat coat   = base;
@@ -318,7 +318,7 @@ Coat namedEffect(const Coat& base, const Call& call) {
 	return coat;
 }
 
-Relief reliefOf(const Value& value, const Location& location) {
+static Relief reliefOf(const Value& value, const Location& location) {
 	static const std::map<std::string, Relief> reliefs = {
 		{ "grain", Relief::Grain },
 		{ "pits", Relief::Pits },
@@ -328,7 +328,7 @@ Relief reliefOf(const Value& value, const Location& location) {
 	return wordIn(reliefs, wordOf(value), "a bump's relief is grain, pits, streak or a surface", location);
 }
 
-Coat bumpEffect(Evaluator& evaluator, const Coat& base, const Call& call) {
+static Coat bumpEffect(Evaluator& evaluator, const Coat& base, const Call& call) {
 	checkNamed(call, { "span", "along" });
 	const Value relief = positional(call, 0);
 	const bool pattern = relief.kind == ValueKind::Pattern;
@@ -345,7 +345,7 @@ Coat bumpEffect(Evaluator& evaluator, const Coat& base, const Call& call) {
 	return coat;
 }
 
-Coat withEffect(Evaluator& evaluator, const Coat& base, const Expression& expression) {
+static Coat withEffect(Evaluator& evaluator, const Coat& base, const Expression& expression) {
 	if (expression.effect == EffectWord::Bump) {
 		const Arguments arguments = evaluateArguments(evaluator, expression);
 
@@ -377,7 +377,7 @@ Coat withEffect(Evaluator& evaluator, const Coat& base, const Expression& expres
 	return coat;
 }
 
-Albedo maskPattern(Evaluator& evaluator, const Value& value, const Location& location) {
+static Albedo maskPattern(Evaluator& evaluator, const Value& value, const Location& location) {
 	if (value.kind != ValueKind::Pattern) {
 		fail(location, "a coat's mask reads a surface");
 		return colourAlbedo({ 0, 0, 0 });
@@ -385,14 +385,14 @@ Albedo maskPattern(Evaluator& evaluator, const Value& value, const Location& loc
 	return patternAlbedo(evaluator, valuePattern(value));
 }
 
-Coat raggedMask(const Coat& base, const Call& call) {
+static Coat raggedMask(const Coat& base, const Call& call) {
 	Coat coat   = base;
 	coat.ragged = namedFloat(call, "ragged", 0);
 	coat.grain  = namedFloat(call, "grain", 1);
 	return coat;
 }
 
-Coat levelMask(const Coat& base, const Call& call) {
+static Coat levelMask(const Coat& base, const Call& call) {
 	const bool facing = call.expression.mask == MaskWord::Facing;
 	const float sign  = call.expression.mask == MaskWord::Below ? -1.0f : 1.0f;
 	checkNamed(call, { "soft", "axis", "level", "ragged", "grain" });
@@ -405,7 +405,7 @@ Coat levelMask(const Coat& base, const Call& call) {
 	return coat;
 }
 
-Coat shapeMask(Evaluator& evaluator, const Coat& base, const Call& call) {
+static Coat shapeMask(Evaluator& evaluator, const Coat& base, const Call& call) {
 	const bool along = call.expression.mask == MaskWord::Along;
 	checkNamed(call, { "soft", "ragged", "grain" });
 	Coat coat          = raggedMask(base, call);
@@ -417,7 +417,7 @@ Coat shapeMask(Evaluator& evaluator, const Coat& base, const Call& call) {
 	return coat;
 }
 
-Coat withMask(Evaluator& evaluator, const Coat& base, const Expression& expression) {
+static Coat withMask(Evaluator& evaluator, const Coat& base, const Expression& expression) {
 	if (expression.mask != MaskWord::None) {
 		const Arguments arguments = evaluateArguments(evaluator, expression);
 
@@ -437,13 +437,13 @@ Coat withMask(Evaluator& evaluator, const Coat& base, const Expression& expressi
 
 constexpr const char* coatForms = "coat takes an effect and a mask, a bump alone, or a coat";
 
-Coat everywhere(const Coat& base) {
+static Coat everywhere(const Coat& base) {
 	Coat coat = base;
 	coat.mask = CoatMask::Everywhere;
 	return coat;
 }
 
-bool bareBump(const Expression& call) {
+static bool bareBump(const Expression& call) {
 	return call.items.size() == 1 && call.items[0].effect == EffectWord::Bump;
 }
 
@@ -451,19 +451,19 @@ bool makesCoat(const Expression& call) {
 	return call.items.size() != 1 || bareBump(call);
 }
 
-Coat madeCoat(Evaluator& evaluator, const Expression& call) {
+static Coat madeCoat(Evaluator& evaluator, const Expression& call) {
 	const Coat effect = withEffect(evaluator, blankCoat(), call.items[0]);
 	return bareBump(call) ? everywhere(effect) : withMask(evaluator, effect, call.items[1]);
 }
 
-Value pushCoat(Evaluator& evaluator, const Coat& coat) {
+static Value pushCoat(Evaluator& evaluator, const Coat& coat) {
 	evaluator.looks.coats.push_back(coat);
 	Value value = valueOfKind(ValueKind::Coat);
 	value.coat  = std::uint32_t(evaluator.looks.coats.size() - 1);
 	return value;
 }
 
-Value newCoat(Evaluator& evaluator, const Expression& call) {
+static Value newCoat(Evaluator& evaluator, const Expression& call) {
 	if (evaluator.tiled) {
 		fail(call.location, "tiles may only use coats made before them");
 		return numberValue(0);

@@ -32,12 +32,12 @@ void checkTree();
 void checkWalk();
 void checkWeight();
 
-int& failures() {
+static int& failures() {
 	static int count = 0;
 	return count;
 }
 
-const char* fileOf(const std::source_location& location) {
+static const char* fileOf(const std::source_location& location) {
 	const char* slash = std::strrchr(location.file_name(), '/');
 	return slash ? slash + 1 : location.file_name();
 }
@@ -56,7 +56,7 @@ void checkNear(const Near& near, std::source_location location) {
 	}
 }
 
-Options testOptions(const FrameInput& input) {
+static Options testOptions(const FrameInput& input) {
 	Choices choices   = defaultChoices();
 	choices.execution = input.execution;
 	choices.threads   = input.threads;
@@ -74,7 +74,7 @@ Options testOptions(const FrameInput& input) {
 	};
 }
 
-Renderer testRenderer(const FrameInput& input, const FrameStep& step) {
+static Renderer testRenderer(const FrameInput& input, const FrameStep& step) {
 	const SceneFile file = {
 		.scene    = input.geometry.scene,
 		.looks    = input.looks,
@@ -168,7 +168,7 @@ const Plugin& testPlugin(const std::string& name) {
 	return plugins.at(name);
 }
 
-std::vector<Plugin> testPlugins(const std::vector<std::string>& names) {
+static std::vector<Plugin> testPlugins(const std::vector<std::string>& names) {
 	std::vector<Plugin> plugins;
 	for (const std::string& name : names) {
 		plugins.push_back(testPlugin(name));
@@ -197,7 +197,7 @@ struct CheckStage {
 	void (*run)();
 };
 
-std::vector<CheckStage> everyStage() {
+static std::vector<CheckStage> everyStage() {
 	return {
 		{ "language", checkLanguage },
 		{ "numbers", checkNumbers },
@@ -220,11 +220,11 @@ std::vector<CheckStage> everyStage() {
 	};
 }
 
-bool stageNamed(const std::vector<std::string>& names, const std::string& name) {
+static bool stageNamed(const std::vector<std::string>& names, const std::string& name) {
 	return std::find(names.begin(), names.end(), name) != names.end();
 }
 
-std::string unknownStage(const std::vector<std::string>& names) {
+static std::string unknownStage(const std::vector<std::string>& names) {
 	std::vector<std::string> known;
 	for (const CheckStage& stage : everyStage()) {
 		known.push_back(stage.name);
@@ -237,7 +237,7 @@ std::string unknownStage(const std::vector<std::string>& names) {
 	return "";
 }
 
-void runStages(const std::vector<std::string>& names) {
+static void runStages(const std::vector<std::string>& names) {
 	for (const CheckStage& stage : everyStage()) {
 		if (names.empty() || stageNamed(names, stage.name)) {
 			stage.run();

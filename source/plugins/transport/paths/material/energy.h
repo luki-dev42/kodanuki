@@ -148,19 +148,6 @@ Escape escapeOf(double width);
 double escapeAt(const Escape& escape, double cosine);
 
 /**
- * Return the compensation lobe of a single-bounce loss.
- *
- * It is the product of the losses toward the two directions over pi
- * times one minus the average. It is symmetric in its two cosines, so
- * either end of a path that asks gets the same value. It is zero where
- * one bounce loses nothing.
- *
- * @param escape The table.
- * @param cosines The two cosines.
- */
-double compensationLobe(const Escape& escape, const Cosines& cosines);
-
-/**
  * Work out what one bounce at a clear boundary returns, for every ratio
  * and from both sides.
  *

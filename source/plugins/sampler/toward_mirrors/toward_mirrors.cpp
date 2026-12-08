@@ -43,12 +43,12 @@ MirrorBalls noMirrorBalls() {
 	};
 }
 
-bool sharpOrLaddered(const Looks& looks, const Materials& materials, std::uint32_t material) {
+static bool sharpOrLaddered(const Looks& looks, const Materials& materials, std::uint32_t material) {
 	const bool laddered = sceneRoughens(looks) && looks.materials[material].kind == MaterialKind::Metal;
 	return looks.materials[material].relays && (isSharp(materials, material) || laddered);
 }
 
-bool mayRelay(const Looks& looks, const Materials& materials, const Leaf& leaf) {
+static bool mayRelay(const Looks& looks, const Materials& materials, const Leaf& leaf) {
 	if ((leaf.rules & std::uint8_t(Rule::Causticless)) != 0) {
 		return false;
 	}
@@ -67,7 +67,7 @@ bool mayRelay(const Looks& looks, const Materials& materials, const Leaf& leaf) 
 	return false;
 }
 
-std::vector<std::uint32_t> namedRelays(const std::vector<Step>& steps, const std::vector<bool>& relays) {
+static std::vector<std::uint32_t> namedRelays(const std::vector<Step>& steps, const std::vector<bool>& relays) {
 	std::vector<std::uint32_t> named;
 	for (const Step& step : steps) {
 		if (step.leaf != noLeaf && relays[step.leaf]) {
@@ -79,7 +79,7 @@ std::vector<std::uint32_t> namedRelays(const std::vector<Step>& steps, const std
 	return named;
 }
 
-std::vector<std::vector<std::uint32_t>> namedByPrograms(const std::vector<Program>& programs, const std::vector<bool>& relays) {
+static std::vector<std::vector<std::uint32_t>> namedByPrograms(const std::vector<Program>& programs, const std::vector<bool>& relays) {
 	std::vector<std::vector<std::uint32_t>> named;
 	for (const Program& program : programs) {
 		named.push_back(namedRelays(program.steps, relays));
@@ -87,7 +87,7 @@ std::vector<std::vector<std::uint32_t>> namedByPrograms(const std::vector<Progra
 	return named;
 }
 
-void reachedBlends(const Scene& scene, std::uint32_t node, double reach, std::vector<double>& blends) {
+static void reachedBlends(const Scene& scene, std::uint32_t node, double reach, std::vector<double>& blends) {
 	const Node& at = scene.nodes[node];
 	if (at.join == Join::Leaf) {
 		blends[at.leaf] = std::max(blends[at.leaf], reach);
@@ -98,7 +98,7 @@ void reachedBlends(const Scene& scene, std::uint32_t node, double reach, std::ve
 	}
 }
 
-std::vector<double> leafBlends(const Scene& scene) {
+static std::vector<double> leafBlends(const Scene& scene) {
 	std::vector<double> blends(scene.leaves.size(), 0.0);
 	for (const std::uint32_t object : scene.objects) {
 		reachedBlends(scene, object, 0.0, blends);
@@ -106,15 +106,15 @@ std::vector<double> leafBlends(const Scene& scene) {
 	return blends;
 }
 
-double regionSide(const Region& region) {
+static double regionSide(const Region& region) {
 	return std::max({ region.size[0], region.size[1], region.size[2] });
 }
 
-double leastTolerance(const Tree& tree) {
+static double leastTolerance(const Tree& tree) {
 	return leastOfRange * std::ldexp(regionSide(tree.region), -grownLevels(tree));
 }
 
-Program noProgram() {
+static Program noProgram() {
 	return Program {
 		.name      = {},
 		.steps     = {},
@@ -123,7 +123,7 @@ Program noProgram() {
 	};
 }
 
-std::vector<Program> relayPrograms(const Scene& scene, const std::vector<bool>& relays) {
+static std::vector<Program> relayPrograms(const Scene& scene, const std::vector<bool>& relays) {
 	std::vector<Program> programs(relays.size(), noProgram());
 	for (std::uint32_t leaf = 0; leaf < relays.size(); ++leaf) {
 		programs[leaf] = relays[leaf] ? leafProgram(scene, leaf) : programs[leaf];
@@ -131,7 +131,7 @@ std::vector<Program> relayPrograms(const Scene& scene, const std::vector<bool>& 
 	return programs;
 }
 
-Relaying relayingOf(const Geometry& geometry, const std::vector<bool>& relays) {
+static Relaying relayingOf(const Geometry& geometry, const std::vector<bool>& relays) {
 	return Relaying {
 		.geometry = geometry,
 		.programs = relayPrograms(geometry.scene, relays),
@@ -142,7 +142,7 @@ Relaying relayingOf(const Geometry& geometry, const std::vector<bool>& relays) {
 	};
 }
 
-bool holdsBox(const Box& outer, const Box& inner) {
+static bool holdsBox(const Box& outer, const Box& inner) {
 	for (int axis = 0; axis < 3; ++axis) {
 		if (inner.axes[axis].lower < outer.axes[axis].lower || inner.axes[axis].upper > outer.axes[axis].upper) {
 			return false;
@@ -151,7 +151,7 @@ bool holdsBox(const Box& outer, const Box& inner) {
 	return true;
 }
 
-Box joinedBox(const Box& a, const Box& b) {
+static Box joinedBox(const Box& a, const Box& b) {
 	Box joined = a;
 	for (int axis = 0; axis < 3; ++axis) {
 		joined.axes[axis].lower = std::min(a.axes[axis].lower, b.axes[axis].lower);
@@ -160,23 +160,23 @@ Box joinedBox(const Box& a, const Box& b) {
 	return joined;
 }
 
-bool nearSurface(const Relaying& relaying, const RelayCell& cell, const Box& box) {
+static bool nearSurface(const Relaying& relaying, const RelayCell& cell, const Box& box) {
 	const Program& program                     = relaying.programs[cell.leaf];
 	const std::vector<math::Interval> interval = intervalsOver(program, box);
 	const double slack                         = relaying.blends[cell.leaf] + relaying.least + cell.stray;
 	return interval[program.result].lower <= slack && interval[program.result].upper >= -slack;
 }
 
-double largestSide(const Box& box) {
+static double largestSide(const Box& box) {
 	return std::max({ box.axes[0].upper - box.axes[0].lower, box.axes[1].upper - box.axes[1].lower, box.axes[2].upper - box.axes[2].lower });
 }
 
-void growBox(Grown& grown, std::uint32_t leaf, const Box& box) {
+static void growBox(Grown& grown, std::uint32_t leaf, const Box& box) {
 	grown.boxes[leaf] = grown.grown[leaf] ? joinedBox(grown.boxes[leaf], box) : box;
 	grown.grown[leaf] = true;
 }
 
-void growNear(const Relaying& relaying, const RelayCell& cell, const Box& box, Grown& grown) {
+static void growNear(const Relaying& relaying, const RelayCell& cell, const Box& box, Grown& grown) {
 	if (grown.grown[cell.leaf] && holdsBox(grown.boxes[cell.leaf], box)) {
 		return;
 	}
@@ -192,7 +192,7 @@ void growNear(const Relaying& relaying, const RelayCell& cell, const Box& box, G
 	}
 }
 
-void growObject(const Relaying& relaying, std::uint32_t object, Grown& grown) {
+static void growObject(const Relaying& relaying, std::uint32_t object, Grown& grown) {
 	if (relaying.objects[object].empty()) {
 		return;
 	}
@@ -208,7 +208,7 @@ void growObject(const Relaying& relaying, std::uint32_t object, Grown& grown) {
 	}
 }
 
-Box emptyBox() {
+static Box emptyBox() {
 	const math::Interval none = {
 		.lower = 0,
 		.upper = 0,
@@ -219,7 +219,7 @@ Box emptyBox() {
 	};
 }
 
-Ball ballAround(const Box& box) {
+static Ball ballAround(const Box& box) {
 	const math::Vector low  = { box.axes[0].lower, box.axes[1].lower, box.axes[2].lower };
 	const math::Vector high = { box.axes[0].upper, box.axes[1].upper, box.axes[2].upper };
 	return Ball {
@@ -228,7 +228,7 @@ Ball ballAround(const Box& box) {
 	};
 }
 
-MirrorBalls ballsOf(const Grown& grown) {
+static MirrorBalls ballsOf(const Grown& grown) {
 	MirrorBalls mirrors = noMirrorBalls();
 	for (std::size_t leaf = 0; leaf < grown.boxes.size(); ++leaf) {
 		if (grown.grown[leaf]) {
@@ -259,7 +259,7 @@ MirrorBalls relayingBalls(const Geometry& geometry, const Looks& looks, const Ma
 	return ballsOf(grown);
 }
 
-RelayCone coneOf(const Ball& ball, const math::Vector& origin) {
+static RelayCone coneOf(const Ball& ball, const math::Vector& origin) {
 	const math::Vector apart = ball.middle - origin;
 	const double square      = math::dot(apart, apart);
 	const double near        = ball.radius * ball.radius;
@@ -276,16 +276,16 @@ RelayCone coneOf(const Ball& ball, const math::Vector& origin) {
 	};
 }
 
-bool facesPoint(const RelayCone& cone, const LampPoint& point) {
+static bool facesPoint(const RelayCone& cone, const LampPoint& point) {
 	const bool round = point.normal.x == 0 && point.normal.y == 0 && point.normal.z == 0;
 	return round || cone.fall >= 2 || math::dot(cone.axis, point.normal) >= -std::sqrt(cone.fall * (2 - cone.fall));
 }
 
-bool holdsDirection(const RelayCone& cone, const math::Vector& direction) {
+static bool holdsDirection(const RelayCone& cone, const math::Vector& direction) {
 	return cone.fall >= 2 || math::dot(cone.axis, direction) >= 1 - cone.fall;
 }
 
-double facingAngle(const MirrorBalls& mirrors, const LampPoint& point) {
+static double facingAngle(const MirrorBalls& mirrors, const LampPoint& point) {
 	double total = 0;
 	for (const Ball& ball : mirrors.balls) {
 		const RelayCone cone = coneOf(ball, point.point);
@@ -294,7 +294,7 @@ double facingAngle(const MirrorBalls& mirrors, const LampPoint& point) {
 	return total;
 }
 
-RelayCone pickedCone(const MirrorBalls& mirrors, const MirrorDraw& draw, double total) {
+static RelayCone pickedCone(const MirrorBalls& mirrors, const MirrorDraw& draw, double total) {
 	const double choice = draw.pick * total;
 	double running      = 0;
 	RelayCone picked    = coneOf(mirrors.balls.front(), draw.point.point);
@@ -312,7 +312,7 @@ RelayCone pickedCone(const MirrorBalls& mirrors, const MirrorDraw& draw, double 
 	return picked;
 }
 
-math::Vector inMirrorCone(const RelayCone& cone, const math::UnitPair& pair) {
+static math::Vector inMirrorCone(const RelayCone& cone, const math::UnitPair& pair) {
 	const double height      = 1 - pair.u * cone.fall;
 	const double ring        = std::sqrt(std::max(1 - height * height, 0.0));
 	const double angle       = 2 * math::pi * pair.v;
@@ -348,7 +348,7 @@ double mirrorDensity(const MirrorBalls& mirrors, const MirrorAsk& ask) {
 	return total > 0 ? covering / total : 0;
 }
 
-std::shared_ptr<void> openedMirrorBalls() {
+static std::shared_ptr<void> openedMirrorBalls() {
 	return std::make_shared<MirrorBalls>(noMirrorBalls());
 }
 

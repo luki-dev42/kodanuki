@@ -200,35 +200,6 @@ Choices withUse(const Choices& choices, const std::string& use);
 std::vector<UseKey> useKeys();
 
 /**
- * Read a command-line setting that overrides the scene's render
- * settings: --size, --seed, --tolerance, --margin, --samples, --batch,
- * --surfaces or --collisions.
- *
- * Where the flag at i is one, its values are read into the shot and i
- * moves to the last of them, and true comes back; otherwise false and
- * nothing changes.
- *
- * @param shot The shot the setting overrides.
- * @param argv The command line's words.
- * @param i The index of the flag.
- */
-bool readSetting(Shot& shot, char** argv, int& i);
-
-/**
- * Read a command-line choice of members and settings: --use, --region,
- * --least, --depth, --memory or --threads.
- *
- * Where the flag at i is one and its values are there, they are read
- * into the choices and i moves to the last of them, and true comes
- * back; otherwise false and nothing changes.
- *
- * @param choices The choices the flag changes.
- * @param arguments The command line.
- * @param i The index of the flag.
- */
-bool readChoice(Choices& choices, const CommandLine& arguments, int& i);
-
-/**
  * What a run draws with, read from the command line: the Source and
  * Sink plugins, the members and settings, and where the frames go.
  */
@@ -303,8 +274,11 @@ std::vector<std::string> chosenPlugins(const Options& options);
 
 /**
  * Read the command line into the scene's shot and the options: the
- * settings (readSetting), the choices (readChoice), `--use source=...`,
- * `--use sink=...` and `--use observer=...`, --out, --pfm and --time;
+ * settings that override the scene's (--size, --seed, --tolerance,
+ * --margin, --samples, --batch, --surfaces, --collisions), the choices
+ * (--use, --region, --least, --depth, --memory, --threads),
+ * `--use source=...`, `--use sink=...` and `--use observer=...`, --out,
+ * --pfm and --time;
  * other flags are skipped.
  *
  * Without `--use source=`, the renderer draws the scene's frames, the

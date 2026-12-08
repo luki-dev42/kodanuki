@@ -6,13 +6,13 @@
 
 namespace kodanuki {
 
-bool cutBetween(const Clip& clip, double from, double to) {
+static bool cutBetween(const Clip& clip, double from, double to) {
 	return std::any_of(clip.cuts.begin(), clip.cuts.end(), [&](double cut) {
 		return cut > from && cut <= to;
 	});
 }
 
-void sceneShown(Renderer& renderer, double time, bool cut) {
+static void sceneShown(Renderer& renderer, double time, bool cut) {
 	if (cut) {
 		renderer.frame.change = joinedChange(renderer.frame.change, Change::Cut);
 	}
@@ -20,12 +20,12 @@ void sceneShown(Renderer& renderer, double time, bool cut) {
 	renderer.frame.camera = renderer.file.shot.camera;
 }
 
-bool stillNext(Renderer& renderer) {
+static bool stillNext(Renderer& renderer) {
 	sceneShown(renderer, renderer.options.time.value_or(0), false);
 	return renderer.frame.index == 0;
 }
 
-bool clipNext(Renderer& renderer) {
+static bool clipNext(Renderer& renderer) {
 	const Clip& clip = renderer.file.shot.clip;
 	const int index  = renderer.frame.index;
 	if (index >= clipFrames(clip)) {
@@ -36,7 +36,7 @@ bool clipNext(Renderer& renderer) {
 	return true;
 }
 
-bool sceneNext(Renderer& renderer) {
+static bool sceneNext(Renderer& renderer) {
 	if (renderer.options.time || !(renderer.file.shot.clip.duration > 0)) {
 		return stillNext(renderer);
 	}

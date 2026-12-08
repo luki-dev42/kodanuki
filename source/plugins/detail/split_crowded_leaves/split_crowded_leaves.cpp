@@ -4,7 +4,7 @@
 
 namespace kodanuki {
 
-double boxSide(const Box& box) {
+static double boxSide(const Box& box) {
 	return box.axes[0].upper - box.axes[0].lower;
 }
 

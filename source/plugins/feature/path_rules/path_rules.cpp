@@ -6,8 +6,7 @@ namespace kodanuki {
 
 const bool pathRulesRead = pluginBuilt("feature/path_rules");
 
-constexpr std::uint8_t runBits    = std::uint8_t(RuleBit::Diffused) | std::uint8_t(RuleBit::Refused);
-constexpr std::uint8_t vertexBits = runBits | std::uint8_t(RuleBit::Sharp);
+constexpr std::uint8_t runBits = std::uint8_t(RuleBit::Diffused) | std::uint8_t(RuleBit::Refused);
 
 PathRules pathRulesOf(const Scene& scene, const Lighting& lighting) {
 	PathRules rules = {
@@ -55,15 +54,15 @@ RuleState freshRules() {
 	};
 }
 
-std::uint8_t saidBy(const PathRules& rules, std::uint32_t leaf) {
+static std::uint8_t saidBy(const PathRules& rules, std::uint32_t leaf) {
 	return leaf < rules.rules.size() ? rules.rules[leaf] : 0;
 }
 
-bool says(const PathRules& rules, std::uint32_t leaf, Rule rule) {
+static bool says(const PathRules& rules, std::uint32_t leaf, Rule rule) {
 	return (saidBy(rules, leaf) & std::uint8_t(rule)) != 0;
 }
 
-std::uint8_t refusedBy(const PathRules& rules, std::uint32_t leaf) {
+static std::uint8_t refusedBy(const PathRules& rules, std::uint32_t leaf) {
 	return says(rules, leaf, Rule::Causticless) ? std::uint8_t(RuleBit::Refused) : 0;
 }
 
@@ -90,20 +89,12 @@ RuleState lightSteppedRules(const PathRules& rules, const RuleStep& step) {
 	return stepped;
 }
 
-std::uint8_t connectedBits(std::uint8_t eye, const RuleState& light) {
-	const std::uint8_t own = light.bits & vertexBits;
-	if ((own & std::uint8_t(RuleBit::Diffused)) != 0) {
-		return own;
-	}
-	return std::uint8_t((eye & runBits) | own);
-}
-
-bool causticRefused(std::uint8_t bits, bool refusing) {
+static bool causticRefused(std::uint8_t bits, bool refusing) {
 	const std::uint8_t caustic = std::uint8_t(RuleBit::Diffused) | std::uint8_t(RuleBit::Sharp);
 	return (bits & caustic) == caustic && ((bits & std::uint8_t(RuleBit::Refused)) != 0 || refusing);
 }
 
-bool reachedBy(const PathRules& rules, const RuleEnding& ending) {
+static bool reachedBy(const PathRules& rules, const RuleEnding& ending) {
 	const std::uint64_t reach = rules.reaches[ending.light];
 	if (reach == 0 || ending.standing == noLeaf) {
 		return true;

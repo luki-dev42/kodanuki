@@ -43,21 +43,15 @@ std::vector<math::Interval> intervalsOver(const Program& program, const Box& box
 	return registers;
 }
 
-std::vector<math::Interval> intervalsAfter(const Program& program, const Box& box, const KnownSteps& known) {
-	std::vector<math::Interval> registers(known.intervals.begin(), known.intervals.begin() + known.count);
-	resumedEvaluation(program, boxInputs(box), registers);
-	return registers;
-}
-
-bool isPoint(const math::Interval& interval) {
+static bool isPoint(const math::Interval& interval) {
 	return interval.lower == interval.upper;
 }
 
-bool isLiteral(Opcode opcode) {
+static bool isLiteral(Opcode opcode) {
 	return opcode == Opcode::Constant || opcode == Opcode::Argument;
 }
 
-std::uint32_t separated(const Step& step, const math::Interval* intervals, bool lowerWins) {
+static std::uint32_t separated(const Step& step, const math::Interval* intervals, bool lowerWins) {
 	const math::Interval& a = intervals[step.a];
 	const math::Interval& b = intervals[step.b];
 	if (a.upper <= b.lower) {
@@ -69,7 +63,7 @@ std::uint32_t separated(const Step& step, const math::Interval* intervals, bool 
 	return noOperand;
 }
 
-std::uint32_t outsideBlend(const Step& step, const math::Interval* intervals) {
+static std::uint32_t outsideBlend(const Step& step, const math::Interval* intervals) {
 	const double radius    = intervals[step.c].lower;
 	const math::Interval d = intervals[step.a] - intervals[step.b];
 	if (d.upper <= -radius) {
@@ -81,7 +75,7 @@ std::uint32_t outsideBlend(const Step& step, const math::Interval* intervals) {
 	return noOperand;
 }
 
-std::uint32_t decidedSelect(const Step& step, const math::Interval* intervals) {
+static std::uint32_t decidedSelect(const Step& step, const math::Interval* intervals) {
 	const math::Interval& condition = intervals[step.a];
 	if (condition.lower > 0 || condition.upper < 0) {
 		return step.b;
@@ -92,18 +86,18 @@ std::uint32_t decidedSelect(const Step& step, const math::Interval* intervals) {
 	return noOperand;
 }
 
-std::uint32_t decidedAbsolute(const Step& step, const math::Interval* intervals) {
+static std::uint32_t decidedAbsolute(const Step& step, const math::Interval* intervals) {
 	if (intervals[step.a].lower >= 0) {
 		return step.a;
 	}
 	return noOperand;
 }
 
-bool isValue(const math::Interval& interval, double value) {
+static bool isValue(const math::Interval& interval, double value) {
 	return interval.lower == value && interval.upper == value;
 }
 
-std::uint32_t neutralOperand(const Step& step, const math::Interval* intervals, double neutral) {
+static std::uint32_t neutralOperand(const Step& step, const math::Interval* intervals, double neutral) {
 	const bool commutes = step.opcode == Opcode::Add || step.opcode == Opcode::Multiply;
 	if (isValue(intervals[step.b], neutral)) {
 		return step.a;
@@ -114,7 +108,7 @@ std::uint32_t neutralOperand(const Step& step, const math::Interval* intervals, 
 	return noOperand;
 }
 
-std::uint32_t shortcut(const Step& step, const math::Interval* intervals) {
+static std::uint32_t shortcut(const Step& step, const math::Interval* intervals) {
 	switch (step.opcode) {
 		case Opcode::Add:
 		case Opcode::Subtract: return neutralOperand(step, intervals, 0);
@@ -129,7 +123,7 @@ std::uint32_t shortcut(const Step& step, const math::Interval* intervals) {
 	}
 }
 
-Step constantStep(const Step& step, double value) {
+static Step constantStep(const Step& step, double value) {
 	return Step {
 		.opcode = Opcode::Constant,
 		.a      = 0,
@@ -140,7 +134,7 @@ Step constantStep(const Step& step, double value) {
 	};
 }
 
-Step negatedStep(const Step& step, std::uint32_t operand) {
+static Step negatedStep(const Step& step, std::uint32_t operand) {
 	Step negated   = step;
 	negated.opcode = Opcode::Negate;
 	negated.a      = std::uint16_t(operand);
@@ -149,7 +143,7 @@ Step negatedStep(const Step& step, std::uint32_t operand) {
 	return negated;
 }
 
-std::uint32_t negatedOperand(const Step& step, const math::Interval* intervals) {
+static std::uint32_t negatedOperand(const Step& step, const math::Interval* intervals) {
 	const bool product = step.opcode == Opcode::Multiply;
 	if (step.opcode == Opcode::Absolute && intervals[step.a].upper <= 0) {
 		return step.a;
@@ -166,7 +160,7 @@ std::uint32_t negatedOperand(const Step& step, const math::Interval* intervals) 
 	return noOperand;
 }
 
-Step resolvedStep(const Step& step, const math::Interval* intervals, std::uint32_t index) {
+static Step resolvedStep(const Step& step, const math::Interval* intervals, std::uint32_t index) {
 	if (isPoint(intervals[index]) && !isLiteral(step.opcode)) {
 		return constantStep(step, intervals[index].lower);
 	}
@@ -183,7 +177,7 @@ Step resolvedStep(const Step& step, const math::Interval* intervals, std::uint32
 	return step;
 }
 
-Step unsquared(const Step* steps, const Step& step) {
+static Step unsquared(const Step* steps, const Step& step) {
 	if (step.opcode != Opcode::SquareRoot) {
 		return step;
 	}
@@ -202,12 +196,12 @@ Step unsquared(const Step* steps, const Step& step) {
 	return absolute;
 }
 
-bool isZeroStep(const Step* steps, std::uint32_t index) {
+static bool isZeroStep(const Step* steps, std::uint32_t index) {
 	const Step& step = steps[index];
 	return step.opcode == Opcode::Constant && step.value == 0;
 }
 
-Step positiveSquared(const Step* steps, const Step& step) {
+static Step positiveSquared(const Step* steps, const Step& step) {
 	if (step.opcode != Opcode::Multiply || step.a != step.b) {
 		return step;
 	}
@@ -223,7 +217,7 @@ Step positiveSquared(const Step* steps, const Step& step) {
 	return square;
 }
 
-Step aliasedOperands(const Step& original, const std::uint32_t* alias) {
+static Step aliasedOperands(const Step& original, const std::uint32_t* alias) {
 	const int count = operandCount(original.opcode);
 	Step step       = original;
 	step.a          = count > 0 ? std::uint16_t(alias[original.a]) : original.a;
@@ -232,14 +226,14 @@ Step aliasedOperands(const Step& original, const std::uint32_t* alias) {
 	return step;
 }
 
-Step literalStep(const Step& original) {
+static Step literalStep(const Step& original) {
 	Step literal = original;
 	literal.b    = 0;
 	literal.c    = 0;
 	return literal;
 }
 
-void rewriteStep(const Writing& writing, const Step& original, std::uint32_t index) {
+static void rewriteStep(const Writing& writing, const Step& original, std::uint32_t index) {
 	if (isLiteral(original.opcode)) {
 		writing.alias[index] = index;
 		writing.steps[index] = literalStep(original);
@@ -252,7 +246,7 @@ void rewriteStep(const Writing& writing, const Step& original, std::uint32_t ind
 	writing.steps[index]            = resolvedStep(step, intervals, index);
 }
 
-Occupancy occupancyOf(const math::Interval& range) {
+static Occupancy occupancyOf(const math::Interval& range) {
 	if (range.lower > 0) {
 		return Occupancy::Empty;
 	}
@@ -262,17 +256,17 @@ Occupancy occupancyOf(const math::Interval& range) {
 	return Occupancy::Surface;
 }
 
-std::vector<std::uint32_t>& rewriteAlias() {
+static std::vector<std::uint32_t>& rewriteAlias() {
 	thread_local std::vector<std::uint32_t> alias;
 	return alias;
 }
 
-std::vector<math::Interval>& cellIntervals() {
+static std::vector<math::Interval>& cellIntervals() {
 	thread_local std::vector<math::Interval> intervals;
 	return intervals;
 }
 
-void startedRewrite(Rewrite& rewrite, const KnownRewrite& known) {
+static void startedRewrite(Rewrite& rewrite, const KnownRewrite& known) {
 	rewrite.steps.assign(known.steps, known.steps + known.count);
 	if (known.alias != nullptr) {
 		rewrite.alias.assign(known.alias, known.alias + known.count);
@@ -282,7 +276,7 @@ void startedRewrite(Rewrite& rewrite, const KnownRewrite& known) {
 	std::iota(rewrite.alias.begin(), rewrite.alias.end(), 0u);
 }
 
-void rewriteFrom(Rewrite& rewrite, const Program& program, const CutFrom& from) {
+static void rewriteFrom(Rewrite& rewrite, const Program& program, const CutFrom& from) {
 	rewrite.steps.clear();
 	rewrite.alias.clear();
 	rewrite.steps.reserve(program.steps.size());
@@ -302,7 +296,7 @@ void rewriteFrom(Rewrite& rewrite, const Program& program, const CutFrom& from) 
 	}
 }
 
-KnownRewrite noRewrite() {
+static KnownRewrite noRewrite() {
 	return KnownRewrite {
 		.steps = nullptr,
 		.alias = nullptr,
@@ -325,7 +319,7 @@ void rewriteInto(const Program& program, const std::vector<math::Interval>& inte
 	rewritten.steps = std::move(rewrite.steps);
 }
 
-Cut cutWith(const Program& program, const CutFrom& from, std::vector<Step> storage) {
+static Cut cutWith(const Program& program, const CutFrom& from, std::vector<Step> storage) {
 	Rewrite rewrite = {
 		.steps = std::move(storage),
 		.alias = rewriteAlias(),
@@ -347,7 +341,7 @@ Cut cutWith(const Program& program, const CutFrom& from, std::vector<Step> stora
 	};
 }
 
-CutFrom wholeCutFrom(const std::vector<math::Interval>& intervals) {
+static CutFrom wholeCutFrom(const std::vector<math::Interval>& intervals) {
 	return CutFrom {
 		.intervals = intervals,
 		.known     = noRewrite(),
@@ -379,10 +373,6 @@ Cut occupiedCutInto(const Program& program, const CutFrom& from, std::vector<Ste
 	return occupiedCutBy(program, from.intervals);
 }
 
-Cut occupiedCut(const Program& program, const Box& box) {
-	return occupiedCutBy(program, intervalsOver(program, box));
-}
-
 std::shared_ptr<const Program> borrowedProgram(const Program& program) {
 	return std::shared_ptr<const Program>(std::shared_ptr<const Program>(), &program);
 }
@@ -405,7 +395,7 @@ struct ObjectCut {
 	std::shared_ptr<const Program> program;
 };
 
-ObjectCut objectCut(const std::shared_ptr<const Program>& program, const Box& box) {
+static ObjectCut objectCut(const std::shared_ptr<const Program>& program, const Box& box) {
 	std::vector<math::Interval>& intervals = cellIntervals();
 	evaluate(*program, boxInputs(box), intervals);
 
@@ -423,7 +413,7 @@ ObjectCut objectCut(const std::shared_ptr<const Program>& program, const Box& bo
 	return cut;
 }
 
-CellCut filledCut(std::uint32_t object, const std::shared_ptr<const Program>& program) {
+static CellCut filledCut(std::uint32_t object, const std::shared_ptr<const Program>& program) {
 	const CellPrograms filling = {
 		.objects  = { object },
 		.programs = { program },
@@ -435,7 +425,7 @@ CellCut filledCut(std::uint32_t object, const std::shared_ptr<const Program>& pr
 	};
 }
 
-double lowestUpper(const std::vector<ObjectCut>& cuts) {
+static double lowestUpper(const std::vector<ObjectCut>& cuts) {
 	double lowest = std::numeric_limits<double>::infinity();
 	for (const ObjectCut& cut : cuts) {
 		lowest = std::min(lowest, cut.cut.range.upper);
@@ -443,7 +433,7 @@ double lowestUpper(const std::vector<ObjectCut>& cuts) {
 	return lowest;
 }
 
-CellPrograms deciding(const CellPrograms& programs, const std::vector<ObjectCut>& cuts) {
+static CellPrograms deciding(const CellPrograms& programs, const std::vector<ObjectCut>& cuts) {
 	const double lowest = lowestUpper(cuts);
 
 	CellPrograms kept = {
@@ -475,7 +465,7 @@ CellCut cutCell(const CellPrograms& programs, const Box& box) {
 	};
 }
 
-math::Interval halfSpan(const math::Interval& span, int side) {
+static math::Interval halfSpan(const math::Interval& span, int side) {
 	const double middle = (span.lower + span.upper) / 2;
 	return math::Interval {
 		.lower = side == 0 ? span.lower : middle,
@@ -489,7 +479,7 @@ Box octantBox(const Box& box, int octant) {
 	};
 }
 
-math::Interval regionSpan(const Region& region, int axis) {
+static math::Interval regionSpan(const Region& region, int axis) {
 	return math::Interval {
 		.lower = region.lower[axis],
 		.upper = region.lower[axis] + region.size[axis],

@@ -26,12 +26,12 @@ void checkSettling();
 
 constexpr int mostTestRounds = 200;
 
-int& viewFailures() {
+static int& viewFailures() {
 	static int count = 0;
 	return count;
 }
 
-Instance testInstance() {
+static Instance testInstance() {
 	const InstanceInput input = {
 		.extensions = {},
 		.validate   = false,
@@ -39,13 +39,13 @@ Instance testInstance() {
 	return openedInstance(input);
 }
 
-const Device& testDevice() {
+static const Device& testDevice() {
 	static const Instance instance = testInstance();
 	static const Device device     = openedDevice(instance, VK_NULL_HANDLE);
 	return device;
 }
 
-const char* sourceFile(const std::source_location& location) {
+static const char* sourceFile(const std::source_location& location) {
 	const char* slash = std::strrchr(location.file_name(), '/');
 	return slash ? slash + 1 : location.file_name();
 }
@@ -65,7 +65,7 @@ std::string writtenScene(const std::string& name, const std::string& text) {
 	return path;
 }
 
-ViewerOptions testViewerOptions(const std::string& path, const std::vector<std::string>& flags) {
+static ViewerOptions testViewerOptions(const std::string& path, const std::vector<std::string>& flags) {
 	std::vector<std::string> words = { "kodanuki_view_tests", path, "--size", "320", "200", "--threads", "4", "--builders", "3", "--reserve", "256" };
 	words.insert(words.end(), flags.begin(), flags.end());
 	std::vector<char*> values;
@@ -88,7 +88,7 @@ ShownScene shownScene(const std::string& path, const std::vector<std::string>& f
 	};
 }
 
-void recordedTestFrame(ShownScene& shown, const TreeStep& step) {
+static void recordedTestFrame(ShownScene& shown, const TreeStep& step) {
 	SceneView& view = *shown.view;
 	const std::lock_guard drawing(view.link->drawing);
 	const VkCommandBuffer commands = begunCommands(view.device);
@@ -97,7 +97,7 @@ void recordedTestFrame(ShownScene& shown, const TreeStep& step) {
 	submitAndWait(view.device, plainSubmission());
 }
 
-void settledTestFrame(ShownScene& shown, const TreeStep& step) {
+static void settledTestFrame(ShownScene& shown, const TreeStep& step) {
 	for (int round = 0; round < mostTestRounds; ++round) {
 		steppedTree(*shown.view, step);
 		recordedTestFrame(shown, step);
@@ -166,7 +166,7 @@ Difference differenceOf(const Image& a, const Image& b, int threshold) {
 	return difference;
 }
 
-double linearShare(double share) {
+static double linearShare(double share) {
 	return share <= 0.04045 ? share / 12.92 : std::pow((share + 0.055) / 1.055, 2.4);
 }
 
@@ -188,7 +188,7 @@ struct ViewStage {
 	void (*run)();
 };
 
-std::vector<ViewStage> everyViewStage() {
+static std::vector<ViewStage> everyViewStage() {
 	return {
 		{ "asks", checkAsks },
 		{ "settle", checkSettling },
@@ -199,7 +199,7 @@ std::vector<ViewStage> everyViewStage() {
 	};
 }
 
-bool viewStageNamed(const std::vector<std::string>& names, const std::string& name) {
+static bool viewStageNamed(const std::vector<std::string>& names, const std::string& name) {
 	return names.empty() || std::find(names.begin(), names.end(), name) != names.end();
 }
 

@@ -23,11 +23,11 @@ constexpr double halfWidth  = 0.5 + slabReach;
 using Line     = std::array<double*, 3>;
 using LineStep = void (*)(const Line&);
 
-float halved(double value) {
+static float halved(double value) {
 	return float(std::float16_t(value));
 }
 
-float halvedUp(double value) {
+static float halvedUp(double value) {
 	const std::float16_t held = std::float16_t(value);
 	if (double(held) >= value) {
 		return float(held);
@@ -35,7 +35,7 @@ float halvedUp(double value) {
 	return float(std::nextafter(held, std::numeric_limits<std::float16_t>::infinity()));
 }
 
-Slab neverSlab() {
+static Slab neverSlab() {
 	return Slab {
 		.slope  = { 0, 0, 0 },
 		.offset = 0,
@@ -43,7 +43,7 @@ Slab neverSlab() {
 	};
 }
 
-std::array<int, 3> slabGridIndex(int axis, int step, int first, int second) {
+static std::array<int, 3> slabGridIndex(int axis, int step, int first, int second) {
 	switch (axis) {
 		case 0: return { step, first, second };
 		case 1: return { first, step, second };
@@ -51,15 +51,15 @@ std::array<int, 3> slabGridIndex(int axis, int step, int first, int second) {
 	}
 }
 
-double& slabTermAt(Triquadratic& polynomial, const std::array<int, 3>& at) {
+static double& slabTermAt(Triquadratic& polynomial, const std::array<int, 3>& at) {
 	return polynomial.terms[std::size_t(at[0])][std::size_t(at[1])][std::size_t(at[2])];
 }
 
-Line slabGridLine(Triquadratic& polynomial, int axis, int first, int second) {
+static Line slabGridLine(Triquadratic& polynomial, int axis, int first, int second) {
 	return { &slabTermAt(polynomial, slabGridIndex(axis, 0, first, second)), &slabTermAt(polynomial, slabGridIndex(axis, 1, first, second)), &slabTermAt(polynomial, slabGridIndex(axis, 2, first, second)) };
 }
 
-void widenedLine(const Line& line) {
+static void widenedLine(const Line& line) {
 	const double start = -slabReach;
 	const double span  = 1 + 2 * slabReach;
 	const double a0    = *line[0];
@@ -70,7 +70,7 @@ void widenedLine(const Line& line) {
 	*line[2]           = a2 * span * span;
 }
 
-Triquadratic alongEveryLine(const Triquadratic& polynomial, LineStep step) {
+static Triquadratic alongEveryLine(const Triquadratic& polynomial, LineStep step) {
 	Triquadratic result = polynomial;
 	for (int axis = 0; axis < 3; ++axis) {
 		for (int first = 0; first < 3; ++first) {
@@ -82,7 +82,7 @@ Triquadratic alongEveryLine(const Triquadratic& polynomial, LineStep step) {
 	return result;
 }
 
-double triquadraticSize(const Triquadratic& polynomial) {
+static double triquadraticSize(const Triquadratic& polynomial) {
 	double size = 0;
 	for (const auto& plane : polynomial.terms) {
 		for (const auto& row : plane) {
@@ -94,15 +94,15 @@ double triquadraticSize(const Triquadratic& polynomial) {
 	return size;
 }
 
-double unitScale(double size) {
+static double unitScale(double size) {
 	return std::ldexp(1.0, -std::ilogb(size) - 1);
 }
 
-bool usableSize(double size) {
+static bool usableSize(double size) {
 	return size > 0 && std::isfinite(size);
 }
 
-Triquadratic scaledTriquadratic(const Triquadratic& polynomial, double factor) {
+static Triquadratic scaledTriquadratic(const Triquadratic& polynomial, double factor) {
 	Triquadratic scaled = polynomial;
 	for (auto& plane : scaled.terms) {
 		for (auto& row : plane) {
@@ -114,11 +114,11 @@ Triquadratic scaledTriquadratic(const Triquadratic& polynomial, double factor) {
 	return scaled;
 }
 
-double termPower(int power) {
+static double termPower(int power) {
 	return power == 0 ? 1.0 : (power == 1 ? middle : middle * middle);
 }
 
-double termSlope(const Triquadratic& polynomial, const std::array<int, 3>& power, int axis) {
+static double termSlope(const Triquadratic& polynomial, const std::array<int, 3>& power, int axis) {
 	const int along = power[std::size_t(axis)];
 	if (along == 0) {
 		return 0;
@@ -130,7 +130,7 @@ double termSlope(const Triquadratic& polynomial, const std::array<int, 3>& power
 	return term;
 }
 
-double middleSlope(const Triquadratic& polynomial, int axis) {
+static double middleSlope(const Triquadratic& polynomial, int axis) {
 	double slope = 0;
 	for (int i = 0; i < 3; ++i) {
 		for (int j = 0; j < 3; ++j) {
@@ -142,11 +142,11 @@ double middleSlope(const Triquadratic& polynomial, int axis) {
 	return slope;
 }
 
-bool finiteSlopes(const Slab& slab) {
+static bool finiteSlopes(const Slab& slab) {
 	return std::isfinite(slab.slope[0]) && std::isfinite(slab.slope[1]) && std::isfinite(slab.slope[2]);
 }
 
-Slab heldSlab(const Slab& sloped, const math::Interval& range) {
+static Slab heldSlab(const Slab& sloped, const math::Interval& range) {
 	const double offset = 0.5 * (range.lower + range.upper);
 	Slab slab           = sloped;
 	slab.offset         = halved(offset);
@@ -155,7 +155,7 @@ Slab heldSlab(const Slab& sloped, const math::Interval& range) {
 	return std::isfinite(slab.offset) && finiteSlopes(slab) ? slab : neverSlab();
 }
 
-Slab triquadraticSlab(const Triquadratic& face) {
+static Slab triquadraticSlab(const Triquadratic& face) {
 	const double size = triquadraticSize(face);
 	if (!usableSize(size)) {
 		return neverSlab();
@@ -193,14 +193,14 @@ Slab quadricSlab(const float* face) {
 	return triquadraticSlab(polynomial);
 }
 
-math::Interval pointInterval(double value) {
+static math::Interval pointInterval(double value) {
 	return math::Interval {
 		.lower = value,
 		.upper = value,
 	};
 }
 
-math::IntervalHyperDual ringFrame(const float* face, const math::Interval& span, int k) {
+static math::IntervalHyperDual ringFrame(const float* face, const math::Interval& span, int k) {
 	math::IntervalHyperDual v = math::constantAs<math::IntervalHyperDual>(double(face[k]));
 	for (int axis = 0; axis < 3; ++axis) {
 		v = v + math::constantAs<math::IntervalHyperDual>(double(face[3 + 3 * axis + k])) * math::coordinateOver(span, axis);
@@ -208,7 +208,7 @@ math::IntervalHyperDual ringFrame(const float* face, const math::Interval& span,
 	return v;
 }
 
-math::IntervalHyperDual ringOver(const float* face, const math::Interval& span) {
+static math::IntervalHyperDual ringOver(const float* face, const math::Interval& span) {
 	const math::IntervalHyperDual x = ringFrame(face, span, 0);
 	const math::IntervalHyperDual y = ringFrame(face, span, 1);
 	const math::IntervalHyperDual z = ringFrame(face, span, 2);
@@ -219,7 +219,7 @@ math::IntervalHyperDual ringOver(const float* face, const math::Interval& span) 
 	return minor < 0 ? -t : t;
 }
 
-double ringSize(const float* face) {
+static double ringSize(const float* face) {
 	double reach = 0;
 	for (int k = 0; k < 3; ++k) {
 		double coordinate = std::abs(double(face[k]));
@@ -234,7 +234,7 @@ double ringSize(const float* face) {
 	return square * square + 32 * major * major * reach * reach;
 }
 
-math::Interval curvedRest(const math::IntervalHyperDual& over) {
+static math::Interval curvedRest(const math::IntervalHyperDual& over) {
 	const math::Interval square = {
 		.lower = 0,
 		.upper = halfWidth * halfWidth,
@@ -285,7 +285,7 @@ Slab ringSlab(const float* face) {
 	return heldSlab(sloped, range + pointInterval(scale) * curvedRest(over));
 }
 
-std::uint32_t halvesWord(float low, float high) {
+static std::uint32_t halvesWord(float low, float high) {
 	const std::uint16_t a = std::bit_cast<std::uint16_t>(std::float16_t(low));
 	const std::uint16_t b = std::bit_cast<std::uint16_t>(std::float16_t(high));
 	return std::uint32_t(a) | (std::uint32_t(b) << 16);
@@ -295,11 +295,11 @@ std::array<std::uint32_t, 3> slabWords(const Slab& slab) {
 	return { halvesWord(slab.slope[0], slab.slope[1]), halvesWord(slab.slope[2], slab.offset), halvesWord(slab.stray, 0) };
 }
 
-float wordHalf(std::uint32_t word, int half) {
+static float wordHalf(std::uint32_t word, int half) {
 	return float(std::bit_cast<std::float16_t>(std::uint16_t(word >> (16 * half))));
 }
 
-Slab readSlab(const std::uint32_t* words) {
+static Slab readSlab(const std::uint32_t* words) {
 	return Slab {
 		.slope  = { wordHalf(words[0], 0), wordHalf(words[0], 1), wordHalf(words[1], 0) },
 		.offset = wordHalf(words[1], 1),
@@ -311,7 +311,7 @@ constexpr float slabWindow = 2e-4f;
 constexpr float floatError = 1e-5f;
 constexpr float heldReach  = float(slabReach / 2);
 
-float legScale(const float* base, const float* rate) {
+static float legScale(const float* base, const float* rate) {
 	float scale = 1;
 	for (int axis = 0; axis < 3; ++axis) {
 		scale = std::max(scale, std::abs(base[axis]) + std::abs(rate[axis]) * (1 + slabWindow));
@@ -319,7 +319,7 @@ float legScale(const float* base, const float* rate) {
 	return scale;
 }
 
-bool withinReach(const float* u) {
+static bool withinReach(const float* u) {
 	bool within = true;
 	for (int axis = 0; axis < 3; ++axis) {
 		within = within && u[axis] >= -heldReach && u[axis] <= 1 + heldReach;
@@ -355,7 +355,7 @@ SlabLeg unheldSlabLeg() {
 	};
 }
 
-float planeAt(const Slab& slab, const float* u) {
+static float planeAt(const Slab& slab, const float* u) {
 	return ((slab.slope[0] * u[0] + slab.slope[1] * u[1]) + slab.slope[2] * u[2]) + slab.offset;
 }
 
@@ -373,7 +373,7 @@ int slabSide(const SlabLeg& leg, const std::uint32_t* slab) {
 	return entry < -margin && leave < -margin ? -1 : 0;
 }
 
-Slab faceSlab(FaceKind kind, const std::uint32_t* words) {
+static Slab faceSlab(FaceKind kind, const std::uint32_t* words) {
 	const float* floats = reinterpret_cast<const float*>(words);
 	switch (kind) {
 		case FaceKind::Plane: return neverSlab();
@@ -385,12 +385,12 @@ Slab faceSlab(FaceKind kind, const std::uint32_t* words) {
 	return neverSlab();
 }
 
-bool hasCurvedFace(const RunHeader& header) {
+static bool hasCurvedFace(const RunHeader& header) {
 	const std::uint32_t every = (1u << header.count) - 1;
 	return ((header.patches | ~header.planes) & every) != 0;
 }
 
-std::vector<std::uint32_t> slabbedRun(const std::uint32_t* run) {
+static std::vector<std::uint32_t> slabbedRun(const std::uint32_t* run) {
 	const RunHeader header                   = runHeader(run[0]);
 	const std::vector<std::uint32_t> offsets = faceOffsets(run);
 	if (header.slabbed || !hasCurvedFace(header)) {

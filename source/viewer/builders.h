@@ -239,17 +239,6 @@ void waitForBuilding(Link& link);
 void resumeBuilders(Link& link);
 
 /**
- * Return whether a node a frame asked for is still to be built: an
- * unbuilt node (or, for a sharp ray, a loose one) that its parent's
- * branch slot or the root still names.
- *
- * @param link The link.
- * @param node The node.
- * @param sharp Whether a sharp ray asked for it.
- */
-bool stillAsked(const Link& link, std::uint32_t node, bool sharp);
-
-/**
  * Return whether a node is built: loose, fine or forwarded. Its state
  * is read as the builders publish it.
  *

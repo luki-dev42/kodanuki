@@ -46,20 +46,20 @@ Spectrum4 collapsedToHero(const Spectrum4& throughput) {
 	return { { throughput.values[0] * spectrumLanes, 0, 0, 0 } };
 }
 
-double smoothRise(double nanometres, double lower, double upper) {
+static double smoothRise(double nanometres, double lower, double upper) {
 	const double blend = std::clamp((nanometres - lower) / (upper - lower), 0.0, 1.0);
 	return blend * blend * (3 - 2 * blend);
 }
 
-double basisRed(double nanometres) {
+static double basisRed(double nanometres) {
 	return smoothRise(nanometres, greenRedLower, greenRedUpper);
 }
 
-double basisBlue(double nanometres) {
+static double basisBlue(double nanometres) {
 	return 1 - smoothRise(nanometres, blueGreenLower, blueGreenUpper);
 }
 
-double basisGreen(double nanometres) {
+static double basisGreen(double nanometres) {
 	return (1 - basisBlue(nanometres)) * (1 - basisRed(nanometres));
 }
 

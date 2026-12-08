@@ -237,16 +237,6 @@ std::vector<math::Interval> intervalsOver(const Program& program, const Box& box
 Cut cutProgram(const Program& program, const Box& box);
 
 /**
- * Return the interval of every step of a program over a box, the first
- * ones known from a program that shares them.
- *
- * @param program The program.
- * @param box The box.
- * @param known The intervals of the steps it shares.
- */
-std::vector<math::Interval> intervalsAfter(const Program& program, const Box& box, const KnownSteps& known);
-
-/**
  * Cut a program by the intervals of its steps over a box, returning no
  * program where the box is empty.
  *
@@ -254,14 +244,6 @@ std::vector<math::Interval> intervalsAfter(const Program& program, const Box& bo
  * @param intervals The interval of each of its steps over the box.
  */
 Cut occupiedCutBy(const Program& program, const std::vector<math::Interval>& intervals);
-
-/**
- * Cut a program to a box, returning no program where the box is empty.
- *
- * @param program The program.
- * @param box The box.
- */
-Cut occupiedCut(const Program& program, const Box& box);
 
 /**
  * Cut a program by the intervals of its steps, as occupiedCutBy does,

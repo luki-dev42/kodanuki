@@ -229,17 +229,6 @@ RuleState steppedRules(const PathRules& rules, const RuleStep& step);
 RuleState lightSteppedRules(const PathRules& rules, const RuleStep& step);
 
 /**
- * Return the bits at a light path's first vertex for the whole path an
- * eye path's vertex makes by connecting to it: the light path's run
- * where it holds a vertex that is not sharp, else the eye's run carried
- * over the sharp vertices of the light path.
- *
- * @param eye The bits at the eye path's vertex.
- * @param light The light path's state.
- */
-std::uint8_t connectedBits(std::uint8_t eye, const RuleState& light);
-
-/**
  * Return whether a light may end a path.
  *
  * A caustic ends where the vertex next to the light is sharp after one

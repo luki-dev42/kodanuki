@@ -23,13 +23,13 @@ struct ReadLine {
 	Value fields;
 };
 
-const Value* fieldNamed(const Value& record, const std::string& name) {
+static const Value* fieldNamed(const Value& record, const std::string& name) {
 	const std::vector<std::string>& names = recordFields(record);
 	const auto found                      = std::find(names.begin(), names.end(), name);
 	return found == names.end() ? nullptr : &record.items[std::size_t(found - names.begin())];
 }
 
-Value otherFields(const Value& record) {
+static Value otherFields(const Value& record) {
 	std::vector<std::string> names;
 	std::vector<Value> items;
 	for (std::size_t i = 0; i < record.items.size(); ++i) {
@@ -41,7 +41,7 @@ Value otherFields(const Value& record) {
 	return recordValue(names, items);
 }
 
-std::vector<double> waypoint(const Value& point, const Location& location) {
+static std::vector<double> waypoint(const Value& point, const Location& location) {
 	const bool listed = point.kind == ValueKind::List && (point.items.size() == 2 || point.items.size() == 3);
 	if (!listed) {
 		fail(location, "a line's points are [x, y] or [x, y, z]");
@@ -62,7 +62,7 @@ std::vector<double> waypoint(const Value& point, const Location& location) {
 	return numbers;
 }
 
-std::vector<std::vector<double>> waypoints(const Value& points, const Location& location) {
+static std::vector<std::vector<double>> waypoints(const Value& points, const Location& location) {
 	if (points.kind != ValueKind::List || points.items.size() < 2) {
 		fail(location, "a line has 2 points or more");
 		return {};
@@ -81,7 +81,7 @@ std::vector<std::vector<double>> waypoints(const Value& points, const Location& 
 	return read;
 }
 
-ReadLine readLine(const Value& line, bool records, const Location& location) {
+static ReadLine readLine(const Value& line, bool records, const Location& location) {
 	if ((line.kind == ValueKind::Record) != records) {
 		fail(location, "a network's lines are all lists of points or all records with points");
 		return {};
@@ -97,7 +97,7 @@ ReadLine readLine(const Value& line, bool records, const Location& location) {
 	};
 }
 
-bool sameDimensions(const std::vector<ReadLine>& lines) {
+static bool sameDimensions(const std::vector<ReadLine>& lines) {
 	for (const ReadLine& line : lines) {
 		for (const std::vector<double>& point : line.points) {
 			if (point.size() != lines[0].points[0].size()) {
@@ -108,7 +108,7 @@ bool sameDimensions(const std::vector<ReadLine>& lines) {
 	return true;
 }
 
-std::vector<ReadLine> readLines(const NetworkSource& source) {
+static std::vector<ReadLine> readLines(const NetworkSource& source) {
 	if (source.lines.kind != ValueKind::List || source.lines.items.empty()) {
 		fail(source.location, "network takes a list of lines and a spacing");
 		return {};
@@ -128,7 +128,7 @@ std::vector<ReadLine> readLines(const NetworkSource& source) {
 	return lines;
 }
 
-double gap(const std::vector<double>& a, const std::vector<double>& b) {
+static double gap(const std::vector<double>& a, const std::vector<double>& b) {
 	double sum = 0;
 	for (std::size_t i = 0; i < a.size(); ++i) {
 		sum += (b[i] - a[i]) * (b[i] - a[i]);
@@ -136,7 +136,7 @@ double gap(const std::vector<double>& a, const std::vector<double>& b) {
 	return std::sqrt(sum);
 }
 
-std::vector<TimedStop> chordStops(const std::vector<std::vector<double>>& points) {
+static std::vector<TimedStop> chordStops(const std::vector<std::vector<double>>& points) {
 	std::vector<TimedStop> stops;
 	double time = 0;
 	for (std::size_t i = 0; i < points.size(); ++i) {
@@ -152,15 +152,15 @@ std::vector<TimedStop> chordStops(const std::vector<std::vector<double>>& points
 	return stops;
 }
 
-math::Vector vectorOf(const std::vector<double>& values) {
+static math::Vector vectorOf(const std::vector<double>& values) {
 	return math::Vector { values[0], values[1], values.size() == 3 ? values[2] : 0 };
 }
 
-std::size_t pieceCount(double length, double spacing) {
+static std::size_t pieceCount(double length, double spacing) {
 	return std::max<std::size_t>(1, std::size_t(std::llround(length / spacing)));
 }
 
-std::vector<math::Vector> resampledLine(const std::vector<std::vector<double>>& points, double spacing) {
+static std::vector<math::Vector> resampledLine(const std::vector<std::vector<double>>& points, double spacing) {
 	const std::vector<TimedStop> stops = chordStops(points);
 	std::vector<math::Vector> resampled;
 	for (std::size_t at = 0; at + 1 < stops.size(); ++at) {
@@ -174,7 +174,7 @@ std::vector<math::Vector> resampledLine(const std::vector<std::vector<double>>& 
 	return resampled;
 }
 
-void appendSegments(std::vector<NetworkSegment>& segments, const std::vector<math::Vector>& points, std::uint32_t line) {
+static void appendSegments(std::vector<NetworkSegment>& segments, const std::vector<math::Vector>& points, std::uint32_t line) {
 	double along = 0;
 	for (std::size_t i = 0; i + 1 < points.size(); ++i) {
 		const double length = math::length(points[i + 1] - points[i]);
@@ -194,14 +194,14 @@ void appendSegments(std::vector<NetworkSegment>& segments, const std::vector<mat
 	}
 }
 
-NetworkBox segmentBox(const NetworkSegment& segment) {
+static NetworkBox segmentBox(const NetworkSegment& segment) {
 	return NetworkBox {
 		.lower = { std::min(segment.a.x, segment.b.x), std::min(segment.a.y, segment.b.y) },
 		.upper = { std::max(segment.a.x, segment.b.x), std::max(segment.a.y, segment.b.y) },
 	};
 }
 
-NetworkBox segmentsExtent(const std::vector<NetworkSegment>& segments) {
+static NetworkBox segmentsExtent(const std::vector<NetworkSegment>& segments) {
 	NetworkBox extent = segmentBox(segments[0]);
 	for (const NetworkSegment& segment : segments) {
 		const NetworkBox box = segmentBox(segment);
@@ -213,18 +213,18 @@ NetworkBox segmentsExtent(const std::vector<NetworkSegment>& segments) {
 	return extent;
 }
 
-double cellSize(const NetworkBox& extent, double spacing, std::size_t segments) {
+static double cellSize(const NetworkBox& extent, double spacing, std::size_t segments) {
 	const double area  = (extent.upper[0] - extent.lower[0]) * (extent.upper[1] - extent.lower[1]);
 	const double cells = 4.0 * double(segments) + 16;
 	return std::max(4 * spacing, std::sqrt(area / cells));
 }
 
-std::int64_t cellIndex(const NetworkGrid& grid, double x, int axis) {
+static std::int64_t cellIndex(const NetworkGrid& grid, double x, int axis) {
 	const double cells = std::clamp((x - grid.origin[axis]) / grid.cell, -1e12, 1e12);
 	return std::int64_t(std::floor(cells));
 }
 
-std::int64_t clampedCell(const NetworkGrid& grid, double x, int axis) {
+static std::int64_t clampedCell(const NetworkGrid& grid, double x, int axis) {
 	return std::clamp<std::int64_t>(cellIndex(grid, x, axis), 0, (axis == 0 ? grid.width : grid.height) - 1);
 }
 
@@ -233,18 +233,18 @@ struct NetworkSpan {
 	std::int64_t upper[2];
 };
 
-NetworkSpan cellSpan(const NetworkGrid& grid, const NetworkBox& box) {
+static NetworkSpan cellSpan(const NetworkGrid& grid, const NetworkBox& box) {
 	return NetworkSpan {
 		.lower = { clampedCell(grid, box.lower[0], 0), clampedCell(grid, box.lower[1], 1) },
 		.upper = { clampedCell(grid, box.upper[0], 0), clampedCell(grid, box.upper[1], 1) },
 	};
 }
 
-std::size_t cellOf(const NetworkGrid& grid, std::int64_t x, std::int64_t y) {
+static std::size_t cellOf(const NetworkGrid& grid, std::int64_t x, std::int64_t y) {
 	return std::size_t(y * grid.width + x);
 }
 
-void countSegments(NetworkGrid& grid, const std::vector<NetworkSegment>& segments) {
+static void countSegments(NetworkGrid& grid, const std::vector<NetworkSegment>& segments) {
 	for (const NetworkSegment& segment : segments) {
 		const NetworkSpan span = cellSpan(grid, segmentBox(segment));
 		for (std::int64_t y = span.lower[1]; y <= span.upper[1]; ++y) {
@@ -258,7 +258,7 @@ void countSegments(NetworkGrid& grid, const std::vector<NetworkSegment>& segment
 	}
 }
 
-void fillSegments(NetworkGrid& grid, const std::vector<NetworkSegment>& segments) {
+static void fillSegments(NetworkGrid& grid, const std::vector<NetworkSegment>& segments) {
 	std::vector<std::uint32_t> next(grid.starts.begin(), grid.starts.end() - 1);
 	grid.members.resize(grid.starts.back());
 	for (std::uint32_t i = 0; i < segments.size(); ++i) {
@@ -271,7 +271,7 @@ void fillSegments(NetworkGrid& grid, const std::vector<NetworkSegment>& segments
 	}
 }
 
-NetworkGrid segmentGrid(const std::vector<NetworkSegment>& segments, double spacing) {
+static NetworkGrid segmentGrid(const std::vector<NetworkSegment>& segments, double spacing) {
 	const NetworkBox extent = segmentsExtent(segments);
 	const double cell       = cellSize(extent, spacing, segments.size());
 	const std::int64_t wide = std::int64_t(std::floor((extent.upper[0] - extent.lower[0]) / cell)) + 1;
@@ -316,7 +316,7 @@ std::shared_ptr<const Network> builtNetwork(const NetworkSource& source) {
 	return std::make_shared<const Network>(std::move(network));
 }
 
-NetworkHit segmentHit(const NetworkSegment& segment, const NetworkQuery& query) {
+static NetworkHit segmentHit(const NetworkSegment& segment, const NetworkQuery& query) {
 	const double dx     = segment.b.x - segment.a.x;
 	const double dy     = segment.b.y - segment.a.y;
 	const double square = dx * dx + dy * dy;
@@ -328,11 +328,11 @@ NetworkHit segmentHit(const NetworkSegment& segment, const NetworkQuery& query) 
 	};
 }
 
-bool closer(const NetworkHit& a, const NetworkHit& b) {
+static bool closer(const NetworkHit& a, const NetworkHit& b) {
 	return a.distance < b.distance || (a.distance == b.distance && a.segment < b.segment);
 }
 
-NetworkHit noHit(double distance) {
+static NetworkHit noHit(double distance) {
 	return NetworkHit {
 		.segment  = noSegment,
 		.distance = distance,
@@ -345,7 +345,7 @@ struct RingCell {
 	std::int64_t y;
 };
 
-NetworkHit cellHit(const Network& network, const NetworkQuery& query, const RingCell& cell) {
+static NetworkHit cellHit(const Network& network, const NetworkQuery& query, const RingCell& cell) {
 	const std::size_t index = cellOf(network.grid, cell.x, cell.y);
 	NetworkHit best         = noHit(std::numeric_limits<double>::infinity());
 	for (std::uint32_t i = network.grid.starts[index]; i < network.grid.starts[index + 1]; ++i) {
@@ -356,7 +356,7 @@ NetworkHit cellHit(const Network& network, const NetworkQuery& query, const Ring
 	return best;
 }
 
-bool inGrid(const NetworkGrid& grid, const RingCell& cell) {
+static bool inGrid(const NetworkGrid& grid, const RingCell& cell) {
 	return cell.x >= 0 && cell.x < grid.width && cell.y >= 0 && cell.y < grid.height;
 }
 
@@ -372,7 +372,7 @@ struct RingRow {
 	bool edge;
 };
 
-NetworkHit rowHit(const Network& network, const NetworkQuery& query, const RingRow& row) {
+static NetworkHit rowHit(const Network& network, const NetworkQuery& query, const RingRow& row) {
 	const std::int64_t step  = row.edge ? 1 : 2 * row.radius;
 	const std::int64_t first = row.edge ? std::max<std::int64_t>(row.centre - row.radius, 0) : row.centre - row.radius;
 	const std::int64_t last  = row.edge ? std::min(row.centre + row.radius, network.grid.width - 1) : row.centre + row.radius;
@@ -389,7 +389,7 @@ NetworkHit rowHit(const Network& network, const NetworkQuery& query, const RingR
 	return best;
 }
 
-NetworkHit ringHit(const Network& network, const NetworkQuery& query, const NetworkRing& ring) {
+static NetworkHit ringHit(const Network& network, const NetworkQuery& query, const NetworkRing& ring) {
 	const std::int64_t first = std::max<std::int64_t>(ring.centre.y - ring.radius, 0);
 	const std::int64_t last  = std::min(ring.centre.y + ring.radius, network.grid.height - 1);
 	NetworkHit best          = noHit(std::numeric_limits<double>::infinity());
@@ -407,15 +407,15 @@ NetworkHit ringHit(const Network& network, const NetworkQuery& query, const Netw
 	return best;
 }
 
-std::int64_t outside(std::int64_t at, std::int64_t count) {
+static std::int64_t outside(std::int64_t at, std::int64_t count) {
 	return std::max<std::int64_t>({ 0, -at, at - (count - 1) });
 }
 
-std::int64_t farthest(std::int64_t at, std::int64_t count) {
+static std::int64_t farthest(std::int64_t at, std::int64_t count) {
 	return std::max(std::abs(at), std::abs(at - (count - 1)));
 }
 
-NetworkHit nearestSegment(const Network& network, const NetworkQuery& query) {
+static NetworkHit nearestSegment(const Network& network, const NetworkQuery& query) {
 	const NetworkGrid& grid = network.grid;
 	const RingCell centre   = {
 		.x = cellIndex(grid, query.x, 0),
@@ -441,7 +441,7 @@ NetworkHit nearestSegment(const Network& network, const NetworkQuery& query) {
 	return best.distance <= query.reach ? best : noHit(query.reach);
 }
 
-bool slabRange(double start, double delta, const double bounds[2], double range[2]) {
+static bool slabRange(double start, double delta, const double bounds[2], double range[2]) {
 	if (delta == 0) {
 		return start >= bounds[0] && start <= bounds[1];
 	}
@@ -452,7 +452,7 @@ bool slabRange(double start, double delta, const double bounds[2], double range[
 	return range[0] <= range[1];
 }
 
-bool segmentMeetsBox(const NetworkSegment& segment, const NetworkBox& box) {
+static bool segmentMeetsBox(const NetworkSegment& segment, const NetworkBox& box) {
 	double range[2]    = { 0, 1 };
 	const double xs[2] = { box.lower[0], box.upper[0] };
 	const double ys[2] = { box.lower[1], box.upper[1] };
@@ -460,13 +460,13 @@ bool segmentMeetsBox(const NetworkSegment& segment, const NetworkBox& box) {
 	return alongX && slabRange(segment.a.y, segment.b.y - segment.a.y, ys, range);
 }
 
-bool boxMeetsGrid(const NetworkGrid& grid, const NetworkBox& box) {
+static bool boxMeetsGrid(const NetworkGrid& grid, const NetworkBox& box) {
 	const bool xs = cellIndex(grid, box.upper[0], 0) >= 0 && cellIndex(grid, box.lower[0], 0) < grid.width;
 	const bool ys = cellIndex(grid, box.upper[1], 1) >= 0 && cellIndex(grid, box.lower[1], 1) < grid.height;
 	return xs && ys;
 }
 
-std::vector<std::uint32_t> boxCandidates(const NetworkGrid& grid, const NetworkBox& box) {
+static std::vector<std::uint32_t> boxCandidates(const NetworkGrid& grid, const NetworkBox& box) {
 	const NetworkSpan span = cellSpan(grid, box);
 	std::vector<std::uint32_t> found;
 	for (std::int64_t y = span.lower[1]; y <= span.upper[1]; ++y) {
@@ -493,7 +493,7 @@ std::vector<std::uint32_t> segmentsWithin(const Network& network, const NetworkB
 	return met;
 }
 
-Value pointValue(const math::Vector& point, std::uint32_t dimensions) {
+static Value pointValue(const math::Vector& point, std::uint32_t dimensions) {
 	std::vector<Value> items = { numberValue(point.x), numberValue(point.y) };
 	if (dimensions == 3) {
 		items.push_back(numberValue(point.z));
@@ -501,7 +501,7 @@ Value pointValue(const math::Vector& point, std::uint32_t dimensions) {
 	return listValue(std::move(items));
 }
 
-Value nearestRecord(std::vector<Value> items) {
+static Value nearestRecord(std::vector<Value> items) {
 	static const std::vector<std::string> names = { "along", "at", "direction", "distance", "fields", "found", "line", "side" };
 	static const Value shaped                   = recordValue(names, std::vector<Value>(names.size(), numberValue(0)));
 	Value record                                = shaped;
@@ -509,13 +509,13 @@ Value nearestRecord(std::vector<Value> items) {
 	return record;
 }
 
-double sideOf(const NetworkSegment& segment, const math::Vector& at, const NetworkQuery& query) {
+static double sideOf(const NetworkSegment& segment, const math::Vector& at, const NetworkQuery& query) {
 	const double turn = (segment.b.x - segment.a.x) * (query.y - at.y) - (segment.b.y - segment.a.y) * (query.x - at.x);
 	return turn > 0 ? 1 : turn < 0 ? -1
 								   : 0;
 }
 
-Value missedValue(const Network& network, const NetworkQuery& query) {
+static Value missedValue(const Network& network, const NetworkQuery& query) {
 	const Value zero = pointValue(math::Vector { 0, 0, 0 }, network.dimensions);
 	return nearestRecord({ numberValue(0), zero, zero, numberValue(query.reach), recordValue({}, {}), numberValue(0), numberValue(-1), numberValue(0) });
 }
@@ -533,7 +533,7 @@ Value nearestValue(const Network& network, const NetworkQuery& query) {
 	return nearestRecord({ numberValue(along), pointValue(at, network.dimensions), direction, numberValue(hit.distance), network.fields[segment.line], numberValue(1), numberValue(segment.line), numberValue(sideOf(segment, at, query)) });
 }
 
-Value segmentRecord(const Network& network, std::uint32_t index) {
+static Value segmentRecord(const Network& network, std::uint32_t index) {
 	static const std::vector<std::string> names = { "a", "along", "b", "fields", "line" };
 	static const Value shaped                   = recordValue(names, std::vector<Value>(names.size(), numberValue(0)));
 	const NetworkSegment& segment               = network.segments[index];
@@ -550,11 +550,11 @@ Value withinValue(const Network& network, const NetworkBox& box) {
 	return listValue(std::move(items));
 }
 
-bool namedOnly(const Call& call, const std::string& name) {
+static bool namedOnly(const Call& call, const std::string& name) {
 	return call.arguments.named.empty() || (call.arguments.named.size() == 1 && call.arguments.named.contains(name));
 }
 
-double networkSpacing(const Call& call) {
+static double networkSpacing(const Call& call) {
 	const auto found = call.arguments.named.find("spacing");
 	return found == call.arguments.named.end() ? 8 : loadedNumber(found->second, call);
 }
@@ -576,13 +576,13 @@ Value madeNetwork(const Call& call) {
 	return network ? networkValue(network) : numberValue(0);
 }
 
-bool networkCall(const Call& call, std::size_t least, std::size_t most) {
+static bool networkCall(const Call& call, std::size_t least, std::size_t most) {
 	const std::vector<Value>& positional = call.arguments.positional;
 	const bool counted                   = positional.size() >= least && positional.size() <= most && call.arguments.named.empty();
 	return counted && positional[0].kind == ValueKind::Network;
 }
 
-std::vector<double> networkPoint(const Value& value, const Call& call) {
+static std::vector<double> networkPoint(const Value& value, const Call& call) {
 	if (value.kind != ValueKind::List || (value.items.size() != 2 && value.items.size() != 3)) {
 		return {};
 	}

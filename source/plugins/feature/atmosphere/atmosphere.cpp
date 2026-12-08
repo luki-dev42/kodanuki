@@ -39,43 +39,43 @@ struct ViewMarch {
 	double haze;
 };
 
-double tableWavelength(std::size_t colour) {
+static double tableWavelength(std::size_t colour) {
 	return shortestWavelength + (longestWavelength - shortestWavelength) * double(colour) / double(airColours - 1);
 }
 
-double airScattering(double nanometres) {
+static double airScattering(double nanometres) {
 	const double ratio = 440.0 / nanometres;
 	return 33.1e-3 * ratio * ratio * ratio * ratio;
 }
 
-double hazeScattering(double nanometres, double haze) {
+static double hazeScattering(double nanometres, double haze) {
 	return 0.004 * haze * haze * std::pow(550.0 / nanometres, 1.3);
 }
 
-double airPhase(double cosine) {
+static double airPhase(double cosine) {
 	return 3.0 / (16.0 * math::pi) * (1.0 + cosine * cosine);
 }
 
-double hazePhase(double cosine) {
+static double hazePhase(double cosine) {
 	const double squared     = hazeLean * hazeLean;
 	const double denominator = std::pow(1.0 + squared - 2.0 * hazeLean * cosine, 1.5);
 	return 3.0 / (8.0 * math::pi) * (1.0 - squared) * (1.0 + cosine * cosine) / ((2.0 + squared) * denominator);
 }
 
-double shellLeaving(const math::Vector& from, const math::Vector& direction, double radius) {
+static double shellLeaving(const math::Vector& from, const math::Vector& direction, double radius) {
 	const double along  = math::dot(from, direction);
 	const double inside = math::dot(from, from) - radius * radius;
 	return -along + std::sqrt(std::max(along * along - inside, 0.0));
 }
 
-bool groundAhead(const math::Vector& from, const math::Vector& direction) {
+static bool groundAhead(const math::Vector& from, const math::Vector& direction) {
 	const double along  = math::dot(from, direction);
 	const double inside = math::dot(from, from) - planetRadius * planetRadius;
 	const double under  = along * along - inside;
 	return under >= 0.0 && -along - std::sqrt(under) > 0.0;
 }
 
-AirDepth airDensityAt(const math::Vector& at) {
+static AirDepth airDensityAt(const math::Vector& at) {
 	const double height = std::max(math::length(at) - planetRadius, 0.0);
 	return AirDepth {
 		.air  = std::exp(-height / airScaleHeight),
@@ -83,7 +83,7 @@ AirDepth airDensityAt(const math::Vector& at) {
 	};
 }
 
-AirDepth sunwardDepth(const math::Vector& from, const math::Vector& sun) {
+static AirDepth sunwardDepth(const math::Vector& from, const math::Vector& sun) {
 	const double reach = shellLeaving(from, sun, airTop);
 
 	AirDepth depth = {
@@ -103,7 +103,7 @@ AirDepth sunwardDepth(const math::Vector& from, const math::Vector& sun) {
 	return depth;
 }
 
-void scatteredAt(const ViewMarch& march, const AirDepth& there, const AirDepth& crossed, double span, double* air, double* dust) {
+static void scatteredAt(const ViewMarch& march, const AirDepth& there, const AirDepth& crossed, double span, double* air, double* dust) {
 	for (std::size_t colour = 0; colour < airColours; ++colour) {
 		const double nanometres = tableWavelength(colour);
 		const double scattered  = hazeScattering(nanometres, march.haze);
@@ -113,7 +113,7 @@ void scatteredAt(const ViewMarch& march, const AirDepth& there, const AirDepth& 
 	}
 }
 
-void marchedView(const ViewMarch& march, double* air, double* dust) {
+static void marchedView(const ViewMarch& march, double* air, double* dust) {
 	const math::Vector eye = { 0.0, 0.0, planetRadius + eyeHeight };
 	const double reach     = shellLeaving(eye, march.view, airTop);
 
@@ -146,21 +146,21 @@ void marchedView(const ViewMarch& march, double* air, double* dust) {
 	}
 }
 
-math::Vector localView(double height, double bearing) {
+static math::Vector localView(double height, double bearing) {
 	const double level = std::cos(height);
 	return { level * std::cos(bearing), level * std::sin(bearing), std::sin(height) };
 }
 
-double rowHeight(std::size_t row) {
+static double rowHeight(std::size_t row) {
 	const double along = double(row) / double(airHeights - 1);
 	return 0.5 * math::pi * along * along;
 }
 
-double columnBearing(std::size_t column) {
+static double columnBearing(std::size_t column) {
 	return math::pi * double(column) / double(airBearings - 1);
 }
 
-AirPlace airPlaceOf(const Atmosphere& atmosphere, const math::Vector& direction) {
+static AirPlace airPlaceOf(const Atmosphere& atmosphere, const math::Vector& direction) {
 	const double rise    = std::clamp(math::dot(direction, atmosphere.up), -1.0, 1.0);
 	const double height  = std::asin(rise);
 	const double bearing = std::abs(std::atan2(math::dot(direction, atmosphere.aside), math::dot(direction, atmosphere.level)));
@@ -172,12 +172,12 @@ AirPlace airPlaceOf(const Atmosphere& atmosphere, const math::Vector& direction)
 	};
 }
 
-double share(double place, std::size_t low, int side) {
+static double share(double place, std::size_t low, int side) {
 	const double up = std::clamp(place - double(low), 0.0, 1.0);
 	return side != 0 ? up : 1.0 - up;
 }
 
-double airTableAt(const std::vector<double>& table, const AirPlace& place, double colour) {
+static double airTableAt(const std::vector<double>& table, const AirPlace& place, double colour) {
 	const std::size_t row    = std::min(std::size_t(place.row), airHeights - 2);
 	const std::size_t column = std::min(std::size_t(place.column), airBearings - 2);
 	const std::size_t low    = std::min(std::size_t(colour), airColours - 2);
@@ -193,11 +193,11 @@ double airTableAt(const std::vector<double>& table, const AirPlace& place, doubl
 	return held;
 }
 
-double skyTableAt(const Atmosphere& atmosphere, const AirPlace& place, double colour) {
+static double skyTableAt(const Atmosphere& atmosphere, const AirPlace& place, double colour) {
 	return airPhase(place.cosine) * airTableAt(atmosphere.air, place, colour) + hazePhase(place.cosine) * airTableAt(atmosphere.haze, place, colour);
 }
 
-SpectrumTable flatTable(double value) {
+static SpectrumTable flatTable(double value) {
 	SpectrumTable table = {
 		.values = {},
 	};
@@ -208,7 +208,7 @@ SpectrumTable flatTable(double value) {
 	return table;
 }
 
-Atmosphere noAtmosphere(const Lighting& lighting) {
+static Atmosphere noAtmosphere(const Lighting& lighting) {
 	return Atmosphere {
 		.present  = false,
 		.sunLight = std::uint32_t(lighting.lights.size()),
@@ -225,17 +225,17 @@ Atmosphere noAtmosphere(const Lighting& lighting) {
 	};
 }
 
-void levelFrame(Atmosphere& atmosphere) {
+static void levelFrame(Atmosphere& atmosphere) {
 	const math::Vector level = atmosphere.sun - atmosphere.up * math::dot(atmosphere.sun, atmosphere.up);
 	atmosphere.level         = math::length(level) < 1e-9 ? math::basisAround(atmosphere.up).tangent : math::normalized(level);
 	atmosphere.aside         = math::cross(atmosphere.up, atmosphere.level);
 }
 
-math::Vector localOf(const Atmosphere& atmosphere, const math::Vector& direction) {
+static math::Vector localOf(const Atmosphere& atmosphere, const math::Vector& direction) {
 	return { math::dot(direction, atmosphere.level), math::dot(direction, atmosphere.aside), math::dot(direction, atmosphere.up) };
 }
 
-void marchedTables(Atmosphere& atmosphere, double haze) {
+static void marchedTables(Atmosphere& atmosphere, double haze) {
 	atmosphere.air.assign(airHeights * airBearings * airColours, 0.0);
 	atmosphere.haze.assign(airHeights * airBearings * airColours, 0.0);
 	for (std::size_t row = 0; row < airHeights; ++row) {
@@ -253,7 +253,7 @@ void marchedTables(Atmosphere& atmosphere, double haze) {
 	}
 }
 
-SpectrumTable passedTable(const Atmosphere& atmosphere, double haze) {
+static SpectrumTable passedTable(const Atmosphere& atmosphere, double haze) {
 	const math::Vector eye  = { 0.0, 0.0, planetRadius + eyeHeight };
 	const math::Vector sun  = localOf(atmosphere, atmosphere.sun);
 	const AirDepth straight = sunwardDepth(eye, sun);
@@ -265,7 +265,7 @@ SpectrumTable passedTable(const Atmosphere& atmosphere, double haze) {
 	return passed;
 }
 
-SpectrumTable landingTable(const Atmosphere& atmosphere) {
+static SpectrumTable landingTable(const Atmosphere& atmosphere) {
 	SpectrumTable landing = flatTable(0);
 	for (int ring = 0; ring < landingRings; ++ring) {
 		const double rise  = (double(ring) + 0.5) / landingRings;

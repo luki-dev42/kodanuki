@@ -11,7 +11,7 @@ namespace kodanuki {
 
 using Point = std::array<double, 3>;
 
-const Program& mixedProgram(const Scene& scene) {
+static const Program& mixedProgram(const Scene& scene) {
 	return scene.programs.at(0);
 }
 
@@ -24,30 +24,30 @@ Inputs<T> inputsAt(const Scene& scene, const std::array<T, 3>& p) {
 	};
 }
 
-double valueAt(const Scene& scene, const Point& p) {
+static double valueAt(const Scene& scene, const Point& p) {
 	std::vector<double> registers;
 	return evaluate(mixedProgram(scene), inputsAt<double>(scene, p), registers);
 }
 
-Point shifted(const Point& p, int axis, double by) {
+static Point shifted(const Point& p, int axis, double by) {
 	Point q = p;
 	q[axis] += by;
 	return q;
 }
 
-math::Dual dualAt(const Scene& scene, const Point& p) {
+static math::Dual dualAt(const Scene& scene, const Point& p) {
 	std::vector<math::Dual> registers;
 	const std::array<math::Dual, 3> d = { math::coordinateAs<math::Dual>(p[0], 0), math::coordinateAs<math::Dual>(p[1], 1), math::coordinateAs<math::Dual>(p[2], 2) };
 	return evaluate(mixedProgram(scene), inputsAt<math::Dual>(scene, d), registers);
 }
 
-math::HyperDual hyperAt(const Scene& scene, const Point& p) {
+static math::HyperDual hyperAt(const Scene& scene, const Point& p) {
 	std::vector<math::HyperDual> registers;
 	const std::array<math::HyperDual, 3> d = { math::coordinateAs<math::HyperDual>(p[0], 0), math::coordinateAs<math::HyperDual>(p[1], 1), math::coordinateAs<math::HyperDual>(p[2], 2) };
 	return evaluate(mixedProgram(scene), inputsAt<math::HyperDual>(scene, d), registers);
 }
 
-void checkGradients(const Scene& scene, const Point& p) {
+static void checkGradients(const Scene& scene, const Point& p) {
 	const double h              = 1e-5;
 	const math::Dual dual       = dualAt(scene, p);
 	const math::HyperDual hyper = hyperAt(scene, p);
@@ -89,7 +89,7 @@ void checkGradients(const Scene& scene, const Point& p) {
 	}
 }
 
-math::Interval intervalOver(const Scene& scene, const Point& low, double size) {
+static math::Interval intervalOver(const Scene& scene, const Point& low, double size) {
 	std::vector<math::Interval> registers;
 	std::array<math::Interval, 3> box;
 	for (int i = 0; i < 3; ++i) {
@@ -101,7 +101,7 @@ math::Interval intervalOver(const Scene& scene, const Point& low, double size) {
 	return evaluate(mixedProgram(scene), inputsAt<math::Interval>(scene, box), registers);
 }
 
-void checkInterval(const Scene& scene, const Point& low, std::mt19937& random) {
+static void checkInterval(const Scene& scene, const Point& low, std::mt19937& random) {
 	const double size          = 0.3;
 	const math::Interval bound = intervalOver(scene, low, size);
 	std::uniform_real_distribution<double> unit(0, 1);
@@ -112,7 +112,7 @@ void checkInterval(const Scene& scene, const Point& low, std::mt19937& random) {
 	}
 }
 
-void checkZeroProducts() {
+static void checkZeroProducts() {
 	const Scene scene = sceneOrExit(writeScene("zero_products", R"(
 		surface pit(k) {
 			return max(abs(p.y) - 10, min(0.5 * abs(p.z) * pow(abs(p.x), 1.5), 0.3) - 0.01) * k;

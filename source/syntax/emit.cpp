@@ -21,21 +21,21 @@
 
 namespace kodanuki {
 
-std::uint32_t pushNode(Scene& scene, const Node& node) {
+static std::uint32_t pushNode(Scene& scene, const Node& node) {
 	scene.nodes.push_back(node);
 	return std::uint32_t(scene.nodes.size() - 1);
 }
 
-void sinkNode(Evaluator& evaluator, const Context& context, std::uint32_t node) {
+static void sinkNode(Evaluator& evaluator, const Context& context, std::uint32_t node) {
 	std::vector<std::uint32_t>& sink = context.sink ? *context.sink : evaluator.scene.objects;
 	sink.push_back(node);
 }
 
-std::uint32_t materialOf(Evaluator& evaluator, const Context& context) {
+static std::uint32_t materialOf(Evaluator& evaluator, const Context& context) {
 	return context.material < 0 ? defaultMaterial(evaluator) : std::uint32_t(context.material);
 }
 
-void emitLeaf(Evaluator& evaluator, const Pattern& pattern, const Context& context) {
+static void emitLeaf(Evaluator& evaluator, const Pattern& pattern, const Context& context) {
 	if (!pattern.stops.empty() || pattern.world) {
 		fail(pattern.location, "a ramp or world pattern is no shape");
 		return;
@@ -72,7 +72,7 @@ struct Group {
 	Location location;
 };
 
-std::vector<std::uint32_t> collectChildren(Evaluator& evaluator, const std::vector<Statement>& body, const Context& context) {
+static std::vector<std::uint32_t> collectChildren(Evaluator& evaluator, const std::vector<Statement>& body, const Context& context) {
 	std::vector<std::uint32_t> children;
 	Context inner = context;
 	inner.sink    = &children;
@@ -82,7 +82,7 @@ std::vector<std::uint32_t> collectChildren(Evaluator& evaluator, const std::vect
 	return children;
 }
 
-void emitGroup(Evaluator& evaluator, const Group& group, const Context& context) {
+static void emitGroup(Evaluator& evaluator, const Group& group, const Context& context) {
 	const std::vector<std::uint32_t> children = collectChildren(evaluator, group.body, context);
 	if (children.empty()) {
 		fail(group.location, "this emits no shape");
@@ -109,7 +109,7 @@ void expectBuilding(const Evaluator& evaluator, const Statement& statement) {
 	}
 }
 
-const Statement* findShape(const Evaluator& evaluator, const Expression& call) {
+static const Statement* findShape(const Evaluator& evaluator, const Expression& call) {
 	const auto found   = evaluator.definitions.find(call.text);
 	const bool isShape = found != evaluator.definitions.end() && found->second->kind == StatementKind::Shape;
 	return isShape ? found->second : nullptr;
@@ -120,9 +120,9 @@ struct ShapeCall {
 	const Expression& call;
 };
 
-void runShape(Evaluator& evaluator, const ShapeCall& shapeCall, const Context& context);
+static void runShape(Evaluator& evaluator, const ShapeCall& shapeCall, const Context& context);
 
-void runPrint(Evaluator& evaluator, const Expression& call) {
+static void runPrint(Evaluator& evaluator, const Expression& call) {
 	if (evaluator.compiler) {
 		fail(call.location, "a surface does not print");
 		return;
@@ -173,7 +173,7 @@ void runCall(Evaluator& evaluator, const Statement& statement, const Context& co
 	emitLeaf(evaluator, valuePattern(value), context);
 }
 
-void runShape(Evaluator& evaluator, const ShapeCall& shapeCall, const Context& context) {
+static void runShape(Evaluator& evaluator, const ShapeCall& shapeCall, const Context& context) {
 	Arguments arguments = evaluateArguments(evaluator, shapeCall.call);
 	std::vector<std::uint32_t> children;
 	Context inner = context;
@@ -203,7 +203,7 @@ void runShape(Evaluator& evaluator, const ShapeCall& shapeCall, const Context& c
 	sinkNode(evaluator, context, node);
 }
 
-Context modifiedBy(Evaluator& evaluator, const std::vector<Expression>& modifiers, const Context& context) {
+static Context modifiedBy(Evaluator& evaluator, const std::vector<Expression>& modifiers, const Context& context) {
 	Context inner = context;
 	for (const Expression& modifier : modifiers) {
 		inner = modified(evaluator, inner, modifier);
@@ -232,7 +232,7 @@ void runPlace(Evaluator& evaluator, const Statement& place, const Context& conte
 	emitGroup(evaluator, group, inner);
 }
 
-Join joinKind(JoinWord word) {
+static Join joinKind(JoinWord word) {
 	switch (word) {
 		case JoinWord::Merge: return Join::Merge;
 		case JoinWord::Cut: return Join::Cut;
@@ -240,7 +240,7 @@ Join joinKind(JoinWord word) {
 	}
 }
 
-int repeatCount(double count, const Location& location) {
+static int repeatCount(double count, const Location& location) {
 	if (!(count >= 1) || count != std::floor(count)) {
 		fail(location, "a repeat count is a whole number of one or more");
 		return 1;
@@ -248,7 +248,7 @@ int repeatCount(double count, const Location& location) {
 	return int(count);
 }
 
-Value namedArgument(const Arguments& arguments, const std::string& name, const Location& location) {
+static Value namedArgument(const Arguments& arguments, const std::string& name, const Location& location) {
 	if (!arguments.positional.empty() || arguments.named.size() != 2 || !arguments.named.contains(name)) {
 		fail(location, "repeat takes count and step");
 		return numberValue(1);
@@ -256,7 +256,7 @@ Value namedArgument(const Arguments& arguments, const std::string& name, const L
 	return arguments.named.at(name);
 }
 
-RepeatCall repeatCallOf(Evaluator& evaluator, const Expression& call, const Context& context) {
+static RepeatCall repeatCallOf(Evaluator& evaluator, const Expression& call, const Context& context) {
 	const Arguments arguments        = evaluateArguments(evaluator, call);
 	const std::vector<double> counts = vector3(namedArgument(arguments, "count", call.location), call.location);
 	const std::vector<double> step   = vector3(namedArgument(arguments, "step", call.location), call.location);
@@ -276,7 +276,7 @@ RepeatCall repeatCallOf(Evaluator& evaluator, const Expression& call, const Cont
 	return repeat;
 }
 
-std::uint32_t copiedNode(Evaluator& evaluator, std::uint32_t index, const double offset[3]) {
+static std::uint32_t copiedNode(Evaluator& evaluator, std::uint32_t index, const double offset[3]) {
 	Scene& scene    = evaluator.scene;
 	const Node node = scene.nodes[index];
 	if (node.join != Join::Leaf) {
@@ -297,13 +297,13 @@ std::uint32_t copiedNode(Evaluator& evaluator, std::uint32_t index, const double
 	return pushNode(scene, copy);
 }
 
-void copyOffset(const RepeatCall& call, const int at[3], double offset[3]) {
+static void copyOffset(const RepeatCall& call, const int at[3], double offset[3]) {
 	for (int row = 0; row < 3; ++row) {
 		offset[row] = call.steps[0][row] * at[0] + call.steps[1][row] * at[1] + call.steps[2][row] * at[2];
 	}
 }
 
-std::vector<std::uint32_t> repeatedCopies(Evaluator& evaluator, const RepeatCall& call, const std::vector<std::uint32_t>& first) {
+static std::vector<std::uint32_t> repeatedCopies(Evaluator& evaluator, const RepeatCall& call, const std::vector<std::uint32_t>& first) {
 	std::vector<std::uint32_t> copies = first;
 	for (int k = 0; k < call.counts[2]; ++k) {
 		for (int j = 0; j < call.counts[1]; ++j) {
@@ -323,7 +323,7 @@ std::vector<std::uint32_t> repeatedCopies(Evaluator& evaluator, const RepeatCall
 	return copies;
 }
 
-void sinkMerged(Evaluator& evaluator, const Context& context, const std::vector<std::uint32_t>& nodes) {
+static void sinkMerged(Evaluator& evaluator, const Context& context, const std::vector<std::uint32_t>& nodes) {
 	if (!context.sink || nodes.size() == 1) {
 		for (const std::uint32_t node : nodes) {
 			sinkNode(evaluator, context, node);
@@ -341,7 +341,7 @@ void sinkMerged(Evaluator& evaluator, const Context& context, const std::vector<
 	sinkNode(evaluator, context, pushNode(evaluator.scene, merged));
 }
 
-void emitRepeated(Evaluator& evaluator, const Repetition& repetition) {
+static void emitRepeated(Evaluator& evaluator, const Repetition& repetition) {
 	const std::vector<std::uint32_t> first = collectChildren(evaluator, repetition.block, repetition.context);
 	if (first.empty()) {
 		fail(repetition.call.location, "this emits no shape");
@@ -350,7 +350,7 @@ void emitRepeated(Evaluator& evaluator, const Repetition& repetition) {
 	sinkMerged(evaluator, repetition.context, repeatedCopies(evaluator, repetition.call, first));
 }
 
-void runRepeat(Evaluator& evaluator, const Statement& repeat, const Context& context) {
+static void runRepeat(Evaluator& evaluator, const Statement& repeat, const Context& context) {
 	const RepeatCall call = repeatCallOf(evaluator, repeat.expressions[0], context);
 
 	const Repetition repetition = {

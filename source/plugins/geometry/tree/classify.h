@@ -173,29 +173,6 @@ struct RunQuery {
 Plan classifyCell(const CellQuery& query);
 
 /**
- * Write a face run from a cell's derived faces.
- *
- * A proven face whose quadric has no second order terms is a plane,
- * any other proven face a quadric. A face that is not proven is fitted
- * with a patch face through its own program's nodes, which holds where
- * it strays within the tolerance. A run of one face that is inside
- * where its face is outside has the face turned over, so that it needs
- * no table.
- *
- * @param query The faces, the cell and the tolerance.
- */
-FaceRun facesRun(const RunQuery& query);
-
-/**
- * Write the face run of one patch over a whole cell: one patch face
- * and no table.
- *
- * @param fitted The patch.
- * @param tolerance How far the patch may stray.
- */
-FaceRun patchRun(const Fitted& fitted, double tolerance);
-
-/**
  * Return a surface leaf's run with the quadric faces folded into its
  * table that keep one sign over the whole cell.
  *

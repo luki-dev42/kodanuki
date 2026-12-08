@@ -14,16 +14,16 @@ const char* const viewerUsage = "usage: kodanuki_view [scene.sdf] [--size w h] [
 
 constexpr int treeThreads = 3;
 
-void exitWithUsage() {
+static void exitWithUsage() {
 	std::fputs(viewerUsage, stderr);
 	std::exit(1);
 }
 
-int defaultBuilders() {
+static int defaultBuilders() {
 	return std::max(1, int(std::thread::hardware_concurrency()) - treeThreads);
 }
 
-ViewerOptions defaultViewerOptions() {
+static ViewerOptions defaultViewerOptions() {
 	return ViewerOptions {
 		.scene      = "",
 		.headless   = false,
@@ -50,7 +50,7 @@ ViewerOptions defaultViewerOptions() {
 	};
 }
 
-std::string wordAfter(const CommandLine& arguments, int& i) {
+static std::string wordAfter(const CommandLine& arguments, int& i) {
 	if (i + 1 >= arguments.count) {
 		exitWithUsage();
 	}
@@ -58,7 +58,7 @@ std::string wordAfter(const CommandLine& arguments, int& i) {
 	return arguments.values[i];
 }
 
-double numberAfter(const CommandLine& arguments, int& i) {
+static double numberAfter(const CommandLine& arguments, int& i) {
 	const std::string word  = wordAfter(arguments, i);
 	double number           = 0;
 	const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), number);
@@ -68,7 +68,7 @@ double numberAfter(const CommandLine& arguments, int& i) {
 	return number;
 }
 
-std::uint32_t countAfter(const CommandLine& arguments, int& i) {
+static std::uint32_t countAfter(const CommandLine& arguments, int& i) {
 	const double number = numberAfter(arguments, i);
 	if (number < 1 || number != double(std::uint32_t(number))) {
 		exitWithUsage();
@@ -76,7 +76,7 @@ std::uint32_t countAfter(const CommandLine& arguments, int& i) {
 	return std::uint32_t(number);
 }
 
-FrameView viewAfter(const CommandLine& arguments, int& i) {
+static FrameView viewAfter(const CommandLine& arguments, int& i) {
 	const std::string word = wordAfter(arguments, i);
 	if (word != "shaded" && word != "steps" && word != "normals") {
 		exitWithUsage();
@@ -84,7 +84,7 @@ FrameView viewAfter(const CommandLine& arguments, int& i) {
 	return word == "steps" ? FrameView::Steps : (word == "normals" ? FrameView::Normals : FrameView::Shaded);
 }
 
-bool switchAfter(const CommandLine& arguments, int& i) {
+static bool switchAfter(const CommandLine& arguments, int& i) {
 	const std::string word = wordAfter(arguments, i);
 	if (word != "on" && word != "off") {
 		exitWithUsage();
@@ -92,7 +92,7 @@ bool switchAfter(const CommandLine& arguments, int& i) {
 	return word == "on";
 }
 
-bool readSwitch(ViewerOptions& options, const std::string& flag) {
+static bool readSwitch(ViewerOptions& options, const std::string& flag) {
 	if (flag == "--headless") {
 		options.headless = true;
 		return true;
@@ -112,7 +112,7 @@ bool readSwitch(ViewerOptions& options, const std::string& flag) {
 	return false;
 }
 
-bool readFrameValue(ViewerOptions& options, const CommandLine& arguments, int& i) {
+static bool readFrameValue(ViewerOptions& options, const CommandLine& arguments, int& i) {
 	const std::string flag = arguments.values[i];
 	if (flag == "--out") {
 		options.out = wordAfter(arguments, i);
@@ -138,7 +138,7 @@ bool readFrameValue(ViewerOptions& options, const CommandLine& arguments, int& i
 	return false;
 }
 
-bool readPassSwitch(ViewerOptions& options, const CommandLine& arguments, int& i) {
+static bool readPassSwitch(ViewerOptions& options, const CommandLine& arguments, int& i) {
 	const std::string flag = arguments.values[i];
 	if (flag == "--shadows") {
 		options.shadows = switchAfter(arguments, i);
@@ -159,7 +159,7 @@ bool readPassSwitch(ViewerOptions& options, const CommandLine& arguments, int& i
 	return false;
 }
 
-bool readSceneValue(ViewerOptions& options, const CommandLine& arguments, int& i) {
+static bool readSceneValue(ViewerOptions& options, const CommandLine& arguments, int& i) {
 	const std::string flag = arguments.values[i];
 	if (flag == "--time") {
 		options.time = numberAfter(arguments, i);
@@ -192,7 +192,7 @@ bool readSceneValue(ViewerOptions& options, const CommandLine& arguments, int& i
 	return false;
 }
 
-void readViewerArgument(ViewerOptions& options, const CommandLine& arguments, int& i) {
+static void readViewerArgument(ViewerOptions& options, const CommandLine& arguments, int& i) {
 	const std::string word = arguments.values[i];
 	if (readSwitch(options, word) || readFrameValue(options, arguments, i) || readPassSwitch(options, arguments, i) || readSceneValue(options, arguments, i)) {
 		return;

@@ -47,38 +47,38 @@ struct Layer {
 	double weight;
 };
 
-double eased(double place) {
+static double eased(double place) {
 	const double held = std::clamp(place, 0.0, 1.0);
 	return held * held * (3.0 - 2.0 * held);
 }
 
-double faded(double reach, double soft) {
+static double faded(double reach, double soft) {
 	if (!(soft > 0.0)) {
 		return reach >= 0.0 ? 1.0 : 0.0;
 	}
 	return eased(reach / soft + 0.5);
 }
 
-double hashedUnit(std::uint64_t value) {
+static double hashedUnit(std::uint64_t value) {
 	return math::unitOf(math::mixedBits(value));
 }
 
-double grainCorner(std::int64_t x, std::int64_t y, std::int64_t z) {
+static double grainCorner(std::int64_t x, std::int64_t y, std::int64_t z) {
 	const std::uint64_t key = math::mixedBits(std::uint64_t(x)) ^ math::mixedBits(std::uint64_t(y) + 0x51ULL) ^ math::mixedBits(std::uint64_t(z) + 0xA3ULL);
 	return hashedUnit(key);
 }
 
-double grainRow(const GrainCell& cell, std::int64_t row, std::int64_t layer) {
+static double grainRow(const GrainCell& cell, std::int64_t row, std::int64_t layer) {
 	const double low = grainCorner(cell.at[0], row, layer);
 	return low + (grainCorner(cell.at[0] + 1, row, layer) - low) * cell.along[0];
 }
 
-double grainPlane(const GrainCell& cell, std::int64_t layer) {
+static double grainPlane(const GrainCell& cell, std::int64_t layer) {
 	const double low = grainRow(cell, cell.at[1], layer);
 	return low + (grainRow(cell, cell.at[1] + 1, layer) - low) * cell.along[1];
 }
 
-double grainAt(const math::Vector& place) {
+static double grainAt(const math::Vector& place) {
 	const double floors[3] = { std::floor(place.x), std::floor(place.y), std::floor(place.z) };
 
 	const GrainCell cell = {
@@ -90,32 +90,32 @@ double grainAt(const math::Vector& place) {
 	return low + (grainPlane(cell, cell.at[2] + 1) - low) * cell.along[2];
 }
 
-double dithered(const math::Vector& place) {
+static double dithered(const math::Vector& place) {
 	const std::uint64_t x = std::bit_cast<std::uint64_t>(place.x);
 	const std::uint64_t y = math::mixedBits(std::bit_cast<std::uint64_t>(place.y));
 	const std::uint64_t z = math::mixedBits(math::mixedBits(std::bit_cast<std::uint64_t>(place.z)));
 	return hashedUnit(x ^ y ^ z);
 }
 
-math::Dual dualConstant(double value) {
+static math::Dual dualConstant(double value) {
 	return math::constantAs<math::Dual>(value);
 }
 
-math::Dual easedDual(const math::Dual& place) {
+static math::Dual easedDual(const math::Dual& place) {
 	return place * place * (dualConstant(3.0) - dualConstant(2.0) * place);
 }
 
-math::Dual grainRowDual(const DualGrainCell& cell, std::int64_t row, std::int64_t layer) {
+static math::Dual grainRowDual(const DualGrainCell& cell, std::int64_t row, std::int64_t layer) {
 	const double low = grainCorner(cell.at[0], row, layer);
 	return dualConstant(low) + dualConstant(grainCorner(cell.at[0] + 1, row, layer) - low) * cell.along[0];
 }
 
-math::Dual grainPlaneDual(const DualGrainCell& cell, std::int64_t layer) {
+static math::Dual grainPlaneDual(const DualGrainCell& cell, std::int64_t layer) {
 	const math::Dual low = grainRowDual(cell, cell.at[1], layer);
 	return low + (grainRowDual(cell, cell.at[1] + 1, layer) - low) * cell.along[1];
 }
 
-math::Dual grainDual(const math::Dual place[3]) {
+static math::Dual grainDual(const math::Dual place[3]) {
 	const double floors[3] = { std::floor(place[0].value), std::floor(place[1].value), std::floor(place[2].value) };
 
 	const DualGrainCell cell = {
@@ -127,29 +127,29 @@ math::Dual grainDual(const math::Dual place[3]) {
 	return low + (grainPlaneDual(cell, cell.at[2] + 1) - low) * cell.along[2];
 }
 
-math::Dual scaledDual(const math::Dual& value, double factor, double offset) {
+static math::Dual scaledDual(const math::Dual& value, double factor, double offset) {
 	return value * dualConstant(factor) + dualConstant(offset);
 }
 
-math::Dual grainRelief(const math::Dual place[3]) {
+static math::Dual grainRelief(const math::Dual place[3]) {
 	const math::Dual coarse  = grainDual(place);
 	const math::Dual fine[3] = { scaledDual(place[0], 2.0, 17.3), scaledDual(place[1], 2.0, 5.1), scaledDual(place[2], 2.0, 11.7) };
 	return dualConstant(2.0) * (dualConstant(0.65) * coarse + dualConstant(0.35) * grainDual(fine)) - dualConstant(1.0);
 }
 
-math::Dual pitsRelief(const math::Dual place[3]) {
+static math::Dual pitsRelief(const math::Dual place[3]) {
 	const math::Dual deep = (grainDual(place) - dualConstant(0.6)) * dualConstant(4.0);
 	return -easedDual(math::min(math::max(deep, dualConstant(0.0)), dualConstant(1.0)));
 }
 
-math::Dual streakRelief(const Coat& coat, const math::Dual place[3]) {
+static math::Dual streakRelief(const Coat& coat, const math::Dual place[3]) {
 	const math::Dual reach    = place[0] * dualConstant(coat.along.x) + place[1] * dualConstant(coat.along.y) + place[2] * dualConstant(coat.along.z);
 	const math::Dual drawn    = reach * dualConstant(-0.88);
 	const math::Dual moved[3] = { place[0] + drawn * dualConstant(coat.along.x), place[1] + drawn * dualConstant(coat.along.y), place[2] + drawn * dualConstant(coat.along.z) };
 	return dualConstant(2.0) * grainDual(moved) - dualConstant(1.0);
 }
 
-math::Dual noiseRelief(const Coat& coat, const math::Dual place[3]) {
+static math::Dual noiseRelief(const Coat& coat, const math::Dual place[3]) {
 	switch (coat.relief) {
 		case Relief::Grain: return grainRelief(place);
 		case Relief::Pits: return pitsRelief(place);
@@ -160,29 +160,29 @@ math::Dual noiseRelief(const Coat& coat, const math::Dual place[3]) {
 	return dualConstant(0);
 }
 
-math::Vector dualSlope(const math::Dual& height) {
+static math::Vector dualSlope(const math::Dual& height) {
 	return { height.gradient[0], height.gradient[1], height.gradient[2] };
 }
 
-math::Vector noiseSlope(const Coat& coat, const math::Vector& world) {
+static math::Vector noiseSlope(const Coat& coat, const math::Vector& world) {
 	const double span      = double(coat.span);
 	const math::Dual at[3] = { math::coordinateAs<math::Dual>(world.x / span, 0), math::coordinateAs<math::Dual>(world.y / span, 1), math::coordinateAs<math::Dual>(world.z / span, 2) };
 	return dualSlope(noiseRelief(coat, at)) * (double(coat.amount) / span);
 }
 
-math::Vector placedPoint(const Placement& placement, const math::Vector& v, bool offset) {
+static math::Vector placedPoint(const Placement& placement, const math::Vector& v, bool offset) {
 	const math::Vector origin = offset ? math::Vector { placement.origin[0], placement.origin[1], placement.origin[2] } : math::Vector { 0, 0, 0 };
 	const math::Vector d      = v - origin;
 	const double* row[3]      = { placement.linear[0], placement.linear[1], placement.linear[2] };
 	return { row[0][0] * d.x + row[0][1] * d.y + row[0][2] * d.z, row[1][0] * d.x + row[1][1] * d.y + row[1][2] * d.z, row[2][0] * d.x + row[2][1] * d.y + row[2][2] * d.z };
 }
 
-math::Vector placedBack(const Placement& placement, const math::Vector& g) {
+static math::Vector placedBack(const Placement& placement, const math::Vector& g) {
 	const double* row[3] = { placement.linear[0], placement.linear[1], placement.linear[2] };
 	return { row[0][0] * g.x + row[1][0] * g.y + row[2][0] * g.z, row[0][1] * g.x + row[1][1] * g.y + row[2][1] * g.z, row[0][2] * g.x + row[1][2] * g.y + row[2][2] * g.z };
 }
 
-math::Vector patternSlope(const Coat& coat, const PatternSpot& spot) {
+static math::Vector patternSlope(const Coat& coat, const PatternSpot& spot) {
 	const bool local        = !coat.height.world && spot.leaf != noLeaf;
 	const Placement& placed = sceneLeaf(spot.scene, local ? spot.leaf : 0).placement;
 	const math::Vector p    = local ? placedPoint(placed, spot.point, true) : spot.point;
@@ -199,18 +199,18 @@ math::Vector patternSlope(const Coat& coat, const PatternSpot& spot) {
 	return (local ? placedBack(placed, slope) : slope) * double(coat.amount);
 }
 
-math::Vector reliefSlope(const Coat& coat, const PatternSpot& spot) {
+static math::Vector reliefSlope(const Coat& coat, const PatternSpot& spot) {
 	if (coat.relief == Relief::Pattern) {
 		return patternSlope(coat, spot);
 	}
 	return noiseSlope(coat, spot.point);
 }
 
-double shapeAt(const CoatProbe& probe, const Coat& coat) {
+static double shapeAt(const CoatProbe& probe, const Coat& coat) {
 	return patternAt(probe.spot, coat.pattern, probe.registers);
 }
 
-double maskReach(const CoatProbe& probe, const Coat& coat) {
+static double maskReach(const CoatProbe& probe, const Coat& coat) {
 	switch (coat.mask) {
 		case CoatMask::Inside: return -shapeAt(probe, coat);
 		case CoatMask::Along: return double(coat.width) * 0.5 - std::abs(shapeAt(probe, coat));
@@ -223,14 +223,14 @@ double maskReach(const CoatProbe& probe, const Coat& coat) {
 	return 1;
 }
 
-double raggedReach(const Coat& coat, const math::Vector& world) {
+static double raggedReach(const Coat& coat, const math::Vector& world) {
 	if (!(coat.grain > 0)) {
 		return 0;
 	}
 	return double(coat.ragged) * (2.0 * grainAt(world * (1.0 / double(coat.grain))) - 1.0);
 }
 
-double coatWeight(const CoatProbe& probe, const Coat& coat) {
+static double coatWeight(const CoatProbe& probe, const Coat& coat) {
 	if (coat.mask == CoatMask::Everywhere) {
 		return 1;
 	}
@@ -252,7 +252,7 @@ std::uint32_t ladderedMaterial(const CoatLadders& ladders, std::uint32_t materia
 	return first + std::uint32_t(std::min(step, roughnessSteps));
 }
 
-Colour toward(const Colour& from, const Colour& to, double share) {
+static Colour toward(const Colour& from, const Colour& to, double share) {
 	return Colour {
 		.red   = from.red + (to.red - from.red) * share,
 		.green = from.green + (to.green - from.green) * share,
@@ -260,7 +260,7 @@ Colour toward(const Colour& from, const Colour& to, double share) {
 	};
 }
 
-Wearing painted(const LeafWear& leaf, const Wearing& wearing, const Layer& layer) {
+static Wearing painted(const LeafWear& leaf, const Wearing& wearing, const Layer& layer) {
 	const Material& paint = leaf.wear.shading.looks.materials[layer.coat.material];
 	const double own      = leaf.ladders.roughness[layer.coat.material];
 	Wearing next          = wearing;
@@ -271,23 +271,23 @@ Wearing painted(const LeafWear& leaf, const Wearing& wearing, const Layer& layer
 	return next;
 }
 
-Colour shadedAlbedo(const Colour& albedo, double amount) {
+static Colour shadedAlbedo(const Colour& albedo, double amount) {
 	const Colour white = { 1, 1, 1 };
 	return amount < 0.0 ? albedo * (1.0 + std::max(amount, -1.0)) : toward(albedo, white, std::min(amount, 1.0));
 }
 
-double roughened(double roughness, double amount) {
+static double roughened(double roughness, double amount) {
 	return roughness + (amount > 0.0 ? (1.0 - roughness) * std::min(amount, 1.0) : roughness * std::max(amount, -1.0));
 }
 
-math::Vector tilted(const LeafWear& leaf, const Wearing& wearing, const Layer& layer) {
+static math::Vector tilted(const LeafWear& leaf, const Wearing& wearing, const Layer& layer) {
 	const math::Vector rise   = reliefSlope(layer.coat, leaf.spot);
 	const math::Vector normal = leaf.spot.normal;
 	const math::Vector slope  = (rise - normal * math::dot(rise, normal)) * layer.weight;
 	return math::length(slope) > 0.0 ? wearing.tilt + slope : wearing.tilt;
 }
 
-Wearing layered(const LeafWear& leaf, const Wearing& wearing, const Layer& layer) {
+static Wearing layered(const LeafWear& leaf, const Wearing& wearing, const Layer& layer) {
 	const Coat& coat     = layer.coat;
 	const double amount  = double(coat.amount) * layer.weight;
 	const Colour white   = { 1, 1, 1 };
@@ -309,7 +309,7 @@ Wearing layered(const LeafWear& leaf, const Wearing& wearing, const Layer& layer
 	return next;
 }
 
-Worn bareWorn(const CoatWear& wear, const PatternSpot& spot, std::uint32_t leaf) {
+static Worn bareWorn(const CoatWear& wear, const PatternSpot& spot, std::uint32_t leaf) {
 	const std::uint32_t material = sceneLeaf(wear.shading.scene, leaf).material;
 	const Colour black           = { 0, 0, 0 };
 	return Worn {
@@ -320,7 +320,7 @@ Worn bareWorn(const CoatWear& wear, const PatternSpot& spot, std::uint32_t leaf)
 	};
 }
 
-Worn leafWorn(const LeafWear& leaf, std::uint32_t index) {
+static Worn leafWorn(const LeafWear& leaf, std::uint32_t index) {
 	const Worn bare = bareWorn(leaf.wear, leaf.spot, index);
 
 	const CoatProbe probe = {
@@ -349,7 +349,7 @@ Worn leafWorn(const LeafWear& leaf, std::uint32_t index) {
 	return worn;
 }
 
-Worn sideWorn(const CoatLadders& ladders, const CoatWear& wear, std::uint32_t index) {
+static Worn sideWorn(const CoatLadders& ladders, const CoatWear& wear, std::uint32_t index) {
 	const PatternSpot spot = {
 		.scene  = wear.shading.scene,
 		.leaf   = index,
@@ -366,15 +366,15 @@ Worn sideWorn(const CoatLadders& ladders, const CoatWear& wear, std::uint32_t in
 	return leafWorn(leaf, index);
 }
 
-bool leafCoated(const Scene& scene, std::uint32_t leaf) {
+static bool leafCoated(const Scene& scene, std::uint32_t leaf) {
 	return leaf != noLeaf && !sceneLeaf(scene, leaf).coats.empty();
 }
 
-bool seamed(const Hit& hit) {
+static bool seamed(const Hit& hit) {
 	return hit.other != noLeaf && hit.share > 0;
 }
 
-Sides sidesBeyond(const CoatWear& wear, std::uint32_t material) {
+static Sides sidesBeyond(const CoatWear& wear, std::uint32_t material) {
 	Sides sides = wear.shaded.bsdf.sides;
 	if (material == wear.shaded.bsdf.material || sides.inside) {
 		return sides;

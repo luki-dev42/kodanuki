@@ -19,7 +19,7 @@ float smallerOf(float a, float b) {
 	return b < a ? b : a;
 }
 
-bool isUpper(int step, int axis) {
+static bool isUpper(int step, int axis) {
 	return ((step >> axis) & 1) != 0;
 }
 
@@ -58,7 +58,7 @@ bool crosses(const CellSpan& span) {
 	return span.lower < span.upper;
 }
 
-Leg legOf(const Walker& walker, const CellSpan& span) {
+static Leg legOf(const Walker& walker, const CellSpan& span) {
 	Leg leg = {
 		.base  = { 0, 0, 0 },
 		.rate  = { 0, 0, 0 },
@@ -78,7 +78,7 @@ Leg legOf(const Walker& walker, const CellSpan& span) {
 	return leg;
 }
 
-int enteredSide(const Walker& walker, const CellSpan& span) {
+static int enteredSide(const Walker& walker, const CellSpan& span) {
 	for (int axis = 0; axis < 3; ++axis) {
 		if (span.near[axis] == span.lower) {
 			return axis * 2 + (isUpper(walker.descending, axis) ? 1 : 0);
@@ -87,11 +87,11 @@ int enteredSide(const Walker& walker, const CellSpan& span) {
 	return -1;
 }
 
-double reciprocalOf(double part) {
+static double reciprocalOf(double part) {
 	return std::abs(part) >= leastPart ? 1.0 / part : std::copysign(1.0 / leastPart, part);
 }
 
-double smallestSide(const Walker& walker, const CellSpan& span) {
+static double smallestSide(const Walker& walker, const CellSpan& span) {
 	double side = std::numeric_limits<double>::infinity();
 	for (int axis = 0; axis < 3; ++axis) {
 		side = std::min(side, std::abs(double(span.far[axis]) - double(span.near[axis])) / std::abs(reciprocalOf(math::component(walker.ray.direction, axis))));
@@ -111,16 +111,16 @@ Met solidMet(const Walker& walker, std::uint32_t solid, const CellSpan& span) {
 	};
 }
 
-double legDistance(const CellSpan& span, float at) {
+static double legDistance(const CellSpan& span, float at) {
 	const double entered = double(span.lower);
 	return entered + double(at) * (double(span.upper) - entered);
 }
 
-double legLength(const CellSpan& span) {
+static double legLength(const CellSpan& span) {
 	return double(span.upper) - double(span.lower);
 }
 
-HitQuery passingQuery(const LeafPlace& place, float at) {
+static HitQuery passingQuery(const LeafPlace& place, float at) {
 	return HitQuery {
 		.geometry = place.walker.geometry,
 		.ray      = place.walker.ray,
@@ -129,17 +129,17 @@ HitQuery passingQuery(const LeafPlace& place, float at) {
 	};
 }
 
-bool readsCellPast(const LeafPlace& place, const HitQuery& query) {
+static bool readsCellPast(const LeafPlace& place, const HitQuery& query) {
 	return passReadsCellPast() && query.distance + 2 * query.inset < double(place.span.upper) && query.distance > double(place.span.lower);
 }
 
-bool intoOtherMaterial(const LeafPlace& place, float at) {
+static bool intoOtherMaterial(const LeafPlace& place, float at) {
 	const HitQuery query = passingQuery(place, at);
 	const Sourced past   = readsCellPast(place, query) ? passedWithin(query, place.surface) : passedInto(query, place.surface);
 	return past.leaf != noLeaf && sceneLeaf(place.walker.geometry.scene, past.leaf).material != place.walker.ray.within;
 }
 
-Met passingMet(const LeafPlace& place, float at) {
+static Met passingMet(const LeafPlace& place, float at) {
 	return Met {
 		.kind     = MetKind::Passing,
 		.distance = legDistance(place.span, at),
@@ -258,12 +258,12 @@ HitQuery hitQueryOf(const Walker& walker, const Met& met) {
 	};
 }
 
-std::uint32_t paintedLeaf(const Tree& tree, std::uint32_t surface, const LandedFace& landed) {
+static std::uint32_t paintedLeaf(const Tree& tree, std::uint32_t surface, const LandedFace& landed) {
 	const ProgramReference& painter = tree.references[tree.lists[tree.surfaces[surface].programs].first + landed.painter];
 	return treeLeastLeaf(tree, referencedSlot(tree, painter)) + landed.leaf;
 }
 
-Hit facedHit(const Walker& walker, const HitQuery& query, const Met& met, const LandedFace& landed) {
+static Hit facedHit(const Walker& walker, const HitQuery& query, const Met& met, const LandedFace& landed) {
 	const std::array<float, 3>& g = landed.gradient;
 	const double along            = double(g[0]) * walker.ray.direction.x + double(g[1]) * walker.ray.direction.y + double(g[2]) * walker.ray.direction.z;
 	const double sign             = along > 0 ? -1 : 1;
@@ -284,7 +284,7 @@ Hit facedHit(const Walker& walker, const HitQuery& query, const Met& met, const 
 	return leafHit(query, read);
 }
 
-Hit landedHit(const Walker& walker, const HitQuery& query, const Met& met) {
+static Hit landedHit(const Walker& walker, const HitQuery& query, const Met& met) {
 	const Tree& tree        = treeOf(walker.geometry);
 	const LandedFace landed = passLandedFace(tree.runs.data() + tree.surfaces[met.payload].run, met.face, met.unit);
 	if (landed.exact) {

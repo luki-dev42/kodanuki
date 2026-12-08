@@ -28,7 +28,7 @@ constexpr VkBufferUsageFlags lookUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 
 using PatternPair = std::pair<std::int32_t, std::uint32_t>;
 
-std::vector<PatternPair> patternPairs(const SceneFile& file) {
+static std::vector<PatternPair> patternPairs(const SceneFile& file) {
 	std::vector<PatternPair> pairs;
 	for (const Material& material : file.looks.materials) {
 		const PatternPair pair = { material.albedo.program, material.albedo.arguments };
@@ -39,7 +39,7 @@ std::vector<PatternPair> patternPairs(const SceneFile& file) {
 	return pairs;
 }
 
-std::string glslNumber(double value) {
+static std::string glslNumber(double value) {
 	if (!std::isfinite(value)) {
 		return value > 0 ? "3.0e38" : (value < 0 ? "-3.0e38" : "0.0");
 	}
@@ -49,25 +49,25 @@ std::string glslNumber(double value) {
 	return number.find_first_of(".eE") == std::string::npos ? number + ".0" : number;
 }
 
-std::string stepValue(std::uint16_t k) {
+static std::string stepValue(std::uint16_t k) {
 	return "s" + std::to_string(k);
 }
 
-std::string calledGlsl(const std::string& function, const Step& step, int operands) {
+static std::string calledGlsl(const std::string& function, const Step& step, int operands) {
 	const std::string second = operands > 1 ? ", " + stepValue(step.b) : "";
 	const std::string third  = operands > 2 ? ", " + stepValue(step.c) : "";
 	return function + "(" + stepValue(step.a) + second + third + ")";
 }
 
-std::string comparedGlsl(const std::string& comparison, const Step& step) {
+static std::string comparedGlsl(const std::string& comparison, const Step& step) {
 	return "float(" + stepValue(step.a) + " " + comparison + " " + stepValue(step.b) + ")";
 }
 
-std::string arithmeticGlsl(const std::string& operation, const Step& step) {
+static std::string arithmeticGlsl(const std::string& operation, const Step& step) {
 	return stepValue(step.a) + " " + operation + " " + stepValue(step.b);
 }
 
-std::string stepGlsl(const Step& step, std::span<const double> arguments) {
+static std::string stepGlsl(const Step& step, std::span<const double> arguments) {
 	const std::string a = stepValue(step.a);
 	const std::string b = stepValue(step.b);
 	switch (step.opcode) {
@@ -108,7 +108,7 @@ std::string stepGlsl(const Step& step, std::span<const double> arguments) {
 	return "0.0";
 }
 
-std::string patternFunction(const Scene& scene, const PatternPair& pair, std::size_t k) {
+static std::string patternFunction(const Scene& scene, const PatternPair& pair, std::size_t k) {
 	const Program& program                  = scene.programs[std::size_t(pair.first)];
 	const std::span<const double> arguments = std::span<const double>(scene.arguments).subspan(pair.second);
 	std::string glsl                        = "float pattern" + std::to_string(k) + "(vec3 p, vec3 n) {\n";
@@ -118,7 +118,7 @@ std::string patternFunction(const Scene& scene, const PatternPair& pair, std::si
 	return glsl + "\treturn s" + std::to_string(program.result) + ";\n}\n";
 }
 
-std::string patternsGlsl(const SceneFile& file) {
+static std::string patternsGlsl(const SceneFile& file) {
 	const std::vector<PatternPair> pairs = patternPairs(file);
 	std::string glsl                     = "float patternSmoothMinimum(float a, float b, float r) {\n\tfloat blend = max(r - abs(a - b), 0.0) / r;\n\treturn min(a, b) - blend * blend * r * 0.25;\n}\n";
 	for (std::size_t k = 0; k < pairs.size(); ++k) {
@@ -131,7 +131,7 @@ std::string patternsGlsl(const SceneFile& file) {
 	return glsl + "\t}\n\treturn 0.0;\n}\n";
 }
 
-std::array<float, 4> middleColour(const Albedo& albedo) {
+static std::array<float, 4> middleColour(const Albedo& albedo) {
 	const std::size_t count = albedo.stops.size() / 3;
 	if (count == 0) {
 		return { 0.5f, 0.5f, 0.5f, 0 };
@@ -140,18 +140,18 @@ std::array<float, 4> middleColour(const Albedo& albedo) {
 	return { albedo.stops[3 * k], albedo.stops[3 * k + 1], albedo.stops[3 * k + 2], 0 };
 }
 
-std::array<float, 4> withRoughness(const Albedo& albedo, float roughness) {
+static std::array<float, 4> withRoughness(const Albedo& albedo, float roughness) {
 	std::array<float, 4> colour = middleColour(albedo);
 	colour[3]                   = roughness;
 	return colour;
 }
 
-std::uint32_t patternOf(const Albedo& albedo, const std::vector<PatternPair>& pairs) {
+static std::uint32_t patternOf(const Albedo& albedo, const std::vector<PatternPair>& pairs) {
 	const PatternPair pair = { albedo.program, albedo.arguments };
 	return albedo.program >= 0 ? std::uint32_t(std::find(pairs.begin(), pairs.end(), pair) - pairs.begin()) : noPattern;
 }
 
-MaterialRecord materialRecord(const Material& material, std::uint32_t pattern, std::size_t firstStop) {
+static MaterialRecord materialRecord(const Material& material, std::uint32_t pattern, std::size_t firstStop) {
 	return MaterialRecord {
 		.albedo    = withRoughness(material.albedo, material.roughness),
 		.absorb    = { float(material.absorb.red), float(material.absorb.green), float(material.absorb.blue), material.refraction },
@@ -219,7 +219,7 @@ void destroyLookBuffers(const Device& device, const LookBuffers& buffers) {
 	destroyBuffer(device, buffers.sky);
 }
 
-bool wroteAll(int file, const std::string& text) {
+static bool wroteAll(int file, const std::string& text) {
 	std::size_t written = 0;
 	while (written < text.size()) {
 		const ssize_t wrote = write(file, text.data() + written, text.size() - written);
@@ -231,7 +231,7 @@ bool wroteAll(int file, const std::string& text) {
 	return lseek(file, 0, SEEK_SET) == 0;
 }
 
-std::vector<std::uint32_t> wordsOf(int file) {
+static std::vector<std::uint32_t> wordsOf(int file) {
 	const off_t bytes = lseek(file, 0, SEEK_END);
 	if (bytes <= 0 || bytes % 4 != 0) {
 		return {};
@@ -241,7 +241,7 @@ std::vector<std::uint32_t> wordsOf(int file) {
 	return read == bytes ? words : std::vector<std::uint32_t> {};
 }
 
-bool ranGlslc(int input, int output) {
+static bool ranGlslc(int input, int output) {
 	std::vector<std::string> words = { "glslc", "-fshader-stage=compute", "--target-env=vulkan1.3", "-O0", "-o", "-", "-" };
 	std::vector<char*> argv;
 	for (std::string& word : words) {

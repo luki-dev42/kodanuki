@@ -45,7 +45,7 @@ LeafRun leafRun(const std::uint32_t* words) {
 	return run;
 }
 
-const float* faceFloats(const LeafRun& run, std::uint32_t face) {
+static const float* faceFloats(const LeafRun& run, std::uint32_t face) {
 	return reinterpret_cast<const float*>(run.words + run.offsets[face]);
 }
 
@@ -56,7 +56,7 @@ bool runInside(const LeafRun& run, std::uint32_t bits) {
 	return ((run.words[1 + bits / 32] >> (bits % 32)) & 1) != 0;
 }
 
-Quartic linearQuartic(float linear, float constant) {
+static Quartic linearQuartic(float linear, float constant) {
 	return Quartic {
 		.fourth   = 0,
 		.cube     = 0,
@@ -66,7 +66,7 @@ Quartic linearQuartic(float linear, float constant) {
 	};
 }
 
-Quartic planeAlong(const float* f, const Leg& leg) {
+static Quartic planeAlong(const float* f, const Leg& leg) {
 	const float* p = leg.base;
 	const float* d = leg.rate;
 	const float b  = f[0] * d[0] + f[1] * d[1] + f[2] * d[2];
@@ -74,7 +74,7 @@ Quartic planeAlong(const float* f, const Leg& leg) {
 	return linearQuartic(b, c);
 }
 
-Quartic quadricAlong(const float* f, const Leg& leg) {
+static Quartic quadricAlong(const float* f, const Leg& leg) {
 	const float* p = leg.base;
 	const float* d = leg.rate;
 	const float a  = f[0] * d[0] * d[0] + f[1] * d[1] * d[1] + f[2] * d[2] * d[2] + f[3] * d[0] * d[1] + f[4] * d[0] * d[2] + f[5] * d[1] * d[2];
@@ -89,7 +89,7 @@ Quartic quadricAlong(const float* f, const Leg& leg) {
 	};
 }
 
-Quadratic squaredAxis(float base, float rate) {
+static Quadratic squaredAxis(float base, float rate) {
 	return Quadratic {
 		.a = rate * rate,
 		.b = 2.0f * base * rate,
@@ -97,7 +97,7 @@ Quadratic squaredAxis(float base, float rate) {
 	};
 }
 
-Quadratic bilinearAlong(const float* w, const float* first, const float* second) {
+static Quadratic bilinearAlong(const float* w, const float* first, const float* second) {
 	return Quadratic {
 		.a = w[3] * first[1] * second[1],
 		.b = (w[1] * first[1] + w[2] * second[1]) + w[3] * (first[0] * second[1] + second[0] * first[1]),
@@ -105,7 +105,7 @@ Quadratic bilinearAlong(const float* w, const float* first, const float* second)
 	};
 }
 
-void addProduct(Quartic& into, const Quadratic& left, const Quadratic& right) {
+static void addProduct(Quartic& into, const Quadratic& left, const Quadratic& right) {
 	into.fourth += left.a * right.a;
 	into.cube += left.a * right.b + left.b * right.a;
 	into.square += (left.a * right.c + left.c * right.a) + left.b * right.b;
@@ -113,7 +113,7 @@ void addProduct(Quartic& into, const Quadratic& left, const Quadratic& right) {
 	into.constant += left.c * right.c;
 }
 
-Quartic trilinearAlong(const float* c, const float* u, const float* d) {
+static Quartic trilinearAlong(const float* c, const float* u, const float* d) {
 	const float p0      = c[0] + c[1] * u[0];
 	const float p1      = c[1] * d[0];
 	const float r0      = c[4] + c[5] * u[0];
@@ -137,7 +137,7 @@ Quartic trilinearAlong(const float* c, const float* u, const float* d) {
 	};
 }
 
-Quartic patchAlong(const Patch& patch, const Leg& leg) {
+static Quartic patchAlong(const Patch& patch, const Leg& leg) {
 	const float* u  = leg.base;
 	const float* d  = leg.rate;
 	Quartic quartic = trilinearAlong(patch.weights, u, d);
@@ -153,7 +153,7 @@ Quartic patchAlong(const Patch& patch, const Leg& leg) {
 	return quartic;
 }
 
-Quartic negated(const Quartic& quartic) {
+static Quartic negated(const Quartic& quartic) {
 	return Quartic {
 		.fourth   = -quartic.fourth,
 		.cube     = -quartic.cube,
@@ -163,7 +163,7 @@ Quartic negated(const Quartic& quartic) {
 	};
 }
 
-Quartic ringAlong(const float* ring, const Leg& leg) {
+static Quartic ringAlong(const float* ring, const Leg& leg) {
 	const float* base = leg.base;
 	const float* rate = leg.rate;
 	float p[3];
@@ -196,7 +196,7 @@ Quartic ringAlong(const float* ring, const Leg& leg) {
 	return minor < 0.0f ? negated(quartic) : quartic;
 }
 
-Quartic faceAlong(const LeafRun& run, std::uint32_t face, const Leg& leg) {
+static Quartic faceAlong(const LeafRun& run, std::uint32_t face, const Leg& leg) {
 	switch (faceKind(run.header, face)) {
 		case FaceKind::Plane: return planeAlong(faceFloats(run, face), leg);
 		case FaceKind::Quadric: return quadricAlong(faceFloats(run, face), leg);
@@ -207,7 +207,7 @@ Quartic faceAlong(const LeafRun& run, std::uint32_t face, const Leg& leg) {
 	return linearQuartic(0, 1);
 }
 
-Restricted noFaces(std::uint32_t count) {
+static Restricted noFaces(std::uint32_t count) {
 	Restricted restricted;
 	restricted.count = count;
 	return restricted;
@@ -217,25 +217,25 @@ float quarticValue(const Quartic& quartic, float s) {
 	return (((quartic.fourth * s + quartic.cube) * s + quartic.square) * s + quartic.linear) * s + quartic.constant;
 }
 
-float quarticSlope(const Quartic& quartic, float s) {
+static float quarticSlope(const Quartic& quartic, float s) {
 	return ((4.0f * quartic.fourth * s + 3.0f * quartic.cube) * s + 2.0f * quartic.square) * s + quartic.linear;
 }
 
-Roots noRoots() {
+static Roots noRoots() {
 	return Roots {
 		.items = { 0, 0, 0, 0 },
 		.count = 0,
 	};
 }
 
-void addRoot(Roots& roots, float root, const RootSpan& span) {
+static void addRoot(Roots& roots, float root, const RootSpan& span) {
 	if (root >= span.lower && root <= span.upper && roots.count < 4) {
 		roots.items[roots.count] = root;
 		roots.count += 1;
 	}
 }
 
-Roots linearRoots(float b, float c, const RootSpan& span) {
+static Roots linearRoots(float b, float c, const RootSpan& span) {
 	Roots roots = noRoots();
 	if (b != 0.0f) {
 		addRoot(roots, -c / b, span);
@@ -243,7 +243,7 @@ Roots linearRoots(float b, float c, const RootSpan& span) {
 	return roots;
 }
 
-Roots quadricRoots(const Quartic& face, const RootSpan& span) {
+static Roots quadricRoots(const Quartic& face, const RootSpan& span) {
 	const float a = face.square;
 	const float b = face.linear;
 	const float c = face.constant;
@@ -264,14 +264,14 @@ Roots quadricRoots(const Quartic& face, const RootSpan& span) {
 	return roots;
 }
 
-void addInside(Roots& roots, float root, const RootSpan& span) {
+static void addInside(Roots& roots, float root, const RootSpan& span) {
 	if (root > span.lower && root < span.upper) {
 		roots.items[roots.count] = root;
 		roots.count += 1;
 	}
 }
 
-Roots openQuadraticRoots(const Quadratic& q, const RootSpan& span) {
+static Roots openQuadraticRoots(const Quadratic& q, const RootSpan& span) {
 	Roots roots = noRoots();
 	if (double(std::abs(q.a)) <= tinyCoefficient) {
 		if (double(std::abs(q.b)) > tinyCoefficient) {
@@ -291,19 +291,19 @@ Roots openQuadraticRoots(const Quadratic& q, const RootSpan& span) {
 	return roots;
 }
 
-float cubicValue(const Quartic& slope, float s) {
+static float cubicValue(const Quartic& slope, float s) {
 	return ((slope.cube * s + slope.square) * s + slope.linear) * s + slope.constant;
 }
 
-float cubicSlope(const Quartic& slope, float s) {
+static float cubicSlope(const Quartic& slope, float s) {
 	return (3.0f * slope.cube * s + 2.0f * slope.square) * s + slope.linear;
 }
 
-float bracketed(float next, const RootSpan& bracket) {
+static float bracketed(float next, const RootSpan& bracket) {
 	return next > bracket.lower && next < bracket.upper ? next : 0.5f * (bracket.lower + bracket.upper);
 }
 
-float settledCubic(const Quartic& slope, RootSpan bracket, float atLower) {
+static float settledCubic(const Quartic& slope, RootSpan bracket, float atLower) {
 	float s = 0.5f * (bracket.lower + bracket.upper);
 	for (int step = 0; step < 12; ++step) {
 		const float here = cubicValue(slope, s);
@@ -322,7 +322,7 @@ float settledCubic(const Quartic& slope, RootSpan bracket, float atLower) {
 	return s;
 }
 
-Roots cubicRoots(const Quartic& slope, const RootSpan& span) {
+static Roots cubicRoots(const Quartic& slope, const RootSpan& span) {
 	if (double(std::abs(slope.cube)) <= tinyCoefficient) {
 		const Quadratic quadratic = {
 			.a = slope.square,
@@ -364,7 +364,7 @@ Roots cubicRoots(const Quartic& slope, const RootSpan& span) {
 	return roots;
 }
 
-float settledQuartic(const Quartic& quartic, RootSpan bracket, float atLower) {
+static float settledQuartic(const Quartic& quartic, RootSpan bracket, float atLower) {
 	float s = 0.5f * (bracket.lower + bracket.upper);
 	for (int step = 0; step < 40; ++step) {
 		const float here = quarticValue(quartic, s);
@@ -383,7 +383,7 @@ float settledQuartic(const Quartic& quartic, RootSpan bracket, float atLower) {
 	return s;
 }
 
-Quartic slopeOf(const Quartic& quartic) {
+static Quartic slopeOf(const Quartic& quartic) {
 	return Quartic {
 		.fourth   = 0,
 		.cube     = 4.0f * quartic.fourth,
@@ -393,7 +393,7 @@ Quartic slopeOf(const Quartic& quartic) {
 	};
 }
 
-Quartic shiftedQuartic(const Quartic& q, float l) {
+static Quartic shiftedQuartic(const Quartic& q, float l) {
 	return Quartic {
 		.fourth   = q.fourth,
 		.cube     = q.cube + 4.0f * q.fourth * l,
@@ -403,7 +403,7 @@ Quartic shiftedQuartic(const Quartic& q, float l) {
 	};
 }
 
-Quartic stretchedQuartic(const Quartic& q, float w) {
+static Quartic stretchedQuartic(const Quartic& q, float w) {
 	const float square = w * w;
 	return Quartic {
 		.fourth   = q.fourth * (square * square),
@@ -414,7 +414,7 @@ Quartic stretchedQuartic(const Quartic& q, float w) {
 	};
 }
 
-std::array<float, 5> bernsteinOf(const Quartic& d) {
+static std::array<float, 5> bernsteinOf(const Quartic& d) {
 	return {
 		d.constant,
 		d.constant + 0.25f * d.linear,
@@ -424,11 +424,11 @@ std::array<float, 5> bernsteinOf(const Quartic& d) {
 	};
 }
 
-float evaluationSlack(const Quartic& q) {
+static float evaluationSlack(const Quartic& q) {
 	return signSlack * ((std::abs(q.fourth) + std::abs(q.cube)) + (std::abs(q.square) + std::abs(q.linear)) + std::abs(q.constant));
 }
 
-bool keepsOneSign(const Quartic& quartic, const RootSpan& span) {
+static bool keepsOneSign(const Quartic& quartic, const RootSpan& span) {
 	const Quartic window                 = stretchedQuartic(shiftedQuartic(quartic, span.lower), span.upper - span.lower);
 	const std::array<float, 5> bernstein = bernsteinOf(window);
 	const float slack                    = evaluationSlack(quartic);
@@ -441,7 +441,7 @@ bool keepsOneSign(const Quartic& quartic, const RootSpan& span) {
 	return above || below;
 }
 
-Roots quarticRoots(const Quartic& quartic, const RootSpan& span) {
+static Roots quarticRoots(const Quartic& quartic, const RootSpan& span) {
 	if (keepsOneSign(quartic, span)) {
 		return noRoots();
 	}
@@ -469,7 +469,7 @@ Roots quarticRoots(const Quartic& quartic, const RootSpan& span) {
 	return roots;
 }
 
-RootSpan legWindow(float lower) {
+static RootSpan legWindow(float lower) {
 	return RootSpan {
 		.lower = lower,
 		.upper = 1.0f + rootSlack,
@@ -484,7 +484,7 @@ WindowRoots quarticWindowRoots(const Quartic& quartic) {
 	};
 }
 
-Roots faceRoots(const LeafVisit& visit, const Restricted& restricted, std::uint32_t face) {
+static Roots faceRoots(const LeafVisit& visit, const Restricted& restricted, std::uint32_t face) {
 	const Quartic& along  = restricted.faces[face];
 	const RootSpan window = legWindow(visit.leg.lower);
 	switch (faceKind(visit.run.header, face)) {
@@ -497,22 +497,22 @@ Roots faceRoots(const LeafVisit& visit, const Restricted& restricted, std::uint3
 	return noRoots();
 }
 
-Crossings noCrossings() {
+static Crossings noCrossings() {
 	Crossings crossings;
 	crossings.count   = 0;
 	crossings.blocked = false;
 	return crossings;
 }
 
-bool isNeeded(const LeafVisit& visit, std::uint32_t face) {
+static bool isNeeded(const LeafVisit& visit, std::uint32_t face) {
 	return !visit.inside && ((visit.run.header.needed >> face) & 1) != 0;
 }
 
-bool neverInside(const Restricted& restricted, std::uint32_t face, const Roots& roots) {
+static bool neverInside(const Restricted& restricted, std::uint32_t face, const Roots& roots) {
 	return roots.count == 0 && !(quarticValue(restricted.faces[face], 0.5f) < 0.0f);
 }
 
-void addCrossings(Crossings& crossings, const Roots& roots, std::uint32_t face) {
+static void addCrossings(Crossings& crossings, const Roots& roots, std::uint32_t face) {
 	for (int k = 0; k < roots.count; ++k) {
 		crossings.items[std::size_t(crossings.count)] = Crossing {
 			.at   = roots.items[k],
@@ -523,7 +523,7 @@ void addCrossings(Crossings& crossings, const Roots& roots, std::uint32_t face) 
 	}
 }
 
-bool crossesBefore(const Crossing& a, const Crossing& b) {
+static bool crossesBefore(const Crossing& a, const Crossing& b) {
 	return a.at < b.at || (a.at == b.at && a.face < b.face);
 }
 
@@ -543,11 +543,11 @@ struct FaceSolve {
 	SlabLeg leg;
 };
 
-bool isPlane(const RunHeader& header, std::uint32_t face) {
+static bool isPlane(const RunHeader& header, std::uint32_t face) {
 	return (((header.planes & ~header.patches) >> face) & 1) != 0;
 }
 
-int keptSide(const FaceSolve& asked, std::uint32_t face) {
+static int keptSide(const FaceSolve& asked, std::uint32_t face) {
 	const LeafRun& run = asked.visit.run;
 	if (!run.header.slabbed || isPlane(run.header, face)) {
 		return 0;
@@ -555,7 +555,7 @@ int keptSide(const FaceSolve& asked, std::uint32_t face) {
 	return passFaceSide(asked.leg, run.words + run.offsets[face + 1] - slabWordCount);
 }
 
-bool solvedFace(const FaceSolve& asked, SolvedFaces& solved, std::uint32_t face) {
+static bool solvedFace(const FaceSolve& asked, SolvedFaces& solved, std::uint32_t face) {
 	const LeafVisit& visit        = asked.visit;
 	const int side                = keptSide(asked, face);
 	solved.restricted.faces[face] = side != 0 ? linearQuartic(0, float(side)) : faceAlong(visit.run, face, visit.leg);
@@ -568,7 +568,7 @@ bool solvedFace(const FaceSolve& asked, SolvedFaces& solved, std::uint32_t face)
 	return true;
 }
 
-bool solvedGroup(const FaceSolve& asked, SolvedFaces& solved, std::uint32_t faces) {
+static bool solvedGroup(const FaceSolve& asked, SolvedFaces& solved, std::uint32_t faces) {
 	for (std::uint32_t bits = faces; bits != 0; bits &= bits - 1) {
 		if (!solvedFace(asked, solved, std::uint32_t(std::countr_zero(bits)))) {
 			return false;
@@ -597,7 +597,7 @@ SolvedFaces solvedFaces(const LeafVisit& visit) {
 	return solved;
 }
 
-std::uint32_t signBits(const Restricted& restricted, float s) {
+static std::uint32_t signBits(const Restricted& restricted, float s) {
 	std::uint32_t bits = 0;
 	for (std::uint32_t face = 0; face < restricted.count; ++face) {
 		bits |= quarticValue(restricted.faces[face], s) < 0.0f ? 1u << face : 0u;
@@ -605,11 +605,11 @@ std::uint32_t signBits(const Restricted& restricted, float s) {
 	return bits;
 }
 
-float gapLower(const Crossings& crossings, int gap) {
+static float gapLower(const Crossings& crossings, int gap) {
 	return gap == 0 ? 0.0f : crossings.items[std::size_t(gap - 1)].at;
 }
 
-float gapWidth(const Crossings& crossings, int gap) {
+static float gapWidth(const Crossings& crossings, int gap) {
 	const float upper = gap == crossings.count ? 1.0f : crossings.items[std::size_t(gap)].at;
 	return upper - gapLower(crossings, gap);
 }
@@ -641,7 +641,7 @@ struct Tie {
 	bool wanted;
 };
 
-int firstTied(const Tie& tie, int landing) {
+static int firstTied(const Tie& tie, int landing) {
 	const float reach = tie.crossings.items[std::size_t(landing)].at + rootSlack;
 	int first         = landing;
 	for (int k = landing + 1; k < tie.crossings.count && tie.crossings.items[std::size_t(k)].at <= reach; ++k) {
@@ -653,13 +653,13 @@ int firstTied(const Tie& tie, int landing) {
 	return first;
 }
 
-Passings noPassings() {
+static Passings noPassings() {
 	Passings passings;
 	passings.count = 0;
 	return passings;
 }
 
-Landing landedAt(float at, int face) {
+static Landing landedAt(float at, int face) {
 	return Landing {
 		.found    = true,
 		.at       = std::max(at, 0.0f),
@@ -668,22 +668,22 @@ Landing landedAt(float at, int face) {
 	};
 }
 
-bool crossedAlone(const Crossings& crossings, int k) {
+static bool crossedAlone(const Crossings& crossings, int k) {
 	const float at    = crossings.items[std::size_t(k)].at;
 	const bool before = k > 0 && crossings.items[std::size_t(k - 1)].at >= at - rootSlack;
 	const bool after  = k + 1 < crossings.count && crossings.items[std::size_t(k + 1)].at <= at + rootSlack;
 	return !before && !after;
 }
 
-int aloneFace(const Crossings& crossings, int k) {
+static int aloneFace(const Crossings& crossings, int k) {
 	return crossedAlone(crossings, k) ? int(crossings.items[std::size_t(k)].face) : -1;
 }
 
-Landing landedOn(const Crossings& crossings, int k) {
+static Landing landedOn(const Crossings& crossings, int k) {
 	return landedAt(crossings.items[std::size_t(k)].at, aloneFace(crossings, k));
 }
 
-Landing noLanding() {
+static Landing noLanding() {
 	return Landing {
 		.found    = false,
 		.at       = 0,
@@ -692,7 +692,7 @@ Landing noLanding() {
 	};
 }
 
-std::uint32_t startingBits(const Restricted& restricted, const Crossings& crossings) {
+static std::uint32_t startingBits(const Restricted& restricted, const Crossings& crossings) {
 	const int gap = widestGap(crossings);
 	return unwound(crossings, signBits(restricted, gapMiddle(crossings, gap)), gap);
 }
@@ -723,7 +723,7 @@ struct TiedGroup {
 	int end;
 };
 
-TiedGroup tiedGroup(const Crossings& crossings, int first) {
+static TiedGroup tiedGroup(const Crossings& crossings, int first) {
 	const float reach = crossings.items[std::size_t(first)].at + rootSlack;
 	int end           = first + 1;
 	while (end < crossings.count && crossings.items[std::size_t(end)].at <= reach) {
@@ -735,7 +735,7 @@ TiedGroup tiedGroup(const Crossings& crossings, int first) {
 	};
 }
 
-std::uint32_t crossedGroup(const Crossings& crossings, const TiedGroup& group, std::uint32_t bits) {
+static std::uint32_t crossedGroup(const Crossings& crossings, const TiedGroup& group, std::uint32_t bits) {
 	std::uint32_t after = bits;
 	for (int k = group.first; k < group.end; ++k) {
 		after ^= 1u << crossings.items[std::size_t(k)].face;
@@ -743,7 +743,7 @@ std::uint32_t crossedGroup(const Crossings& crossings, const TiedGroup& group, s
 	return after;
 }
 
-int firstLeaving(const Tie& tie, const TiedGroup& group) {
+static int firstLeaving(const Tie& tie, const TiedGroup& group) {
 	std::uint32_t bits = tie.before;
 	for (int k = group.first; k < group.end; ++k) {
 		bits ^= 1u << tie.crossings.items[std::size_t(k)].face;
@@ -754,14 +754,14 @@ int firstLeaving(const Tie& tie, const TiedGroup& group) {
 	return group.end - 1;
 }
 
-Landing passedAt(const Landing& landing, float at) {
+static Landing passedAt(const Landing& landing, float at) {
 	Landing passed                                         = landing;
 	passed.passings.at[std::size_t(passed.passings.count)] = std::max(at, 0.0f);
 	passed.passings.count += 1;
 	return passed;
 }
 
-Landing leftAt(const Tie& tie, const TiedGroup& group, const Passings& passings) {
+static Landing leftAt(const Tie& tie, const TiedGroup& group, const Passings& passings) {
 	const int left = firstLeaving(tie, group);
 	return Landing {
 		.found    = true,
@@ -794,7 +794,7 @@ Landing leftCrossings(const LeafVisit& visit, const Crossings& crossings, std::u
 	return landing;
 }
 
-bool turnsInside(const LeafVisit& visit, const Crossings& crossings, std::uint32_t bits) {
+static bool turnsInside(const LeafVisit& visit, const Crossings& crossings, std::uint32_t bits) {
 	std::uint32_t signs = bits;
 	for (int i = 0; i < crossings.count; ++i) {
 		signs ^= 1u << crossings.items[std::size_t(i)].face;

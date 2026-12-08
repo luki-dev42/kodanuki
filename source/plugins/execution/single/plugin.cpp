@@ -16,7 +16,7 @@ struct SingleCounts {
 	std::array<std::atomic<std::uint64_t>, rayKindCount> rays;
 };
 
-SingleCounts& singleCounts() {
+static SingleCounts& singleCounts() {
 	static SingleCounts counts = {
 		.rays = {},
 	};
@@ -24,7 +24,7 @@ SingleCounts& singleCounts() {
 	return counts;
 }
 
-void singleExtended(const Renderer& renderer, Worker& worker) {
+static void singleExtended(const Renderer& renderer, Worker& worker) {
 	Pool& pool                                       = worker.pool;
 	std::array<std::uint64_t, rayKindCount> extended = {};
 	for (std::size_t slot = 0; slot < std::size_t(pool.capacity); ++slot) {
@@ -40,7 +40,7 @@ void singleExtended(const Renderer& renderer, Worker& worker) {
 	}
 }
 
-std::vector<Counter> singlePublished(const Renderer&) {
+static std::vector<Counter> singlePublished(const Renderer&) {
 	std::vector<Counter> counters;
 	for (std::size_t kind = 0; kind < std::size_t(rayKindCount); ++kind) {
 		counters.push_back(Counter { .name = "rays." + rayKindName(RayKind(kind)), .value = double(singleCounts().rays[kind].load()) });

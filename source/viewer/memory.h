@@ -168,11 +168,6 @@ void destroyStorageImage(const Device& device, const StorageImage& image);
 VkSampler createdBilinearSampler(const Device& device);
 
 /**
- * Return the subresource range of a colour image's one level and layer.
- */
-VkImageSubresourceRange colourRange();
-
-/**
  * Return the subresource layers of a colour image's one level and
  * layer.
  */

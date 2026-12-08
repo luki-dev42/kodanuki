@@ -43,7 +43,8 @@ enum class WalkPhase : std::uint8_t {
 	 */
 	Free,
 	/**
-	 * It waits on a ray of the light subpath it leads with.
+	 * It waits on a ray of the light walk it leads with, as a path of the
+	 * light pass does.
 	 */
 	Leading,
 	/**
@@ -249,8 +250,7 @@ constexpr int poolCapacity = 512;
  * Everything else about a walk is kept beside the pool, by slot.
  *
  * The walks of every pass share the phases. A light path of the light
- * pass is Leading, as an eye walk is while its light subpath is
- * walked, and Done when that ends.
+ * pass is Leading while it is walked, and Done when that ends.
  */
 struct Pool {
 	/**

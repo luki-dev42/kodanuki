@@ -23,24 +23,6 @@ struct Arrival {
 };
 
 /**
- * A path and the ray it goes on along, or its end.
- */
-struct Onward {
-	/**
-	 * Whether the path goes on.
-	 */
-	bool alive;
-	/**
-	 * The path, with all it gathered.
-	 */
-	Path path;
-	/**
-	 * The ray it goes on along.
-	 */
-	Ray ray;
-};
-
-/**
  * One light's offer to an eye walk's vertex.
  */
 struct Offer {
@@ -297,13 +279,7 @@ struct Walk {
 	 */
 	std::uint32_t lead;
 	/**
-	 * Whether it leads with a light walk: true where the strategies
-	 * lead and for a path of the light pass.
-	 */
-	bool led;
-	/**
-	 * The ray it waits on while it is flying; while it is leading, its
-	 * camera ray.
+	 * The ray it waits on while it is flying.
 	 */
 	Ray ray;
 	/**
@@ -355,24 +331,14 @@ struct Answer {
 };
 
 /**
- * Start a sample's walk at its camera ray, with the guide its pixel
- * starts with.
+ * Start a sample's walk in place at its camera ray, with the guide its
+ * pixel starts with (rule 46).
  *
- * The walk flies at once; it leads with no light subpath.
+ * The walk flies at once.
  *
- * The walk takes the first place among the light walks.
- *
- * @param tracing What the transport reads.
- * @param sample The pixel and the sample.
- */
-Walk walkStarted(const Tracing& tracing, const PixelSample& sample);
-
-/**
- * Start a sample's walk in place, as walkStarted() starts it (rule 46).
- *
- * Only what the walk reads is written: the lead's kept surfaces and the
- * vertex's lines are emptied by their counts, so a walk whose storage is
- * reused is started without clearing it.
+ * Only what the walk reads is written: the vertex's lines are emptied
+ * by their count, so a walk whose storage is reused is started without
+ * clearing it.
  *
  * @param tracing What the transport reads.
  * @param sample The pixel and the sample.
@@ -453,9 +419,9 @@ LineStep lineStepped(const Tracing& tracing, const LineHit& met);
  * that bends nothing, meets the lights up to that reach, and stands on
  * the shadowless shape.
  *
- * A Leading walk hands the answer to its lead (lightWalkAnswered()).
- * When the lead is done, the walk flies along its camera ray; a walk
- * of the light pass (lightPathRestarted()) is done with its lead.
+ * A Leading walk, a path of the light pass (lightPathRestarted()),
+ * hands the answer to its lead (lightWalkAnswered()) and is done with
+ * its lead.
  *
  * @param tracing What the transport reads.
  * @param walk The walk, Flying or Leading.
@@ -479,19 +445,6 @@ void walkArrived(const Tracing& tracing, Walk& walk, const Answer& answer);
 void lineAnswered(const Tracing& tracing, Walk& walk, const Answer& answer);
 
 /**
- * Take the answer to a walk's ray and step the walk in place to its
- * next ray or its end (rule 46): arrive (walkArrived()) or connect
- * (lineAnswered()) by the walk's phase, and scatter (scatteredFrom())
- * where that leaves the walk Scattering. The batch loop takes the three
- * as steps of their own.
- *
- * @param tracing What the transport reads.
- * @param walk The walk, not done, which is stepped.
- * @param answer The ray's hit and the registers.
- */
-void walkAnswered(const Tracing& tracing, Walk& walk, const Answer& answer);
-
-/**
  * Send one sample of a group on its way from the first vertex the
  * group shares, in place (rule 46).
  *
@@ -509,10 +462,8 @@ void walkAnswered(const Tracing& tracing, Walk& walk, const Answer& answer);
  * @param index The sample's place in the pixel's whole run.
  * @param branch The sample's walk, which may be the stem itself for
  * the group's first sample.
- * @param leads The light walks beside the walks; the branch's takes
- * the stem's.
  */
-void branchedFrom(const Tracing& tracing, const Walk& stem, std::uint32_t index, Walk& branch, LightWalk* leads);
+void branchedFrom(const Tracing& tracing, const Walk& stem, std::uint32_t index, Walk& branch);
 
 /**
  * Return what a walk that ended brought, as a colour.
@@ -534,32 +485,6 @@ Colour walkColour(const Walk& walk);
  * or done without having branched.
  */
 Colour sharedColour(const Walk& walk);
-
-/**
- * Start a sample: its numbers, its wavelengths and its camera ray.
- *
- * The camera ray passes anywhere in its pixel. The stream
- * hashes the frame's seed with the pixel. The wavelengths
- * step from a start the pixel draws, so a pixel's run of samples spreads
- * them evenly.
- *
- * @param tracing What the transport reads.
- * @param sample The pixel and the sample.
- */
-Onward startedPath(const Tracing& tracing, const PixelSample& sample);
-
-/**
- * Start a sample in place, as startedPath() does, and return its camera
- * ray.
- *
- * A wave restarts its walks this way, so the path is written once into
- * the walk that keeps it.
- *
- * @param tracing What the transport reads.
- * @param sample The pixel and the sample.
- * @param path The path to start.
- */
-Ray startedPathIn(const Tracing& tracing, const PixelSample& sample, Path& path);
 
 /**
  * Meet the lights along the ray in flight, weighed against the other
@@ -590,19 +515,6 @@ void metAlong(const Tracing& tracing, const Arrival& arrival, const RuleState& r
 void metGlow(const Tracing& tracing, Path& path, const RuleState& rules);
 
 /**
- * Stand the path on the surface it met, in place.
- *
- * What the ray kept along its medium since it last crossed a surface is
- * taken, the path stands on the shaded vertex, and the weighing is
- * carried over the hit from where the ray was drawn.
- *
- * @param tracing What the transport reads.
- * @param arrival The path and the hit.
- * @param vertex The surface, shaded and worn by surfaceAt().
- */
-void stoodOn(const Tracing& tracing, const Arrival& arrival, const Vertex& vertex);
-
-/**
  * Return whether a ray crosses the surface it met as if it were not
  * there: a glass of index 1, smooth or rough, without dispersion, a
  * film or a glow, whose indices on its two sides are the same at every
@@ -625,7 +537,7 @@ bool crossable(const Tracing& tracing, const Vertex& vertex);
  * @param tracing What the transport reads.
  * @param surfacing The hit, the ray and the registers.
  */
-Vertex surfaceAt(const Tracing& tracing, const Surfacing& surfacing);
+Vertex vertexAt(const Tracing& tracing, const Surfacing& surfacing);
 
 /**
  * Return what the glass a ray travels inside keeps of the light along a
@@ -646,14 +558,6 @@ Spectrum4 keptOnLeg(const Tracing& tracing, const MediumLeg& leg);
  * @param turn The surface, the ray met and the direction drawn.
  */
 double densityBack(const Materials& materials, const TurnBack& turn);
-
-/**
- * Return the ray that tests a line: from its origin along its direction,
- * as far as its reach, in the open.
- *
- * @param shadow The line.
- */
-Ray lineRay(const Shadow& shadow);
 
 /**
  * Return whether a drawn direction leaves on the wrong side of the
@@ -692,36 +596,6 @@ bool bending(const Sides& sides);
 void aimedFrom(const Tracing& tracing, const Standing& standing, Lines& lines);
 
 /**
- * Return the density the eye's draw at the path's vertex is weighed with
- * toward a direction: the direction member's with the path's guide, or,
- * past the first vertex where join or connect counts, the bare
- * material's, which the walks from the lights compute too.
- *
- * @param tracing What the transport reads.
- * @param standing The path on its vertex and its companions.
- * @param toward The unit direction and the material's own density of it.
- */
-double weighedDensity(const Tracing& tracing, const Standing& standing, const OwnDensity& toward);
-
-/**
- * Return one light's offer from the path's vertex.
- *
- * Its weight reads the eye's density for the aimed direction as
- * scatteredFrom() weighs a draw: the direction member's, or past the
- * first vertex, where join or connect counts, the bare material's.
- *
- * Where it aims at the glow balls or cells, how it was weighed is
- * written to glow, which a glance of its line reads.
- *
- * @param tracing What the transport reads.
- * @param standing The path on its vertex and its companions.
- * @param asked The light and the vertex's light numbers.
- * @param glow The vertex's glow weighing (Lines.glow), written in place
- *        for an aim at the glows.
- */
-Offer offerOf(const Tracing& tracing, const Standing& standing, const LightAsked& asked, GlowWeighing& glow);
-
-/**
  * Scatter: take a Scattering walk's next step, in place: Flying on
  * along a drawn ray, Branching on the first vertex of a group, or
  * done.
@@ -733,7 +607,7 @@ Offer offerOf(const Tracing& tracing, const Standing& standing, const LightAsked
  * and enters or leaves glass. A path at its maximum depth or whose draw
  * finds nothing on the right side of the surface ends. The weighing
  * reads the density the direction was drawn with; past the first vertex,
- * where join or connect counts, it reads the bare material's density instead, which
+ * where join counts, it reads the bare material's density instead, which
  * the walks from the lights compute too, so both ends weigh a path
  * alike.
  *
@@ -741,15 +615,5 @@ Offer offerOf(const Tracing& tracing, const Standing& standing, const LightAsked
  * @param walk The walk, its path on its vertex.
  */
 void scatteredFrom(const Tracing& tracing, Walk& walk);
-
-/**
- * Return the glow a glance counts, per lane: the glow of the surface it
- * met, toward the glance, times what the cell counts of it there; zero
- * for a miss or a surface outside the cell.
- *
- * @param tracing What the transport reads.
- * @param glance The path, the line and the surface met.
- */
-Spectrum4 glancedGlow(const Tracing& tracing, const Glance& glance);
 
 }

@@ -34,11 +34,11 @@ Steering stillSteering() {
 	return steering;
 }
 
-bool moves(const Steering& steering) {
+static bool moves(const Steering& steering) {
 	return steering.forward || steering.back || steering.left || steering.right || steering.rise || steering.sink;
 }
 
-bool turns(const Steering& steering) {
+static bool turns(const Steering& steering) {
 	return steering.turnX != 0 || steering.turnY != 0;
 }
 
@@ -55,7 +55,7 @@ Fly startedFly(const Camera& camera) {
 	return fly;
 }
 
-Axes axesOf(const Camera& camera) {
+static Axes axesOf(const Camera& camera) {
 	const math::Vector forward = math::normalized(camera.target - camera.eye);
 	const math::Vector up      = math::normalized(camera.up);
 	const Axes axes            = {
@@ -66,7 +66,7 @@ Axes axesOf(const Camera& camera) {
 	return axes;
 }
 
-Camera cameraAt(const Camera& camera, const math::Vector& eye, const math::Vector& target) {
+static Camera cameraAt(const Camera& camera, const math::Vector& eye, const math::Vector& target) {
 	const Camera moved = {
 		.eye      = eye,
 		.target   = target,
@@ -78,7 +78,7 @@ Camera cameraAt(const Camera& camera, const math::Vector& eye, const math::Vecto
 	return moved;
 }
 
-math::Vector horizontalOf(const math::Vector& forward, const math::Vector& up) {
+static math::Vector horizontalOf(const math::Vector& forward, const math::Vector& up) {
 	const math::Vector horizontal = math::normalized(forward - up * math::dot(forward, up));
 	if (math::length(horizontal) == 0) {
 		return math::basisAround(up).tangent;
@@ -86,7 +86,7 @@ math::Vector horizontalOf(const math::Vector& forward, const math::Vector& up) {
 	return horizontal;
 }
 
-math::Vector turnedForward(const Axes& axes, const Steering& steering) {
+static math::Vector turnedForward(const Axes& axes, const Steering& steering) {
 	const math::Vector horizontal = horizontalOf(axes.forward, axes.up);
 	const math::Vector side       = math::cross(horizontal, axes.up);
 	const double yaw              = steering.turnX * turnPerPixel;
@@ -96,7 +96,7 @@ math::Vector turnedForward(const Axes& axes, const Steering& steering) {
 	return heading * std::cos(clamped) + axes.up * std::sin(clamped);
 }
 
-Camera turnedCamera(const Camera& camera, const Steering& steering) {
+static Camera turnedCamera(const Camera& camera, const Steering& steering) {
 	if (!turns(steering)) {
 		return camera;
 	}
@@ -105,14 +105,14 @@ Camera turnedCamera(const Camera& camera, const Steering& steering) {
 	return cameraAt(camera, camera.eye, camera.eye + forward * distance);
 }
 
-math::Vector heldDirection(const Axes& axes, const Steering& steering) {
+static math::Vector heldDirection(const Axes& axes, const Steering& steering) {
 	const math::Vector along  = axes.forward * (double(steering.forward) - double(steering.back));
 	const math::Vector across = axes.right * (double(steering.right) - double(steering.left));
 	const math::Vector upward = axes.up * (double(steering.rise) - double(steering.sink));
 	return math::normalized(along + across + upward);
 }
 
-Camera movedCamera(const Fly& fly, const Steering& steering, double seconds) {
+static Camera movedCamera(const Fly& fly, const Steering& steering, double seconds) {
 	if (!moves(steering)) {
 		return fly.camera;
 	}

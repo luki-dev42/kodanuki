@@ -12,7 +12,7 @@
 
 namespace kodanuki::viewer {
 
-std::vector<std::string> optionWords(const ViewerOptions& options) {
+static std::vector<std::string> optionWords(const ViewerOptions& options) {
 	std::vector<std::string> words = { "kodanuki_view", options.scene, "--threads", std::to_string(options.threads) };
 	if (options.width > 0) {
 		words.insert(words.end(), { "--size", std::to_string(options.width), std::to_string(options.height) });
@@ -23,7 +23,7 @@ std::vector<std::string> optionWords(const ViewerOptions& options) {
 	return words;
 }
 
-Options linkOptions(SceneFile& file, const CommandLine& arguments, const ViewerOptions& options) {
+static Options linkOptions(SceneFile& file, const CommandLine& arguments, const ViewerOptions& options) {
 	Options read            = readOptions(file, arguments);
 	read.choices.keepStale  = !options.wait;
 	read.choices.keepPages  = true;
@@ -33,7 +33,7 @@ Options linkOptions(SceneFile& file, const CommandLine& arguments, const ViewerO
 	return read;
 }
 
-void builtLink(Link& link, const Choices& choices) {
+static void builtLink(Link& link, const Choices& choices) {
 	link.built.reset();
 	link.geometry.reset();
 	link.built.emplace(builtGeometry(link.file, choices, choices.forgiving));
@@ -89,7 +89,7 @@ Camera viewedOf(Link& link) {
 	return link.viewed;
 }
 
-Shot viewShot(const Link& link, const Camera& view) {
+static Shot viewShot(const Link& link, const Camera& view) {
 	Shot shot          = link.file.shot;
 	shot.camera.eye    = view.eye;
 	shot.camera.target = view.target;
@@ -99,18 +99,18 @@ Shot viewShot(const Link& link, const Camera& view) {
 	return shot;
 }
 
-bool standsBuilt(const Tree& tree, std::uint32_t node) {
+static bool standsBuilt(const Tree& tree, std::uint32_t node) {
 	return node < tree.nodes.size() && nodeBuilt(tree, node);
 }
 
-std::uint32_t branchAt(const Tree& tree, std::uint32_t node, int slot) {
+static std::uint32_t branchAt(const Tree& tree, std::uint32_t node, int slot) {
 	if (node >= tree.nodes.size() || slotKind(tree.nodes[node], slot) != CellKind::Branch) {
 		return noNode;
 	}
 	return slotPayload(tree.nodes[node], slot);
 }
 
-bool closureBuilt(Tree& tree, const ViewPyramid& view, std::uint32_t node, std::vector<std::uint32_t>& missing) {
+static bool closureBuilt(Tree& tree, const ViewPyramid& view, std::uint32_t node, std::vector<std::uint32_t>& missing) {
 	std::atomic_ref<std::uint8_t>(tree.nodes[node].stamp).store(tree.frame, std::memory_order_relaxed);
 	bool built = true;
 	for (int slot = 0; slot < 64; ++slot) {
@@ -128,7 +128,7 @@ bool closureBuilt(Tree& tree, const ViewPyramid& view, std::uint32_t node, std::
 	return built;
 }
 
-bool heldAside(Tree& tree, const ViewPyramid& view, std::uint32_t loose, std::vector<std::uint32_t>& missing) {
+static bool heldAside(Tree& tree, const ViewPyramid& view, std::uint32_t loose, std::vector<std::uint32_t>& missing) {
 	const std::uint32_t finer = loose < tree.growth->records.size() ? tree.growth->records[loose].forward : noNode;
 	if (finer == noNode || !standsBuilt(tree, finer)) {
 		return false;
@@ -165,7 +165,7 @@ std::size_t preparedLink(Link& link, const Camera& view, bool moved) {
 	return link.aside.size();
 }
 
-void grownToScene(Link& link) {
+static void grownToScene(Link& link) {
 	Tree& tree = link.built->tree;
 	if (link.options.choices.framed) {
 		return;
@@ -173,7 +173,7 @@ void grownToScene(Link& link) {
 	growRegion(tree, reachedHull(heldBoxes(tree.growth->boxes.boxes, link.file.scene), link.file.shot));
 }
 
-bool takenFile(Link& link, SceneFile next) {
+static bool takenFile(Link& link, SceneFile next) {
 	SceneFile& file   = link.file;
 	const bool shapes = !sameShapes(file.scene, next.scene);
 	carriedTiles(file.scene, next.scene);

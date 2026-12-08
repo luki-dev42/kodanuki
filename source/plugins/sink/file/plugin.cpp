@@ -11,11 +11,11 @@
 
 namespace kodanuki {
 
-StepSeconds& fileSeconds(void* state) {
+static StepSeconds& fileSeconds(void* state) {
 	return *static_cast<StepSeconds*>(state);
 }
 
-void fileOpened(Renderer& renderer) {
+static void fileOpened(Renderer& renderer) {
 	if (renderer.options.out.empty()) {
 		std::fprintf(stderr, "sink/file: --out names the image\n");
 		std::exit(1);
@@ -23,11 +23,11 @@ void fileOpened(Renderer& renderer) {
 	keptState(renderer, "sink/file", std::make_shared<StepSeconds>(noSeconds()));
 }
 
-void fileObserved(void* state, const StepEvent& event) {
+static void fileObserved(void* state, const StepEvent& event) {
 	addedStep(fileSeconds(state), event);
 }
 
-void fileDelivered(Renderer& renderer, const Image& shown) {
+static void fileDelivered(Renderer& renderer, const Image& shown) {
 	const Options& options = renderer.options;
 	const Render& render   = renderer.file.shot.render;
 	writePpm(shown, renderer.file.shot.grade, options.out);

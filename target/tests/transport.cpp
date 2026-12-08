@@ -31,7 +31,7 @@ struct FrameAsk {
 	int threads;
 };
 
-double windowMean(const Image& image, const Window& window) {
+static double windowMean(const Image& image, const Window& window) {
 	double sum = 0;
 	for (int y = window.y0; y < window.y1; ++y) {
 		for (int x = window.x0; x < window.x1; ++x) {
@@ -42,7 +42,7 @@ double windowMean(const Image& image, const Window& window) {
 	return sum / double((window.x1 - window.x0) * (window.y1 - window.y0));
 }
 
-Window wholeOf(const Image& image) {
+static Window wholeOf(const Image& image) {
 	return Window {
 		.x0 = 0,
 		.y0 = 0,
@@ -51,7 +51,7 @@ Window wholeOf(const Image& image) {
 	};
 }
 
-Image renderedFrame(const FrameAsk& ask) {
+static Image renderedFrame(const FrameAsk& ask) {
 	const SceneFile file = sceneOrExit(writeScene(ask.name, ask.text.c_str()));
 	const TestTree tree  = testTree(file, 8);
 
@@ -109,7 +109,7 @@ const char* sceneStart = R"(
 
 )";
 
-std::string litPlaneText(const char* light) {
+static std::string litPlaneText(const char* light) {
 	return std::string(sceneStart) + R"(
 		camera {
 			eye    = [0, -3, 2];
@@ -135,7 +135,7 @@ struct PlaneLight {
 	double irradiance;
 };
 
-void checkLitPlane(const PlaneLight& lighting) {
+static void checkLitPlane(const PlaneLight& lighting) {
 	const FrameAsk ask = {
 		.name       = "plane",
 		.text       = litPlaneText(lighting.light),
@@ -156,7 +156,7 @@ void checkLitPlane(const PlaneLight& lighting) {
 	checkNear(Near { got, want, 0.02 * want, "a matte plane is lit as the light says" });
 }
 
-std::string strategyText() {
+static std::string strategyText() {
 	return std::string(sceneStart) + R"(
 		camera {
 			eye    = [0, -4, 1.5];
@@ -190,7 +190,7 @@ std::string strategyText() {
 	)";
 }
 
-void checkStrategies() {
+static void checkStrategies() {
 	FrameAsk ask = {
 		.name       = "strategies",
 		.text       = strategyText(),
@@ -207,7 +207,7 @@ void checkStrategies() {
 	checkNear(Near { b / a, 1, 0.02, "meet alone and meet with aim agree in the mean" });
 }
 
-void checkThreads() {
+static void checkThreads() {
 	FrameAsk ask = {
 		.name       = "threads",
 		.text       = strategyText(),
@@ -222,7 +222,7 @@ void checkThreads() {
 	check(many.rgb == one.rgb, "a frame is the same to the bit on one thread and on eight");
 }
 
-double quadIrradiance(double half, double height) {
+static double quadIrradiance(double half, double height) {
 	double sum      = 0;
 	const int steps = 200;
 	const double d  = 2 * half / steps;
@@ -237,7 +237,7 @@ double quadIrradiance(double half, double height) {
 	return sum / (4 * half * half);
 }
 
-std::string slabText(const char* slab) {
+static std::string slabText(const char* slab) {
 	return std::string(sceneStart) + R"(
 		camera {
 			eye    = [0, -0.3, 3];
@@ -256,7 +256,7 @@ std::string slabText(const char* slab) {
 		   slab;
 }
 
-void checkSlab() {
+static void checkSlab() {
 	FrameAsk ask = {
 		.name       = "slab",
 		.text       = slabText(""),
@@ -286,7 +286,7 @@ struct JoinProbe {
 	math::Vector heading;
 };
 
-LightPath standingLightPath(const JoinProbe& probe, std::vector<double>& registers) {
+static LightPath standingLightPath(const JoinProbe& probe, std::vector<double>& registers) {
 	const Ray ray = {
 		.origin    = probe.point - probe.heading,
 		.direction = probe.heading,
@@ -307,11 +307,9 @@ LightPath standingLightPath(const JoinProbe& probe, std::vector<double>& registe
 	};
 
 	const LightWeighing weighing = {
-		.meet        = 1,
-		.aim         = 1,
-		.connections = 0,
-		.cut         = 0,
-		.fresh       = false,
+		.meet  = 1,
+		.aim   = 1,
+		.fresh = false,
 	};
 
 	const Wavelengths wavelengths = sampledWavelengths(0.3);
@@ -329,7 +327,7 @@ LightPath standingLightPath(const JoinProbe& probe, std::vector<double>& registe
 		.throughput  = flatSpectrum(1),
 		.start       = 1,
 		.dispersed   = false,
-		.vertex      = surfaceAt(probe.tracing, surfacing),
+		.vertex      = vertexAt(probe.tracing, surfacing),
 		.heading     = probe.heading,
 		.drawnAt     = ray.origin,
 		.legFrom     = ray.origin,
@@ -337,14 +335,13 @@ LightPath standingLightPath(const JoinProbe& probe, std::vector<double>& registe
 		.depth       = 1,
 		.medium      = noMaterial,
 		.lamp        = 0,
-		.relayed     = true,
 		.rules       = freshRules(),
 		.weighing    = weighing,
 		.numbers     = numbers,
 	};
 }
 
-bool landsInPixel(const Tracing& tracing, const LensLine& line, const math::Vector& point) {
+static bool landsInPixel(const Tracing& tracing, const LensLine& line, const math::Vector& point) {
 	const Lens& lens          = tracing.lens;
 	const math::Vector offset = point - lens.eye;
 	const double ahead        = math::dot(offset, lens.forward);
@@ -355,7 +352,7 @@ bool landsInPixel(const Tracing& tracing, const LensLine& line, const math::Vect
 	return line.pixel == std::uint32_t(y * lens.width + x);
 }
 
-void checkJoinLine() {
+static void checkJoinLine() {
 	const SceneFile file      = sceneOrExit(writeScene("join", litPlaneText("light sphere { at = [0, 0, 1]; radius = 0.2; power = [1, 1, 1]; }").c_str()));
 	const TestTree tree       = testTree(file, 8);
 	const Materials materials = materialsOf(file.looks, SmoothGlass::Exact);
@@ -409,7 +406,7 @@ void checkJoinLine() {
 	check(landed == 64, "a join line lands in the pixel whose camera ray passes its surface point");
 }
 
-void checkCarriedSpread() {
+static void checkCarriedSpread() {
 	const double paths = 4096;
 	const Colour c     = { 0.5, 0.25, 1 };
 

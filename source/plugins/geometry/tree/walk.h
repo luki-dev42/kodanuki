@@ -89,13 +89,6 @@ Geometry treeGeometry(const Scene& scene, const Tree& tree);
 const Tree& treeOf(const Geometry& geometry);
 
 /**
- * Return whether a world is a tree's, so that treeOf() may read it.
- *
- * @param geometry The world.
- */
-bool holdsTree(const Geometry& geometry);
-
-/**
  * Find the first surface along a ray: the tree's kernel for one ray.
  *
  * The walk takes one ray at a time, in single precision and in the

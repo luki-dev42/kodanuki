@@ -8,23 +8,7 @@
 namespace kodanuki {
 
 /**
- * Start a walk from a light, with its lamp, its point and its first ray.
- *
- * Pick at event 0 chooses the lamp by the strategies' lamp shares.
- * LightU/V place the point evenly on it. MixturePart and DirectionU/V
- * draw the direction by the emission members. The throughput is the
- * lamp's emission times the cosine at the lamp over the share, the
- * point's density and the direction's density, and the weighing starts
- * by weighingAtLamp(). Without a lamp that starts paths, or where the
- * emission draws nothing in front of the lamp, the walk is done at once.
- *
- * @param tracing What the transport reads.
- * @param start The use, the numbers and the wavelengths.
- */
-LightWalk lightWalkStarted(const Tracing& tracing, const LightStart& start);
-
-/**
- * Start the light pass's path of an index: a Joining walk on the stream
+ * Start the light pass's path of an index: a walk on the stream
  * of the frame's seed hashed with the pass's tag, unsequenced, its
  * wavelengths drawn by LightHue at event 0.
  *
@@ -32,12 +16,6 @@ LightWalk lightWalkStarted(const Tracing& tracing, const LightStart& start);
  * @param index The path's index across the whole pass.
  */
 LightWalk passWalkStarted(const Tracing& tracing, std::uint32_t index);
-
-/**
- * Return a light walk that is done and kept nothing: an eye walk's lead
- * where it leads with none.
- */
-LightWalk idleLead();
 
 /**
  * Return the ray a light walk waits on.
@@ -60,10 +38,9 @@ Wanted lightRayWanted(const Tracing& tracing, const LightWalk& walk);
  * - A miss ends the walk.
  * - Otherwise the path takes what its medium kept along the ray and
  *   stands on the surface, shaded and worn as an eye walk's surface is.
- * - A joining walk at its first surface that is not sharp ends there.
+ * - A walk at its first surface that is not sharp ends there.
  * - The weighing is carried over the hit; at the first surface with
  *   what aiming at the lamp from it weighs.
- * - A leading walk keeps the surface while it has room.
  * - Where a member gives a line to the lens, the walk waits on it.
  *   Otherwise it scatters.
  *

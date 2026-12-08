@@ -18,7 +18,7 @@
 
 namespace kodanuki {
 
-Value appendedList(Value list, const std::vector<Value>& added, const Location& location) {
+static Value appendedList(Value list, const std::vector<Value>& added, const Location& location) {
 	if (added.size() != 1) {
 		fail(location, "append takes 2 arguments");
 		return numberValue(0);
@@ -34,7 +34,7 @@ Value appendedList(Value list, const std::vector<Value>& added, const Location& 
 	return list;
 }
 
-bool joinable(const Value& list, const Value& more, const Location& location) {
+static bool joinable(const Value& list, const Value& more, const Location& location) {
 	if (more.kind != ValueKind::List) {
 		fail(location, "join takes lists");
 		return false;
@@ -42,7 +42,7 @@ bool joinable(const Value& list, const Value& more, const Location& location) {
 	return list.items.empty() || more.items.empty() || matchingRecords(list.items[0], more.items[0], location);
 }
 
-Value joinedList(Value list, const std::vector<Value>& added, const Location& location) {
+static Value joinedList(Value list, const std::vector<Value>& added, const Location& location) {
 	if (list.kind != ValueKind::List) {
 		fail(location, "join takes lists");
 		return numberValue(0);
@@ -56,7 +56,7 @@ Value joinedList(Value list, const std::vector<Value>& added, const Location& lo
 	return list;
 }
 
-Value grownList(const Expression& call, Value list, const std::vector<Value>& added) {
+static Value grownList(const Expression& call, Value list, const std::vector<Value>& added) {
 	if (call.builtin == Builtin::Append) {
 		return appendedList(std::move(list), added, call.location);
 	}
@@ -81,12 +81,12 @@ double knownOf(const Value& value, const Location& location) {
 	return value.number;
 }
 
-bool shapedStop(const Value& stop, const std::vector<TimedStop>& read) {
+static bool shapedStop(const Value& stop, const std::vector<TimedStop>& read) {
 	const bool listed = stop.kind == ValueKind::List && stop.items.size() >= 2;
 	return listed && (read.empty() || stop.items.size() == read[0].values.size() + 1);
 }
 
-TimedStop timedStop(const Value& stop, const Location& location) {
+static TimedStop timedStop(const Value& stop, const Location& location) {
 	std::vector<double> numbers;
 	for (const Value& item : stop.items) {
 		numbers.push_back(knownOf(item, location));
@@ -97,7 +97,7 @@ TimedStop timedStop(const Value& stop, const Location& location) {
 	};
 }
 
-std::vector<TimedStop> timedStops(const Value& stops, const Location& location) {
+static std::vector<TimedStop> timedStops(const Value& stops, const Location& location) {
 	if (stops.kind != ValueKind::List || stops.items.empty()) {
 		fail(location, "the stops are a list of [time, values...]");
 		return {};
@@ -117,7 +117,7 @@ std::vector<TimedStop> timedStops(const Value& stops, const Location& location) 
 	return read;
 }
 
-std::size_t stopAtOrBefore(const std::vector<TimedStop>& stops, double t) {
+static std::size_t stopAtOrBefore(const std::vector<TimedStop>& stops, double t) {
 	std::size_t at = 0;
 	while (at + 1 < stops.size() && stops[at + 1].time <= t) {
 		at += 1;
@@ -125,7 +125,7 @@ std::size_t stopAtOrBefore(const std::vector<TimedStop>& stops, double t) {
 	return at;
 }
 
-std::vector<double> blendedValues(const std::vector<double>& a, const std::vector<double>& b, double share) {
+static std::vector<double> blendedValues(const std::vector<double>& a, const std::vector<double>& b, double share) {
 	std::vector<double> blended;
 	for (std::size_t i = 0; i < a.size(); ++i) {
 		blended.push_back(a[i] + (b[i] - a[i]) * share);
@@ -133,11 +133,11 @@ std::vector<double> blendedValues(const std::vector<double>& a, const std::vecto
 	return blended;
 }
 
-bool inCurve(const std::vector<TimedStop>& stops, std::size_t from, std::size_t to) {
+static bool inCurve(const std::vector<TimedStop>& stops, std::size_t from, std::size_t to) {
 	return to < stops.size() && stops[from].time != stops[to].time;
 }
 
-std::vector<double> slopeBetween(const TimedStop& a, const TimedStop& b) {
+static std::vector<double> slopeBetween(const TimedStop& a, const TimedStop& b) {
 	std::vector<double> slope;
 	for (std::size_t i = 0; i < a.values.size(); ++i) {
 		slope.push_back((b.values[i] - a.values[i]) / (b.time - a.time));
@@ -145,7 +145,7 @@ std::vector<double> slopeBetween(const TimedStop& a, const TimedStop& b) {
 	return slope;
 }
 
-std::vector<double> slopeAt(const std::vector<TimedStop>& stops, std::size_t at) {
+static std::vector<double> slopeAt(const std::vector<TimedStop>& stops, std::size_t at) {
 	const bool before      = at > 0 && inCurve(stops, at, at - 1);
 	const bool after       = inCurve(stops, at, at + 1);
 	const TimedStop& first = before ? stops[at - 1] : stops[at];
@@ -169,7 +169,7 @@ std::vector<double> hermiteValues(const std::vector<TimedStop>& stops, std::size
 	return values;
 }
 
-std::vector<double> stopsAt(const std::vector<TimedStop>& stops, double t, bool smooth) {
+static std::vector<double> stopsAt(const std::vector<TimedStop>& stops, double t, bool smooth) {
 	const std::size_t at = stopAtOrBefore(stops, t);
 	if (t <= stops[at].time || at + 1 == stops.size()) {
 		return stops[at].values;
@@ -197,7 +197,7 @@ struct CompiledCurve {
 	Location location;
 };
 
-Value stopShare(Evaluator& evaluator, const CompiledCurve& curve, std::size_t at) {
+static Value stopShare(Evaluator& evaluator, const CompiledCurve& curve, std::size_t at) {
 	const TimedStop& from = curve.stops[at];
 	const TimedStop& to   = curve.stops[at + 1];
 	if (from.time == to.time) {
@@ -208,7 +208,7 @@ Value stopShare(Evaluator& evaluator, const CompiledCurve& curve, std::size_t at
 	return applied(evaluator, Opcode::Minimum, applied(evaluator, Opcode::Maximum, share, numberValue(0), curve.location), numberValue(1), curve.location);
 }
 
-Value scaledStop(const std::vector<double>& a, const std::vector<double>& b, double scale) {
+static Value scaledStop(const std::vector<double>& a, const std::vector<double>& b, double scale) {
 	std::vector<double> scaled;
 	for (std::size_t i = 0; i < b.size(); ++i) {
 		scaled.push_back((b[i] - a[i]) * scale);
@@ -216,7 +216,7 @@ Value scaledStop(const std::vector<double>& a, const std::vector<double>& b, dou
 	return numbersValue(scaled);
 }
 
-Value hermiteRise(Evaluator& evaluator, const CompiledCurve& curve, std::size_t at, const Value& s) {
+static Value hermiteRise(Evaluator& evaluator, const CompiledCurve& curve, std::size_t at, const Value& s) {
 	const std::vector<TimedStop>& stops = curve.stops;
 	const Location& location            = curve.location;
 	const double span                   = stops[at + 1].time - stops[at].time;
@@ -230,7 +230,7 @@ Value hermiteRise(Evaluator& evaluator, const CompiledCurve& curve, std::size_t 
 	return applied(evaluator, Opcode::Add, applied(evaluator, Opcode::Add, toward, leaving, location), arriving, location);
 }
 
-Value stopRise(Evaluator& evaluator, const CompiledCurve& curve, std::size_t at) {
+static Value stopRise(Evaluator& evaluator, const CompiledCurve& curve, std::size_t at) {
 	const Value share = stopShare(evaluator, curve, at);
 	if (curve.smooth && curve.stops[at].time != curve.stops[at + 1].time) {
 		return hermiteRise(evaluator, curve, at, share);
@@ -238,7 +238,7 @@ Value stopRise(Evaluator& evaluator, const CompiledCurve& curve, std::size_t at)
 	return applied(evaluator, Opcode::Multiply, scaledStop(curve.stops[at].values, curve.stops[at + 1].values, 1), share, curve.location);
 }
 
-Value compiledStops(Evaluator& evaluator, const CompiledCurve& curve) {
+static Value compiledStops(Evaluator& evaluator, const CompiledCurve& curve) {
 	Value sum = numbersValue(curve.stops[0].values);
 	for (std::size_t at = 0; at + 1 < curve.stops.size(); ++at) {
 		sum = applied(evaluator, Opcode::Add, sum, stopRise(evaluator, curve, at), curve.location);
@@ -289,7 +289,7 @@ std::vector<double> loadedNumbers(const Value& value, const Call& call) {
 	return numbers;
 }
 
-std::uint64_t hashedWith(std::uint64_t hash, double number) {
+static std::uint64_t hashedWith(std::uint64_t hash, double number) {
 	const std::uint64_t bits = number == 0 ? 0 : std::bit_cast<std::uint64_t>(number);
 	return math::mixedBits(hash ^ bits);
 }
@@ -314,11 +314,11 @@ struct NoiseCell {
 	std::uint64_t seed;
 };
 
-double quinticFade(double t) {
+static double quinticFade(double t) {
 	return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
-double cornerNoise(const NoiseCell& cell, std::size_t corner) {
+static double cornerNoise(const NoiseCell& cell, std::size_t corner) {
 	std::uint64_t hash = cell.seed;
 	double weight      = 1;
 	for (std::size_t i = 0; i < cell.corner.size(); ++i) {
@@ -329,7 +329,7 @@ double cornerNoise(const NoiseCell& cell, std::size_t corner) {
 	return weight * (2 * math::unitOf(hash) - 1);
 }
 
-double latticeNoise(const std::vector<double>& p, std::uint64_t seed) {
+static double latticeNoise(const std::vector<double>& p, std::uint64_t seed) {
 	NoiseCell cell = {
 		.corner = {},
 		.fade   = {},
@@ -348,7 +348,7 @@ double latticeNoise(const std::vector<double>& p, std::uint64_t seed) {
 	return sum;
 }
 
-double fractalNoise(const std::vector<double>& p, std::size_t octaves) {
+static double fractalNoise(const std::vector<double>& p, std::size_t octaves) {
 	std::vector<double> q = p;
 	double sum            = 0;
 	double amplitude      = 1;
@@ -364,7 +364,7 @@ double fractalNoise(const std::vector<double>& p, std::size_t octaves) {
 	return sum / total;
 }
 
-std::vector<double> noisePoint(const Call& call) {
+static std::vector<double> noisePoint(const Call& call) {
 	const std::vector<double> p = loadedNumbers(positional(call, 0), call);
 	if (!failed() && p.size() != 2 && p.size() != 3) {
 		fail(call.expression.location, call.expression.text + " takes a vector of 2 or 3 numbers");
@@ -378,7 +378,7 @@ Value noiseValue(const Call& call) {
 	return numberValue(failed() ? 0 : latticeNoise(p, 0));
 }
 
-std::size_t octaveCount(const Call& call) {
+static std::size_t octaveCount(const Call& call) {
 	const double octaves = loadedNumber(positional(call, 1), call);
 	if (!failed() && (octaves < 1 || octaves != std::floor(octaves))) {
 		fail(call.expression.location, "fbm's octaves are a whole number of 1 or more");
@@ -393,7 +393,7 @@ Value fbmValue(const Call& call) {
 	return numberValue(failed() ? 0 : fractalNoise(p, octaves));
 }
 
-double eyeStep(const Call& call) {
+static double eyeStep(const Call& call) {
 	expectCount(call, 1);
 	const double step = loadedNumber(positional(call, 0), call);
 	if (!failed() && !(step > 0 && std::isfinite(step))) {
@@ -421,7 +421,7 @@ Value eyeValue(Evaluator& evaluator, const Call& call) {
 	return numbersValue({ snapped.x, snapped.y, snapped.z });
 }
 
-std::vector<double> pointInTile(const Evaluator& evaluator, std::vector<double> point) {
+static std::vector<double> pointInTile(const Evaluator& evaluator, std::vector<double> point) {
 	const Value* corner = readInScope(evaluator.tile, "tile_origin");
 	for (std::size_t axis = 0; corner && axis < point.size(); ++axis) {
 		point[axis] -= corner->items[axis].number;
@@ -429,7 +429,7 @@ std::vector<double> pointInTile(const Evaluator& evaluator, std::vector<double> 
 	return point;
 }
 
-bool risingNumbers(const std::vector<double>& numbers) {
+static bool risingNumbers(const std::vector<double>& numbers) {
 	for (std::size_t i = 1; i < numbers.size(); ++i) {
 		if (!(numbers[i] > numbers[i - 1])) {
 			return false;
@@ -479,7 +479,7 @@ bool growsItself(const Statement& statement) {
 	return (call.builtin == Builtin::Append || call.builtin == Builtin::Join) && call.items[0].text == statement.text && unnamedItems(call);
 }
 
-std::vector<Value> addedArguments(Evaluator& evaluator, const Expression& call) {
+static std::vector<Value> addedArguments(Evaluator& evaluator, const Expression& call) {
 	std::vector<Value> added;
 	for (std::size_t i = 1; i < call.items.size(); ++i) {
 		added.push_back(evaluateExpression(evaluator, call.items[i]));
@@ -487,7 +487,7 @@ std::vector<Value> addedArguments(Evaluator& evaluator, const Expression& call) 
 	return added;
 }
 
-Value takenList(Evaluator& evaluator, const Expression& name) {
+static Value takenList(Evaluator& evaluator, const Expression& name) {
 	Value* bound = boundPlace(evaluator, name.text);
 	if (bound && bound == namedPlace(evaluator, name.text) && bound->kind == ValueKind::List) {
 		return std::move(*bound);

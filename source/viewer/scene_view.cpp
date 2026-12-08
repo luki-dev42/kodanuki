@@ -12,7 +12,7 @@ namespace kodanuki::viewer {
 
 using Clock = std::chrono::steady_clock;
 
-SceneShown shownOf(const SceneFile& file, const std::string& error) {
+static SceneShown shownOf(const SceneFile& file, const std::string& error) {
 	return SceneShown {
 		.camera    = file.shot.camera,
 		.clip      = file.shot.clip,
@@ -25,7 +25,7 @@ SceneShown shownOf(const SceneFile& file, const std::string& error) {
 	};
 }
 
-void placedTile(SceneView& view, std::uint32_t tile) {
+static void placedTile(SceneView& view, std::uint32_t tile) {
 	Link& link                 = *view.link;
 	const PlacedLeaves written = readPlacedTile(link.leaves, link.built->tree, tile);
 	writeTileWords(view.buffers, link.leaves, written.leaves);
@@ -38,7 +38,7 @@ void placedTile(SceneView& view, std::uint32_t tile) {
 	}
 }
 
-void setTileHook(SceneView& view) {
+static void setTileHook(SceneView& view) {
 	Growth& growth = *view.link->built->tree.growth;
 	const std::lock_guard held(growth.lock);
 	growth.tilePlaced = [&view](std::uint32_t tile) {
@@ -46,13 +46,13 @@ void setTileHook(SceneView& view) {
 	};
 }
 
-void clearTileHook(SceneView& view) {
+static void clearTileHook(SceneView& view) {
 	Growth& growth = *view.link->built->tree.growth;
 	const std::lock_guard held(growth.lock);
 	growth.tilePlaced = {};
 }
 
-VkExtent2D frameSize(const Link& link) {
+static VkExtent2D frameSize(const Link& link) {
 	return { std::uint32_t(link.options.width), std::uint32_t(link.options.height) };
 }
 
@@ -60,7 +60,7 @@ double millisecondsSince(Clock::time_point started) {
 	return std::chrono::duration<double, std::milli>(Clock::now() - started).count();
 }
 
-std::vector<std::uint32_t> openingLightWords(const SceneLooks& looks) {
+static std::vector<std::uint32_t> openingLightWords(const SceneLooks& looks) {
 	const Clock::time_point started        = Clock::now();
 	const std::vector<std::uint32_t> words = compiledLightWords(looks.patterns);
 	if (words.empty()) {
@@ -71,7 +71,7 @@ std::vector<std::uint32_t> openingLightWords(const SceneLooks& looks) {
 	return words;
 }
 
-PassBuffers passBuffersOf(const SceneView& view) {
+static PassBuffers passBuffersOf(const SceneView& view) {
 	return PassBuffers {
 		.tree  = view.buffers,
 		.looks = view.looks,
@@ -140,7 +140,7 @@ void closeSceneView(SceneView& view) {
 	destroyTreeBuffers(view.device, view.buffers);
 }
 
-CameraBlock upscaledCamera(SceneView& view, const CameraBlock& camera) {
+static CameraBlock upscaledCamera(SceneView& view, const CameraBlock& camera) {
 	if (!view.options.upscale) {
 		return camera;
 	}
@@ -165,7 +165,7 @@ void recordScene(VkCommandBuffer commands, SceneView& view, const Camera& camera
 	recordPasses(commands, frame, view.timing);
 }
 
-void rebuiltScene(SceneView& view) {
+static void rebuiltScene(SceneView& view) {
 	Link& link        = *view.link;
 	const int threads = int(link.builders.threads.size());
 	stopBuilders(link);
@@ -176,12 +176,12 @@ void rebuiltScene(SceneView& view) {
 	std::printf("link: the tree could not follow the scene and was built anew\n");
 }
 
-void writtenTops(SceneView& view, Tops tops) {
+static void writtenTops(SceneView& view, Tops tops) {
 	view.tops = std::move(tops);
 	writeTops(view.buffers, view.tops);
 }
 
-std::string takenLooks(SceneView& view) {
+static std::string takenLooks(SceneView& view) {
 	const SceneLooks looks = sceneLooks(view.link->file, view.options.threads);
 	view.looks             = writtenLooks(view.device, view.looks, looks);
 	if (looks.patterns == view.patterns) {
@@ -199,7 +199,7 @@ std::string takenLooks(SceneView& view) {
 	return "";
 }
 
-void writtenSceneLeaves(SceneView& view) {
+static void writtenSceneLeaves(SceneView& view) {
 	Link& link = *view.link;
 	const std::lock_guard held(link.built->tree.growth->lock);
 	link.leaves.ownSpace        = ownSpaceMaterials(link.file.looks);
@@ -209,7 +209,7 @@ void writtenSceneLeaves(SceneView& view) {
 	view.buffers.sceneLeafCount = written.sceneLeafCount;
 }
 
-void takenLoad(SceneView& view, const MaintenanceResult& result) {
+static void takenLoad(SceneView& view, const MaintenanceResult& result) {
 	Link& link            = *view.link;
 	const SceneLoad& load = result.load;
 	if (!load.loaded) {
@@ -262,7 +262,7 @@ double sumOf(const std::vector<double>& values) {
 	return sum;
 }
 
-double mostOf(const std::vector<double>& values) {
+static double mostOf(const std::vector<double>& values) {
 	return values.empty() ? 0 : *std::max_element(values.begin(), values.end());
 }
 

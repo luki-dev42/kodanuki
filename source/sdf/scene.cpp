@@ -10,14 +10,14 @@
 
 namespace kodanuki {
 
-double smoothMin(double a, double b, double radius) {
+static double smoothMin(double a, double b, double radius) {
 	if (radius <= 0) {
 		return std::min(a, b);
 	}
 	return math::smoothMinimum(a, b, radius);
 }
 
-double joinPair(const Node& node, double a, double b) {
+static double joinPair(const Node& node, double a, double b) {
 	const double radius = node.radius;
 	switch (node.join) {
 		case Join::Merge: return smoothMin(a, b, radius);
@@ -106,28 +106,28 @@ Step binaryStep(Opcode opcode, std::uint32_t a, std::uint32_t b) {
 	};
 }
 
-Step valueStep(double value) {
+static Step valueStep(double value) {
 	Step step  = binaryStep(Opcode::Constant, 0, 0);
 	step.value = value;
 	return step;
 }
 
-std::uint32_t emitStep(Builder& builder, const Step& step) {
+static std::uint32_t emitStep(Builder& builder, const Step& step) {
 	Step placed = step;
 	placed.leaf = builder.leaf;
 	builder.program.steps.push_back(placed);
 	return std::uint32_t(builder.program.steps.size() - 1);
 }
 
-std::uint32_t emitValue(Builder& builder, double value) {
+static std::uint32_t emitValue(Builder& builder, double value) {
 	return emitStep(builder, valueStep(value));
 }
 
-std::uint32_t emitNegate(Builder& builder, std::uint32_t a) {
+static std::uint32_t emitNegate(Builder& builder, std::uint32_t a) {
 	return emitStep(builder, binaryStep(Opcode::Negate, a, 0));
 }
 
-std::uint32_t offsetCoordinate(Builder& builder, const Placement& placement, int axis) {
+static std::uint32_t offsetCoordinate(Builder& builder, const Placement& placement, int axis) {
 	if (placement.origin[axis] == 0) {
 		return builder.point[axis];
 	}
@@ -135,14 +135,14 @@ std::uint32_t offsetCoordinate(Builder& builder, const Placement& placement, int
 	return emitStep(builder, binaryStep(Opcode::Subtract, builder.point[axis], origin));
 }
 
-std::uint32_t weightedTerm(Builder& builder, double weight, std::uint32_t offset) {
+static std::uint32_t weightedTerm(Builder& builder, double weight, std::uint32_t offset) {
 	if (weight == 1) {
 		return offset;
 	}
 	return emitStep(builder, binaryStep(Opcode::Multiply, emitValue(builder, weight), offset));
 }
 
-std::uint32_t localCoordinate(Builder& builder, const double row[3], const std::uint32_t offsets[3]) {
+static std::uint32_t localCoordinate(Builder& builder, const double row[3], const std::uint32_t offsets[3]) {
 	std::optional<std::uint32_t> sum;
 	for (int j = 0; j < 3; ++j) {
 		if (row[j] == 0) {
@@ -154,7 +154,7 @@ std::uint32_t localCoordinate(Builder& builder, const double row[3], const std::
 	return sum ? *sum : emitValue(builder, 0);
 }
 
-Inlining startInlining(Builder& builder, const Scene& scene, const Leaf& leaf) {
+static Inlining startInlining(Builder& builder, const Scene& scene, const Leaf& leaf) {
 	const Placement& placement     = leaf.placement;
 	const std::uint32_t offsets[3] = { offsetCoordinate(builder, placement, 0), offsetCoordinate(builder, placement, 1), offsetCoordinate(builder, placement, 2) };
 	return Inlining {
@@ -165,7 +165,7 @@ Inlining startInlining(Builder& builder, const Scene& scene, const Leaf& leaf) {
 	};
 }
 
-std::uint32_t inlineStep(Builder& builder, const Inlining& inlining, const Step& step) {
+static std::uint32_t inlineStep(Builder& builder, const Inlining& inlining, const Step& step) {
 	switch (step.opcode) {
 		case Opcode::Constant: return emitValue(builder, step.value);
 		case Opcode::Argument: return emitValue(builder, inlining.scene.arguments[inlining.leaf.arguments + step.a]);
@@ -179,7 +179,7 @@ std::uint32_t inlineStep(Builder& builder, const Inlining& inlining, const Step&
 	}
 }
 
-std::uint32_t inlineLeaf(Builder& builder, const Scene& scene, std::uint32_t index) {
+static std::uint32_t inlineLeaf(Builder& builder, const Scene& scene, std::uint32_t index) {
 	const Leaf& leaf       = scene.leaves[index];
 	builder.leaf           = index;
 	const Program& program = scene.programs[leaf.program];
@@ -194,7 +194,7 @@ std::uint32_t inlineLeaf(Builder& builder, const Scene& scene, std::uint32_t ind
 	return emitStep(builder, binaryStep(Opcode::Multiply, result, emitValue(builder, leaf.placement.stretch)));
 }
 
-std::uint32_t hardJoin(Builder& builder, Join join, const Pair& pair) {
+static std::uint32_t hardJoin(Builder& builder, Join join, const Pair& pair) {
 	switch (join) {
 		case Join::Merge: return emitStep(builder, binaryStep(Opcode::Minimum, pair.a, pair.b));
 		case Join::Cut: return emitStep(builder, binaryStep(Opcode::Maximum, pair.a, emitNegate(builder, pair.b)));
@@ -205,20 +205,20 @@ std::uint32_t hardJoin(Builder& builder, Join join, const Pair& pair) {
 	return pair.a;
 }
 
-std::uint32_t smoothMinimum(Builder& builder, const Pair& pair, double radius) {
+static std::uint32_t smoothMinimum(Builder& builder, const Pair& pair, double radius) {
 	Step step = binaryStep(Opcode::SmoothMinimum, pair.a, pair.b);
 	step.c    = std::uint16_t(emitValue(builder, radius));
 	return emitStep(builder, step);
 }
 
-Pair negatedPair(Builder& builder, Join join, const Pair& pair) {
+static Pair negatedPair(Builder& builder, Join join, const Pair& pair) {
 	return Pair {
 		.a = emitNegate(builder, pair.a),
 		.b = join == Join::Clip ? emitNegate(builder, pair.b) : pair.b,
 	};
 }
 
-std::uint32_t smoothJoin(Builder& builder, const Node& node, const Pair& pair) {
+static std::uint32_t smoothJoin(Builder& builder, const Node& node, const Pair& pair) {
 	if (node.join == Join::Merge) {
 		return smoothMinimum(builder, pair, node.radius);
 	}
@@ -226,7 +226,7 @@ std::uint32_t smoothJoin(Builder& builder, const Node& node, const Pair& pair) {
 	return emitNegate(builder, smoothMinimum(builder, negated, node.radius));
 }
 
-std::uint32_t joinNode(Builder& builder, const Node& node, const Pair& pair) {
+static std::uint32_t joinNode(Builder& builder, const Node& node, const Pair& pair) {
 	builder.leaf = builder.program.steps[pair.a].leaf;
 	if (node.radius <= 0) {
 		return hardJoin(builder, node.join, pair);
@@ -234,7 +234,7 @@ std::uint32_t joinNode(Builder& builder, const Node& node, const Pair& pair) {
 	return smoothJoin(builder, node, pair);
 }
 
-std::uint32_t compileNode(Builder& builder, const Scene& scene, std::uint32_t index) {
+static std::uint32_t compileNode(Builder& builder, const Scene& scene, std::uint32_t index) {
 	const Node& node = scene.nodes[index];
 	if (node.join == Join::Leaf) {
 		return inlineLeaf(builder, scene, node.leaf);
@@ -251,7 +251,7 @@ std::uint32_t compileNode(Builder& builder, const Scene& scene, std::uint32_t in
 	return result;
 }
 
-std::uint32_t firstLeaf(const Scene& scene, std::uint32_t index) {
+static std::uint32_t firstLeaf(const Scene& scene, std::uint32_t index) {
 	const Node& node = scene.nodes[index];
 	if (node.join == Join::Leaf) {
 		return node.leaf;
@@ -259,7 +259,7 @@ std::uint32_t firstLeaf(const Scene& scene, std::uint32_t index) {
 	return firstLeaf(scene, node.children[0]);
 }
 
-Builder namedBuilder(const std::string& name, std::uint32_t leaf) {
+static Builder namedBuilder(const std::string& name, std::uint32_t leaf) {
 	const Program program = {
 		.name      = name,
 		.steps     = {},
@@ -279,7 +279,7 @@ Builder namedBuilder(const std::string& name, std::uint32_t leaf) {
 	return builder;
 }
 
-Program namedNodeProgram(const Scene& scene, std::uint32_t node, const std::string& name) {
+static Program namedNodeProgram(const Scene& scene, std::uint32_t node, const std::string& name) {
 	Builder builder        = namedBuilder(name, firstLeaf(scene, node));
 	builder.program.result = compileNode(builder, scene, node);
 	if (builder.program.steps.size() > mostProgramSteps) {
@@ -288,7 +288,7 @@ Program namedNodeProgram(const Scene& scene, std::uint32_t node, const std::stri
 	return pruneProgram(builder.program);
 }
 
-Program objectProgram(const Scene& scene, std::uint32_t object) {
+static Program objectProgram(const Scene& scene, std::uint32_t object) {
 	return namedNodeProgram(scene, scene.objects[object], "object " + std::to_string(object));
 }
 
@@ -336,11 +336,11 @@ bool sceneRoughens(const Looks& looks) {
 	return false;
 }
 
-bool hardUnion(const Node& node) {
+static bool hardUnion(const Node& node) {
 	return node.join == Join::Merge && node.radius == 0;
 }
 
-void appendUnionParts(const Scene& scene, std::uint32_t node, std::vector<std::uint32_t>& parts) {
+static void appendUnionParts(const Scene& scene, std::uint32_t node, std::vector<std::uint32_t>& parts) {
 	const bool split = hardUnion(scene.nodes[node]) && namedNodeProgram(scene, node, "union").steps.size() >= fewestUnionSteps;
 	if (!split) {
 		parts.push_back(node);

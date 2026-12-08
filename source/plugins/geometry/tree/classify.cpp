@@ -33,7 +33,7 @@ struct WrittenFace {
 	bool held;
 };
 
-Fitted blankFitted() {
+static Fitted blankFitted() {
 	const Patch patch = {
 		.weights = {},
 		.step    = 0,
@@ -46,7 +46,7 @@ Fitted blankFitted() {
 	};
 }
 
-Plan blankPlan(CellKind kind, const CellPrograms& programs) {
+static Plan blankPlan(CellKind kind, const CellPrograms& programs) {
 	return Plan {
 		.kind     = kind,
 		.programs = programs,
@@ -60,7 +60,7 @@ Plan blankPlan(CellKind kind, const CellPrograms& programs) {
 	};
 }
 
-bool isPlaneQuadric(const Quadric& quadric) {
+static bool isPlaneQuadric(const Quadric& quadric) {
 	for (int k = 0; k < 6; ++k) {
 		if (quadric.coefficients[k] != 0) {
 			return false;
@@ -69,7 +69,7 @@ bool isPlaneQuadric(const Quadric& quadric) {
 	return true;
 }
 
-std::vector<std::uint32_t> floatWords(const Quadric& quadric, int first, double sign) {
+static std::vector<std::uint32_t> floatWords(const Quadric& quadric, int first, double sign) {
 	const Quadric corner = cornerQuadric(quadric);
 	std::vector<std::uint32_t> words;
 	for (int k = first; k < 10; ++k) {
@@ -78,7 +78,7 @@ std::vector<std::uint32_t> floatWords(const Quadric& quadric, int first, double 
 	return words;
 }
 
-Patch turnedPatch(const Patch& patch, bool turned) {
+static Patch turnedPatch(const Patch& patch, bool turned) {
 	Patch result = patch;
 	for (float& weight : result.weights) {
 		weight = turned ? -weight : weight;
@@ -86,7 +86,7 @@ Patch turnedPatch(const Patch& patch, bool turned) {
 	return result;
 }
 
-WrittenFace patchFace(const Face& face, const FaceQuery& query) {
+static WrittenFace patchFace(const Face& face, const FaceQuery& query) {
 	const std::vector<std::shared_ptr<const Program>> programs = { borrowedProgram(face.program) };
 
 	const PatchQuery fit = {
@@ -102,7 +102,7 @@ WrittenFace patchFace(const Face& face, const FaceQuery& query) {
 	};
 }
 
-std::vector<std::uint32_t> ringWords(const Ring& ring, bool turned) {
+static std::vector<std::uint32_t> ringWords(const Ring& ring, bool turned) {
 	std::vector<std::uint32_t> words;
 	for (const double value : ring.origin) {
 		words.push_back(std::bit_cast<std::uint32_t>(float(value)));
@@ -117,7 +117,7 @@ std::vector<std::uint32_t> ringWords(const Ring& ring, bool turned) {
 	return words;
 }
 
-WrittenFace ringFace(const Ring& ring, const FaceQuery& query) {
+static WrittenFace ringFace(const Ring& ring, const FaceQuery& query) {
 	return WrittenFace {
 		.kind  = FaceKind::Ring,
 		.words = ringWords(ring, query.turned),
@@ -125,7 +125,7 @@ WrittenFace ringFace(const Ring& ring, const FaceQuery& query) {
 	};
 }
 
-WrittenFace writtenFace(const Face& face, const FaceQuery& query) {
+static WrittenFace writtenFace(const Face& face, const FaceQuery& query) {
 	if (!face.proven && face.ring) {
 		return ringFace(*face.ring, query);
 	}
@@ -141,11 +141,11 @@ WrittenFace writtenFace(const Face& face, const FaceQuery& query) {
 	};
 }
 
-bool tableBit(const std::array<std::uint32_t, tableWords>& table, std::uint32_t bits) {
+static bool tableBit(const std::array<std::uint32_t, tableWords>& table, std::uint32_t bits) {
 	return ((table[bits / 32] >> (bits % 32)) & 1) != 0;
 }
 
-std::uint32_t neededMask(const std::array<std::uint32_t, tableWords>& table, std::uint32_t count) {
+static std::uint32_t neededMask(const std::array<std::uint32_t, tableWords>& table, std::uint32_t count) {
 	std::uint32_t needed = (1u << count) - 1;
 	for (std::uint32_t bits = 0; bits < (1u << count); ++bits) {
 		needed &= tableBit(table, bits) ? bits : needed;
@@ -153,17 +153,17 @@ std::uint32_t neededMask(const std::array<std::uint32_t, tableWords>& table, std
 	return needed;
 }
 
-bool singleTurned(const Faces& faces) {
+static bool singleTurned(const Faces& faces) {
 	return faces.faces.size() == 1 && (faces.table[0] & 3u) == 1u;
 }
 
-std::array<std::uint32_t, tableWords> runTable(const Faces& faces) {
+static std::array<std::uint32_t, tableWords> runTable(const Faces& faces) {
 	std::array<std::uint32_t, tableWords> table = faces.table;
 	table[0]                                    = singleTurned(faces) ? 2u : table[0];
 	return table;
 }
 
-FaceRun facesRun(const RunQuery& query) {
+static FaceRun facesRun(const RunQuery& query) {
 	const std::uint32_t count                         = std::uint32_t(query.faces.faces.size());
 	const bool turned                                 = singleTurned(query.faces);
 	const std::array<std::uint32_t, tableWords> table = runTable(query.faces);
@@ -203,7 +203,7 @@ FaceRun facesRun(const RunQuery& query) {
 	return run;
 }
 
-FaceRun patchRun(const Fitted& fitted, double tolerance) {
+static FaceRun patchRun(const Fitted& fitted, double tolerance) {
 	const RunHeader header = {
 		.count     = 1,
 		.patches   = 1,
@@ -223,14 +223,14 @@ FaceRun patchRun(const Fitted& fitted, double tolerance) {
 	return run;
 }
 
-Faces faceSearch(const CellQuery& query, const Cell& cell) {
+static Faces faceSearch(const CellQuery& query, const Cell& cell) {
 	if (query.deeper) {
 		return cellFaces(cell);
 	}
 	return provedFaces(mergedFaces(cell), cell);
 }
 
-Plan leafPlan(const CellQuery& query, CellKind kind, const CellPrograms& programs) {
+static Plan leafPlan(const CellQuery& query, CellKind kind, const CellPrograms& programs) {
 	Plan plan = blankPlan(kind, programs);
 	if (kind != CellKind::Filled || !query.paintWords) {
 		return plan;
@@ -257,7 +257,7 @@ Plan leafPlan(const CellQuery& query, CellKind kind, const CellPrograms& program
 	return plan;
 }
 
-std::optional<Plan> facedPlan(const CellQuery& query, const CellPrograms& programs) {
+static std::optional<Plan> facedPlan(const CellQuery& query, const CellPrograms& programs) {
 	const Cell cell = {
 		.programs  = programs.programs,
 		.box       = query.box,
@@ -304,11 +304,11 @@ struct SeamStep {
 	bool larger;
 };
 
-bool isConstant(const Program& program, std::uint32_t step) {
+static bool isConstant(const Program& program, std::uint32_t step) {
 	return program.steps[step].opcode == Opcode::Constant;
 }
 
-bool negative(const Program& program, std::uint32_t step) {
+static bool negative(const Program& program, std::uint32_t step) {
 	return program.steps[step].value < 0;
 }
 
@@ -318,7 +318,7 @@ struct Unwrapped {
 	bool through;
 };
 
-Unwrapped unwrappedTo(std::uint32_t step, bool flipped, bool through) {
+static Unwrapped unwrappedTo(std::uint32_t step, bool flipped, bool through) {
 	return Unwrapped {
 		.step    = step,
 		.flipped = flipped,
@@ -326,7 +326,7 @@ Unwrapped unwrappedTo(std::uint32_t step, bool flipped, bool through) {
 	};
 }
 
-Unwrapped throughConstant(const Program& program, const Step& step, bool flips) {
+static Unwrapped throughConstant(const Program& program, const Step& step, bool flips) {
 	if (isConstant(program, step.b)) {
 		return Unwrapped {
 			.step    = step.a,
@@ -341,7 +341,7 @@ Unwrapped throughConstant(const Program& program, const Step& step, bool flips) 
 	};
 }
 
-Unwrapped unwrapped(const Program& program, std::uint32_t at) {
+static Unwrapped unwrapped(const Program& program, std::uint32_t at) {
 	const Step& step = program.steps[at];
 	switch (step.opcode) {
 		case Opcode::Negate: return unwrappedTo(step.a, true, true);
@@ -357,11 +357,11 @@ Unwrapped unwrapped(const Program& program, std::uint32_t at) {
 	}
 }
 
-bool isHardJoin(Opcode opcode) {
+static bool isHardJoin(Opcode opcode) {
 	return opcode == Opcode::Minimum || opcode == Opcode::Maximum;
 }
 
-std::optional<SeamStep> programJoin(const Program& program) {
+static std::optional<SeamStep> programJoin(const Program& program) {
 	Unwrapped at = unwrappedTo(program.result, false, true);
 	while (at.through && !isHardJoin(program.steps[at.step].opcode)) {
 		const Unwrapped inner = unwrapped(program, at.step);
@@ -376,7 +376,7 @@ std::optional<SeamStep> programJoin(const Program& program) {
 	};
 }
 
-std::optional<Seam> programSeam(const Program& program) {
+static std::optional<Seam> programSeam(const Program& program) {
 	const std::optional<SeamStep> join = programJoin(program);
 	if (!join) {
 		return std::nullopt;
@@ -389,7 +389,7 @@ std::optional<Seam> programSeam(const Program& program) {
 	};
 }
 
-std::optional<Seam> cellSeam(const std::vector<std::shared_ptr<const Program>>& programs) {
+static std::optional<Seam> cellSeam(const std::vector<std::shared_ptr<const Program>>& programs) {
 	if (programs.size() == 1) {
 		return programSeam(*programs[0]);
 	}
@@ -400,7 +400,7 @@ std::optional<Seam> cellSeam(const std::vector<std::shared_ptr<const Program>>& 
 	};
 }
 
-FaceRun seamRun(const SeamFit& fit, bool larger, double tolerance) {
+static FaceRun seamRun(const SeamFit& fit, bool larger, double tolerance) {
 	const RunHeader header = {
 		.count     = 2,
 		.patches   = 3,
@@ -428,7 +428,7 @@ struct Patched {
 	bool single;
 };
 
-Patched seamPatched(const CellQuery& query, const std::vector<std::shared_ptr<const Program>>& programs, const std::array<double, 35>& values) {
+static Patched seamPatched(const CellQuery& query, const std::vector<std::shared_ptr<const Program>>& programs, const std::array<double, 35>& values) {
 	const Fitted fitted = fittedTo(values);
 
 	const Patched single = {
@@ -461,7 +461,7 @@ Patched seamPatched(const CellQuery& query, const std::vector<std::shared_ptr<co
 	};
 }
 
-Plan patchedPlan(const CellQuery& query, const CellPrograms& programs) {
+static Plan patchedPlan(const CellQuery& query, const CellPrograms& programs) {
 	const PatchQuery fit = {
 		.programs = programs.programs,
 		.box      = query.box,
@@ -480,7 +480,7 @@ Plan patchedPlan(const CellQuery& query, const CellPrograms& programs) {
 	return plan;
 }
 
-CellKind cutKind(Occupancy occupancy) {
+static CellKind cutKind(Occupancy occupancy) {
 	switch (occupancy) {
 		case Occupancy::Empty: return CellKind::Empty;
 		case Occupancy::Filled: return CellKind::Filled;
@@ -490,7 +490,7 @@ CellKind cutKind(Occupancy occupancy) {
 	return CellKind::Empty;
 }
 
-bool patchSkipped(const CellQuery& query, const CellPrograms& programs) {
+static bool patchSkipped(const CellQuery& query, const CellPrograms& programs) {
 	const double width = query.box.axes[0].upper - query.box.axes[0].lower;
 	return query.deeper && (width / query.tolerance >= skipWidth || programs.programs.size() > skipPrograms);
 }
@@ -512,7 +512,7 @@ Plan classifyCell(const CellQuery& query) {
 	return patchedPlan(query, cut.programs);
 }
 
-math::Interval windowPiece(int piece) {
+static math::Interval windowPiece(int piece) {
 	const double step = (1 + 2 * foldWindow) / foldPieces;
 	return math::Interval {
 		.lower = -foldWindow + step * piece,
@@ -520,7 +520,7 @@ math::Interval windowPiece(int piece) {
 	};
 }
 
-math::Interval squaredPiece(const math::Interval& u) {
+static math::Interval squaredPiece(const math::Interval& u) {
 	const double low  = u.lower * u.lower;
 	const double high = u.upper * u.upper;
 	const bool across = u.lower < 0 && u.upper > 0;
@@ -530,7 +530,7 @@ math::Interval squaredPiece(const math::Interval& u) {
 	};
 }
 
-math::Interval scaledPiece(float factor, const math::Interval& piece) {
+static math::Interval scaledPiece(float factor, const math::Interval& piece) {
 	const math::Interval constant = {
 		.lower = double(factor),
 		.upper = double(factor),
@@ -539,7 +539,7 @@ math::Interval scaledPiece(float factor, const math::Interval& piece) {
 	return constant * piece;
 }
 
-math::Interval quadricRange(const float* f, const math::Interval* u) {
+static math::Interval quadricRange(const float* f, const math::Interval* u) {
 	math::Interval range = scaledPiece(f[9], math::Interval { .lower = 1, .upper = 1 });
 	for (int axis = 0; axis < 3; ++axis) {
 		range = range + scaledPiece(f[axis], squaredPiece(u[axis])) + scaledPiece(f[6 + axis], u[axis]);
@@ -547,14 +547,14 @@ math::Interval quadricRange(const float* f, const math::Interval* u) {
 	return range + scaledPiece(f[3], u[0] * u[1]) + scaledPiece(f[4], u[0] * u[2]) + scaledPiece(f[5], u[1] * u[2]);
 }
 
-int rangeSide(const math::Interval& range, double margin) {
+static int rangeSide(const math::Interval& range, double margin) {
 	if (range.lower > margin) {
 		return 1;
 	}
 	return range.upper < -margin ? -1 : 0;
 }
 
-int quadricSide(const float* f) {
+static int quadricSide(const float* f) {
 	double margin = 0;
 	for (int k = 0; k < 10; ++k) {
 		margin += foldMargin * std::abs(double(f[k]));
@@ -576,7 +576,7 @@ struct FoldedFaces {
 	std::uint32_t inside;
 };
 
-FoldedFaces foldedFaces(const std::vector<std::uint32_t>& run) {
+static FoldedFaces foldedFaces(const std::vector<std::uint32_t>& run) {
 	const RunHeader header                   = runHeader(run[0]);
 	const std::vector<std::uint32_t> offsets = faceOffsets(run.data());
 
@@ -593,7 +593,7 @@ FoldedFaces foldedFaces(const std::vector<std::uint32_t>& run) {
 	return folded;
 }
 
-std::uint32_t spreadBits(std::uint32_t bits, std::uint32_t kept) {
+static std::uint32_t spreadBits(std::uint32_t bits, std::uint32_t kept) {
 	std::uint32_t spread = 0;
 	int next             = 0;
 	for (std::uint32_t rest = kept; rest != 0; rest &= rest - 1) {
@@ -603,7 +603,7 @@ std::uint32_t spreadBits(std::uint32_t bits, std::uint32_t kept) {
 	return spread;
 }
 
-std::array<std::uint32_t, tableWords> foldedTable(const std::vector<std::uint32_t>& run, const FoldedFaces& folded) {
+static std::array<std::uint32_t, tableWords> foldedTable(const std::vector<std::uint32_t>& run, const FoldedFaces& folded) {
 	std::array<std::uint32_t, tableWords> table = {};
 	const std::uint32_t count                   = std::uint32_t(std::popcount(folded.kept));
 	for (std::uint32_t bits = 0; bits < (1u << count); ++bits) {
@@ -613,7 +613,7 @@ std::array<std::uint32_t, tableWords> foldedTable(const std::vector<std::uint32_
 	return table;
 }
 
-std::uint32_t keptMask(std::uint32_t mask, std::uint32_t kept) {
+static std::uint32_t keptMask(std::uint32_t mask, std::uint32_t kept) {
 	std::uint32_t packed = 0;
 	int next             = 0;
 	for (std::uint32_t rest = kept; rest != 0; rest &= rest - 1) {
@@ -657,7 +657,7 @@ std::vector<std::uint32_t> foldedRun(const std::vector<std::uint32_t>& run) {
 	return words;
 }
 
-math::Interval univariateRange(double a, double b, const math::Interval& u) {
+static math::Interval univariateRange(double a, double b, const math::Interval& u) {
 	const double low    = a * u.lower * u.lower + b * u.lower;
 	const double high   = a * u.upper * u.upper + b * u.upper;
 	const double vertex = a != 0 ? -b / (2 * a) : u.lower;
@@ -668,7 +668,7 @@ math::Interval univariateRange(double a, double b, const math::Interval& u) {
 	};
 }
 
-math::Interval separableRange(const float* f, const math::Interval* u) {
+static math::Interval separableRange(const float* f, const math::Interval* u) {
 	math::Interval range = scaledPiece(f[9], math::Interval { .lower = 1, .upper = 1 });
 	for (int axis = 0; axis < 3; ++axis) {
 		range = range + univariateRange(f[axis], f[6 + axis], u[axis]);
@@ -676,7 +676,7 @@ math::Interval separableRange(const float* f, const math::Interval* u) {
 	return range + scaledPiece(f[3], u[0] * u[1]) + scaledPiece(f[4], u[0] * u[2]) + scaledPiece(f[5], u[1] * u[2]);
 }
 
-int separableSide(const float* f) {
+static int separableSide(const float* f) {
 	double margin = 0;
 	for (int k = 0; k < 10; ++k) {
 		margin += foldMargin * std::abs(double(f[k]));
@@ -693,7 +693,7 @@ int separableSide(const float* f) {
 	return side;
 }
 
-int runFaceSide(const std::vector<std::uint32_t>& run, std::uint32_t face) {
+static int runFaceSide(const std::vector<std::uint32_t>& run, std::uint32_t face) {
 	const FaceKind kind = faceKind(runHeader(run[0]), face);
 	if (kind != FaceKind::Quadric && kind != FaceKind::Plane) {
 		return 0;

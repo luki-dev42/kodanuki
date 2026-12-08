@@ -119,21 +119,13 @@ void movedReach(Program& program, const Reach& reach);
 
 /**
  * Return the hull of the object boxes out to the render's reach: each
- * box cut to the reach's bounding cube (reachCube()).
+ * box cut to the cube of twice Render::far about the camera's eye.
  *
  * @param boxes The boxes of the scene's objects (ObjectBoxes::boxes).
  * @param shot The scene's shot: the camera's eye and the render's
  *        reach.
  */
 Box reachedHull(const std::vector<Box>& boxes, const Shot& shot);
-
-/**
- * Return the cube that bounds the render's reach: the cube of twice
- * Render::far about the camera's eye.
- *
- * @param shot The scene's shot.
- */
-Box reachCube(const Shot& shot);
 
 /**
  * Return the boxes a region must hold for a scene: its objects' boxes,
@@ -149,7 +141,8 @@ std::vector<Box> heldBoxes(const std::vector<Box>& boxes, const Scene& scene);
 /**
  * Find the cube a scene's geometry lies in, out to the render's reach:
  * the cube about the hull of the object boxes, each cut to the reach's
- * bounding cube (reachCube()), widened by a hundredth.
+ * bounding cube (twice Render::far about the camera's eye), widened
+ * by a hundredth.
  *
  * @param boxes The boxes of the scene's objects (ObjectBoxes::boxes).
  * @param shot The scene's shot: the camera's eye and the render's

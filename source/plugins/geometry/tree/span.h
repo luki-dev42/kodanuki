@@ -165,14 +165,6 @@ CellEntry slotEntry(const PackedNode& node, int slot);
 Met walkSlot(const Walker& walker, const CellEntry& entry, const CellSpan& span);
 
 /**
- * Return the ray's stretch through a cell in the cell's own coordinates.
- *
- * @param walker The ray.
- * @param span The cell's span.
- */
-Leg legOf(const Walker& walker, const CellSpan& span);
-
-/**
  * Return where a walk stops in a surface leaf: the leaf is solved along
  * the ray's leg (plugins/geometry/tree/leaf.h), or the ray goes through.
  *

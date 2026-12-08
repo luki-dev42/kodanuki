@@ -17,7 +17,7 @@ namespace kodanuki {
 
 /**
  * The most lines a vertex asks to test: aim's own lines and its shared
- * one, and one connection per kept light surface.
+ * one.
  */
 constexpr std::uint32_t mostLines = 16;
 
@@ -243,10 +243,6 @@ struct StrategyVisit {
 	 */
 	const Companions& companions;
 	/**
-	 * The light subpath the walk led with, empty where it led with none.
-	 */
-	const LightSubpath& lead;
-	/**
 	 * The hit the ray in flight stopped at, or a miss.
 	 */
 	const Hit& hit;
@@ -315,15 +311,10 @@ LensLine noLensLine();
 void addLine(Lines& lines, const Line& line);
 
 /**
- * Return a set of no lines.
- */
-Lines noLines();
-
-/**
  * Return how many paths of each kind a sample makes.
  *
  * Aim counts one where it is on. Join counts the join share where it is
- * on. The connections count none: no member connects.
+ * on.
  *
  * @param strategies The members.
  */

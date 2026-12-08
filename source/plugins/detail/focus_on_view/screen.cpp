@@ -38,16 +38,16 @@ Screen emptyScreen() {
 	};
 }
 
-double cornerAlong(const Box& box, int corner, int axis) {
+static double cornerAlong(const Box& box, int corner, int axis) {
 	return ((corner >> axis) & 1) != 0 ? box.axes[axis].upper : box.axes[axis].lower;
 }
 
-math::Vector cornerApart(const Box& box, const math::Vector& eye, int corner) {
+static math::Vector cornerApart(const Box& box, const math::Vector& eye, int corner) {
 	const math::Vector place = { cornerAlong(box, corner, 0), cornerAlong(box, corner, 1), cornerAlong(box, corner, 2) };
 	return place - eye;
 }
 
-void countCorner(Beyond& beyond, const Screen& screen, const math::Vector& apart) {
+static void countCorner(Beyond& beyond, const Screen& screen, const math::Vector& apart) {
 	const double wide = screen.view.wide + screen.margin * screen.view.spread;
 	const double tall = screen.view.tall + screen.margin * screen.view.spread;
 	const double x    = math::dot(screen.view.right, apart);

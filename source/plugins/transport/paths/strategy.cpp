@@ -9,7 +9,7 @@
 
 namespace kodanuki {
 
-void meetStep(const Tracing& tracing, const StrategyVisit& visit) {
+static void meetStep(const Tracing& tracing, const StrategyVisit& visit) {
 	if (visit.moment == StrategyMoment::Arrival) {
 		const Arrival arrival = {
 			.path = visit.path,
@@ -22,7 +22,7 @@ void meetStep(const Tracing& tracing, const StrategyVisit& visit) {
 	metGlow(tracing, visit.path, visit.companions.rules);
 }
 
-void aimStep(const Tracing& tracing, const StrategyVisit& visit) {
+static void aimStep(const Tracing& tracing, const StrategyVisit& visit) {
 	if (visit.moment != StrategyMoment::Vertex) {
 		return;
 	}
@@ -74,20 +74,6 @@ LensLine lensLineFrom(StrategyMember member, const Tracing& tracing, const Light
 	return noLensLine();
 }
 
-Lines noLines() {
-	const GlowWeighing glow = {
-		.assumed = 0,
-		.rest    = 0,
-		.count   = 0,
-	};
-
-	return Lines {
-		.items = {},
-		.count = 0,
-		.glow  = glow,
-	};
-}
-
 void addLine(Lines& lines, const Line& line) {
 	if (lines.count >= mostLines) {
 		std::fprintf(stderr, "kodanuki: a vertex asks for more than %u lines\n", mostLines);
@@ -108,9 +94,8 @@ StrategyCounts aimCounts(const Tracing& tracing, const Path& path, int vertex) {
 
 StrategyCounts countsOf(const Strategies& strategies) {
 	return StrategyCounts {
-		.aim     = strategyOn(strategies, StrategyMember::Aim) ? 1.0 : 0.0,
-		.join    = strategyOn(strategies, StrategyMember::Join) ? strategies.joinShare : 0.0,
-		.connect = 0,
+		.aim  = strategyOn(strategies, StrategyMember::Aim) ? 1.0 : 0.0,
+		.join = strategyOn(strategies, StrategyMember::Join) ? strategies.joinShare : 0.0,
 	};
 }
 

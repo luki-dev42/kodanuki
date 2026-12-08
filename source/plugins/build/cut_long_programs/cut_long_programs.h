@@ -22,7 +22,7 @@ namespace kodanuki {
  * holds four bytes a run of consecutive kept steps.
  *
  * A cell keeps its own cut of an object only where it keeps at most
- * cutShare() of the steps of the cut it was made from, its parent's
+ * three quarters of the steps of the cut it was made from, its parent's
  * (the whole program at the root); otherwise it holds on to its
  * parent's, which is valid in every cell below. Each leaf names the cut
  * it holds of each of its objects, the whole program where nothing
@@ -35,11 +35,5 @@ namespace kodanuki {
  * @param programs The programs the subtree's root cuts.
  */
 Subtree cutLongPrograms(const GrowContext& context, const Subtree& subtree, const CellPrograms& programs);
-
-/**
- * Return the most a cell's cut may keep of the steps of its parent's
- * cut for the cell to hold its own.
- */
-double cutShare();
 
 }

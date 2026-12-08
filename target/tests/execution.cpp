@@ -46,21 +46,21 @@ struct Mismatches {
 	int lanes;
 };
 
-std::uint64_t nextBits(std::uint64_t& state) {
+static std::uint64_t nextBits(std::uint64_t& state) {
 	state = state * 6364136223846793005ull + 1442695040888963407ull;
 	return state >> 11;
 }
 
-double unitDraw(std::uint64_t& state) {
+static double unitDraw(std::uint64_t& state) {
 	return double(nextBits(state)) / double(1ull << 53);
 }
 
-math::Vector drawnAround(const math::Vector& normal, std::uint64_t& state) {
+static math::Vector drawnAround(const math::Vector& normal, std::uint64_t& state) {
 	const math::UnitPair pair = { unitDraw(state), unitDraw(state) };
 	return math::cosineHemisphere(math::basisAround(normal), pair);
 }
 
-Ray rayFrom(const math::Vector& origin, const math::Vector& direction, double far) {
+static Ray rayFrom(const math::Vector& origin, const math::Vector& direction, double far) {
 	return Ray {
 		.origin    = origin,
 		.direction = math::normalized(direction),
@@ -71,7 +71,7 @@ Ray rayFrom(const math::Vector& origin, const math::Vector& direction, double fa
 	};
 }
 
-void addShadows(std::vector<Ray>& rays, const Lights& lights, const math::Vector& origin) {
+static void addShadows(std::vector<Ray>& rays, const Lights& lights, const math::Vector& origin) {
 	for (const Lamp& lamp : lights.lamps) {
 		const bool far               = lamp.kind == LightKind::Directional || lamp.kind == LightKind::Sun;
 		const math::Vector toward    = far ? -lamp.direction : lamp.at - origin;
@@ -87,7 +87,7 @@ struct Follow {
 	std::uint32_t within;
 };
 
-void addFollowers(SceneRays& rays, const Follow& follow, std::uint64_t& state) {
+static void addFollowers(SceneRays& rays, const Follow& follow, std::uint64_t& state) {
 	const math::Vector outward = follow.hit.normal;
 	const math::Vector above   = follow.hit.point + outward * 4e-3;
 	rays.kinds[1].rays.push_back(rayFrom(above, drawnAround(outward, state), 1e30));
@@ -98,11 +98,11 @@ void addFollowers(SceneRays& rays, const Follow& follow, std::uint64_t& state) {
 	addShadows(rays.kinds[3].rays, follow.lights, above);
 }
 
-std::uint32_t hitMaterial(const Geometry& geometry, const Hit& hit) {
+static std::uint32_t hitMaterial(const Geometry& geometry, const Hit& hit) {
 	return hit.leaf != noLeaf ? geometry.scene.leaves[hit.leaf].material : noMaterial;
 }
 
-SceneRays sceneRays(const Geometry& geometry, const Lens& lens, const Lights& lights) {
+static SceneRays sceneRays(const Geometry& geometry, const Lens& lens, const Lights& lights) {
 	SceneRays rays = {
 		.kinds = { KindRays { RayKind::Camera, {} }, KindRays { RayKind::Scatter, {} }, KindRays { RayKind::Inside, {} }, KindRays { RayKind::Shadow, {} } },
 	};
@@ -127,23 +127,23 @@ SceneRays sceneRays(const Geometry& geometry, const Lens& lens, const Lights& li
 	return rays;
 }
 
-bool bitEqualMet(const Met& a, const Met& b) {
+static bool bitEqualMet(const Met& a, const Met& b) {
 	return a.kind == b.kind && std::memcmp(&a.distance, &b.distance, sizeof(double)) == 0 && a.payload == b.payload && a.entered == b.entered && std::memcmp(&a.side, &b.side, sizeof(double)) == 0;
 }
 
-bool sameStop(const Met& a, const Met& b) {
+static bool sameStop(const Met& a, const Met& b) {
 	return a.kind == b.kind && a.payload == b.payload;
 }
 
-bool sameBits(const void* a, const void* b, std::size_t size) {
+static bool sameBits(const void* a, const void* b, std::size_t size) {
 	return std::memcmp(a, b, size) == 0;
 }
 
-bool bitEqualHit(const Hit& a, const Hit& b) {
+static bool bitEqualHit(const Hit& a, const Hit& b) {
 	return a.kind == b.kind && sameBits(&a.distance, &b.distance, sizeof(a.distance)) && sameBits(&a.point, &b.point, sizeof(a.point)) && sameBits(&a.normal, &b.normal, sizeof(a.normal)) && a.leaf == b.leaf && a.other == b.other && sameBits(&a.share, &b.share, sizeof(a.share)) && sameBits(&a.loosened, &b.loosened, sizeof(a.loosened)) && a.leafKind == b.leafKind && a.cell == b.cell;
 }
 
-Mismatches checkedPacket(const LaneCheck& check) {
+static Mismatches checkedPacket(const LaneCheck& check) {
 	const PacketMet met = walkedPacket(check.geometry, check.packet, check.tricks);
 
 	const PacketAnswer answer = {
@@ -170,7 +170,7 @@ Mismatches checkedPacket(const LaneCheck& check) {
 	return wrong;
 }
 
-Packet packetOf(const std::vector<Ray>& rays, RayKind kind) {
+static Packet packetOf(const std::vector<Ray>& rays, RayKind kind) {
 	Packet packet = {
 		.rays       = {},
 		.tokens     = {},
@@ -187,7 +187,7 @@ Packet packetOf(const std::vector<Ray>& rays, RayKind kind) {
 	return packet;
 }
 
-Mismatches added(const Mismatches& a, const Mismatches& b) {
+static Mismatches added(const Mismatches& a, const Mismatches& b) {
 	return Mismatches {
 		.met   = a.met + b.met,
 		.hit   = a.hit + b.hit,
@@ -201,7 +201,7 @@ struct GroupCheck {
 	const WaveTricks& tricks;
 };
 
-Mismatches groupChecked(const GroupCheck& group, const std::vector<Ray>& rays) {
+static Mismatches groupChecked(const GroupCheck& group, const std::vector<Ray>& rays) {
 	const Packet packet = packetOf(rays, group.rays.kind);
 
 	const LaneCheck check = {
@@ -213,7 +213,7 @@ Mismatches groupChecked(const GroupCheck& group, const std::vector<Ray>& rays) {
 	return checkedPacket(check);
 }
 
-Mismatches randomGroups(const GroupCheck& group, std::uint64_t seed) {
+static Mismatches randomGroups(const GroupCheck& group, std::uint64_t seed) {
 	std::array<std::vector<Ray>, 8> octants;
 	std::vector<Ray> shuffled = group.rays.rays;
 	std::uint64_t state       = seed;
@@ -235,7 +235,7 @@ Mismatches randomGroups(const GroupCheck& group, std::uint64_t seed) {
 	return wrong;
 }
 
-Mismatches queuedGroups(const Geometry& geometry, const SceneRays& rays) {
+static Mismatches queuedGroups(const Geometry& geometry, const SceneRays& rays) {
 	RayQueues queues = emptyQueues(64);
 	for (const KindRays& kind : rays.kinds) {
 		for (std::size_t k = 0; k < kind.rays.size(); ++k) {
@@ -263,7 +263,7 @@ Mismatches queuedGroups(const Geometry& geometry, const SceneRays& rays) {
 	return wrong;
 }
 
-Mismatches everyTrick(const Geometry& geometry, const SceneRays& rays) {
+static Mismatches everyTrick(const Geometry& geometry, const SceneRays& rays) {
 	Mismatches wrong = queuedGroups(geometry, rays);
 	for (int tricks = 0; tricks < 8; ++tricks) {
 		const WaveTricks on = {
@@ -290,7 +290,7 @@ struct Drawing {
 	const Geometry& geometry;
 };
 
-void checkLanes(const char* path, const Drawing& drawing) {
+static void checkLanes(const char* path, const Drawing& drawing) {
 	Render render         = drawing.file.shot.render;
 	render.width          = 80;
 	render.height         = 50;
@@ -312,7 +312,7 @@ struct FrameRun {
 	MemberSet members;
 };
 
-ChosenMembers chosenMembers(MemberSet members) {
+static ChosenMembers chosenMembers(MemberSet members) {
 	if (members == MemberSet::Core) {
 		return coreChosen();
 	}
@@ -324,13 +324,13 @@ struct TileCount {
 	int placed;
 };
 
-void countedTile(void* state, const StepEvent& event) {
+static void countedTile(void* state, const StepEvent& event) {
 	TileCount& count = *static_cast<TileCount*>(state);
 	count.begun += event.step == LoopStep::Pass && !event.done ? int(event.items) : 0;
 	count.placed += event.step == LoopStep::PlaceTile ? 1 : 0;
 }
 
-Framed framed(const Drawing& drawing, const FrameRun& run) {
+static Framed framed(const Drawing& drawing, const FrameRun& run) {
 	const bool defaults = run.members != MemberSet::Core;
 	Shot shot           = drawing.file.shot;
 	shot.render.samples = defaults ? 16 : shot.render.samples;
@@ -371,7 +371,7 @@ Framed framed(const Drawing& drawing, const FrameRun& run) {
 	return rendered;
 }
 
-const char* memberSetName(MemberSet members) {
+static const char* memberSetName(MemberSet members) {
 	switch (members) {
 		case MemberSet::Core: return "core";
 		case MemberSet::Defaults: return "default";
@@ -380,7 +380,7 @@ const char* memberSetName(MemberSet members) {
 	return "core";
 }
 
-double imageDistance(const Image& a, const Image& b) {
+static double imageDistance(const Image& a, const Image& b) {
 	double squares = 0;
 	for (std::size_t k = 0; k < a.rgb.size(); ++k) {
 		squares += double(a.rgb[k] - b.rgb[k]) * double(a.rgb[k] - b.rgb[k]);
@@ -388,7 +388,7 @@ double imageDistance(const Image& a, const Image& b) {
 	return std::sqrt(squares / double(a.rgb.size()));
 }
 
-double imageMean(const Image& image) {
+static double imageMean(const Image& image) {
 	double total = 0;
 	for (const float value : image.rgb) {
 		total += double(value);
@@ -396,7 +396,7 @@ double imageMean(const Image& image) {
 	return total / double(image.rgb.size());
 }
 
-bool withinNoise(const Framed& a, const Framed& b, double noise) {
+static bool withinNoise(const Framed& a, const Framed& b, double noise) {
 	const double pixels = double(a.image.rgb.size()) / 3.0;
 	const bool noisy    = imageDistance(a.image, b.image) <= 1.25 * noise;
 	const bool unbiased = std::abs(imageMean(a.image) - imageMean(b.image)) <= 4.0 * noise / std::sqrt(pixels);
@@ -404,7 +404,7 @@ bool withinNoise(const Framed& a, const Framed& b, double noise) {
 	return a.image.rgb.size() == b.image.rgb.size() && noisy && unbiased && effort;
 }
 
-void checkFrames(const char* path, const Drawing& drawing, MemberSet members) {
+static void checkFrames(const char* path, const Drawing& drawing, MemberSet members) {
 	SceneFile reseeded = drawing.file;
 	reseeded.shot.render.seed += 1;
 
@@ -423,7 +423,7 @@ void checkFrames(const char* path, const Drawing& drawing, MemberSet members) {
 	check(noise > 0 && same, "waves draw the frame of one ray at a time within noise, on one thread and on eight");
 }
 
-void checkSlabFrames(const char* path, const Drawing& drawing) {
+static void checkSlabFrames(const char* path, const Drawing& drawing) {
 	const TestTree unbuilt = passedTestTree(drawing.file, passesWithoutFaceSlabs(), 8);
 
 	const Geometry geometry = treeGeometry(drawing.file.scene, unbuilt.tree);
@@ -442,7 +442,7 @@ void checkSlabFrames(const char* path, const Drawing& drawing) {
 	check(same && one.samples == bareOne.samples && waves.samples == bareWaves.samples, "the face slabs change no byte of the frame, with either Execution member");
 }
 
-void checkExecutionScene(const char* path) {
+static void checkExecutionScene(const char* path) {
 	SceneFile file           = sceneOrExit(path);
 	file.shot.render.width   = 96;
 	file.shot.render.height  = 60;

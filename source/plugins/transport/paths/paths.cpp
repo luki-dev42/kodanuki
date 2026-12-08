@@ -21,7 +21,7 @@ const Tracing& tracingOf(const void* transported) {
 	return *static_cast<const PathsFrame*>(transported)->tracing;
 }
 
-PathsWorker* pathsWorker(const Worker& worker) {
+static PathsWorker* pathsWorker(const Worker& worker) {
 	return static_cast<PathsWorker*>(worker.walks.get());
 }
 
@@ -33,11 +33,11 @@ LightWalk* leadsOf(const Worker& worker) {
 	return pathsWorker(worker)->leads;
 }
 
-SmoothGlass smoothGlassNamed(const std::string& name) {
+static SmoothGlass smoothGlassNamed(const std::string& name) {
 	return name == "lobe" ? SmoothGlass::Lobe : SmoothGlass::Exact;
 }
 
-std::vector<SamplerMember> chosenAims(const Choices& choices) {
+static std::vector<SamplerMember> chosenAims(const Choices& choices) {
 	std::vector<SamplerMember> aims = { SamplerMember::Lamps };
 	if (chosenIn(choices, "sampler/sky_map")) {
 		aims.push_back(SamplerMember::SkyMap);
@@ -48,7 +48,7 @@ std::vector<SamplerMember> chosenAims(const Choices& choices) {
 	return aims;
 }
 
-Sampling chosenSampling(const Choices& choices) {
+static Sampling chosenSampling(const Choices& choices) {
 	Sampling sampling  = defaultSampling();
 	sampling.sequence  = chosenIn(choices, "sampler/sobol") ? SamplerMember::Sobol : SamplerMember::Independent;
 	sampling.direction = chosenIn(choices, "sampler/highlight_guide") ? SamplerMember::HighlightGuide : SamplerMember::Material;
@@ -59,7 +59,7 @@ Sampling chosenSampling(const Choices& choices) {
 	return sampling;
 }
 
-Strategies chosenStrategies(const Choices& choices) {
+static Strategies chosenStrategies(const Choices& choices) {
 	Strategies strategies = coreStrategies();
 	if (chosenIn(choices, "strategy/join")) {
 		strategies.members.push_back(StrategyMember::Join);

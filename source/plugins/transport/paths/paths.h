@@ -83,7 +83,8 @@ struct PathsWorker {
 	Walk walks[poolCapacity];
 	/**
 	 * The light walk of each slot's walk, read only while the walk
-	 * leads with one (Walk.led); a walk's place is its slot.
+	 * leads with one (a path of the light pass); a walk's place is its
+	 * slot.
 	 */
 	LightWalk leads[poolCapacity];
 };
@@ -120,28 +121,6 @@ Walk* walksOf(const Worker& worker);
  * @param worker The worker.
  */
 LightWalk* leadsOf(const Worker& worker);
-
-/**
- * Return how glass of roughness 0 answers, by its `--use smooth_glass=`
- * name.
- *
- * @param name `exact` or `lobe`.
- */
-SmoothGlass smoothGlassNamed(const std::string& name);
-
-/**
- * Return the Sampler members `--use` chose, their states empty.
- *
- * @param choices The members and settings.
- */
-Sampling chosenSampling(const Choices& choices);
-
-/**
- * Return the Strategy members `--use` chose.
- *
- * @param choices The members and settings.
- */
-Strategies chosenStrategies(const Choices& choices);
 
 /**
  * Return what `transport/paths` reads of a loaded scene.

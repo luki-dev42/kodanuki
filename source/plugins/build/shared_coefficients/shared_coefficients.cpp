@@ -23,16 +23,16 @@ SharedRuns emptySharedRuns() {
 	};
 }
 
-const std::uint32_t* heldRun(const Sharing& sharing, std::uint32_t offset) {
+static const std::uint32_t* heldRun(const Sharing& sharing, std::uint32_t offset) {
 	const std::uint32_t base = std::uint32_t(sharing.tree.runs.size());
 	return offset < base ? sharing.tree.runs.data() + offset : sharing.fresh.data() + (offset - base);
 }
 
-std::uint32_t runLength(const std::uint32_t* run) {
+static std::uint32_t runLength(const std::uint32_t* run) {
 	return faceOffsets(run).back();
 }
 
-std::uint64_t runHash(const std::uint32_t* run) {
+static std::uint64_t runHash(const std::uint32_t* run) {
 	std::uint64_t hash         = 0xCBF29CE484222325ull;
 	const std::uint32_t length = runLength(run);
 	for (std::uint32_t k = 0; k < length; ++k) {
@@ -41,12 +41,12 @@ std::uint64_t runHash(const std::uint32_t* run) {
 	return hash;
 }
 
-bool sameRun(const std::uint32_t* a, const std::uint32_t* b) {
+static bool sameRun(const std::uint32_t* a, const std::uint32_t* b) {
 	const std::uint32_t length = runLength(a);
 	return length == runLength(b) && std::equal(a, a + length, b);
 }
 
-std::size_t runSlot(const Sharing& sharing, const std::uint32_t* run) {
+static std::size_t runSlot(const Sharing& sharing, const std::uint32_t* run) {
 	const std::vector<std::uint32_t>& slots = sharing.runs.slots;
 	std::size_t slot                        = std::size_t(runHash(run)) & (slots.size() - 1);
 	while (slots[slot] != 0 && !sameRun(heldRun(sharing, slots[slot] - 1), run)) {
@@ -55,7 +55,7 @@ std::size_t runSlot(const Sharing& sharing, const std::uint32_t* run) {
 	return slot;
 }
 
-void widenedRuns(const Sharing& sharing) {
+static void widenedRuns(const Sharing& sharing) {
 	SharedRuns& runs = sharing.runs;
 	if (runs.taken * 2 < runs.slots.size()) {
 		return;
@@ -73,7 +73,7 @@ void widenedRuns(const Sharing& sharing) {
 	runs.slots = slots;
 }
 
-std::uint32_t sharedRun(const Sharing& sharing, std::uint32_t local) {
+static std::uint32_t sharedRun(const Sharing& sharing, std::uint32_t local) {
 	const std::uint32_t* run = sharing.grown.data() + local;
 	const std::size_t slot   = runSlot(sharing, run);
 	if (sharing.runs.slots[slot] != 0) {

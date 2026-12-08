@@ -6,7 +6,7 @@
 
 using namespace kodanuki;
 
-const char* joinName(Join join) {
+static const char* joinName(Join join) {
 	switch (join) {
 		case Join::Leaf: return "leaf";
 		case Join::Merge: return "merge";
@@ -17,7 +17,7 @@ const char* joinName(Join join) {
 	return "?";
 }
 
-void dumpNode(const Scene& scene, std::uint32_t index, int depth) {
+static void dumpNode(const Scene& scene, std::uint32_t index, int depth) {
 	const Node& node = scene.nodes[index];
 	std::printf("%*s%s", depth * 2, "", joinName(node.join));
 	if (node.join == Join::Leaf) {

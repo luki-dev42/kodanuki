@@ -17,7 +17,7 @@ using Normal = std::array<double, 3>;
 constexpr double tieShare    = 1e-12;
 constexpr double grazeMargin = 0.02;
 
-Sourced unsourced() {
+static Sourced unsourced() {
 	return Sourced {
 		.value    = std::numeric_limits<double>::infinity(),
 		.gradient = { 0, 0, 0 },
@@ -27,7 +27,7 @@ Sourced unsourced() {
 	};
 }
 
-math::Dual dualAt(const KeptSteps& program, const double* p, std::vector<math::Dual>& registers) {
+static math::Dual dualAt(const KeptSteps& program, const double* p, std::vector<math::Dual>& registers) {
 	const math::Dual zero = math::constantAs<math::Dual>(0);
 
 	const Inputs<math::Dual> inputs = {
@@ -39,7 +39,7 @@ math::Dual dualAt(const KeptSteps& program, const double* p, std::vector<math::D
 	return evaluateKept(program, inputs, registers);
 }
 
-Sourced surfaceOf(const KeptSteps& program, const std::vector<math::Dual>& registers) {
+static Sourced surfaceOf(const KeptSteps& program, const std::vector<math::Dual>& registers) {
 	const math::Dual& value = registers[program.result];
 	const Source source     = keptSourceOf(program, registers);
 	return Sourced {
@@ -60,13 +60,13 @@ KeptSteps listedProgram(const FieldQuery& query, std::uint32_t k) {
 	return referencedSteps(query.geometry.scene, tree, reference);
 }
 
-FieldQuery beyondCell(const FieldQuery& query) {
+static FieldQuery beyondCell(const FieldQuery& query) {
 	FieldQuery beyond = query;
 	beyond.beyond     = true;
 	return beyond;
 }
 
-double pointValueIn(const KeptSteps& program, const double* p, std::vector<double>& registers) {
+static double pointValueIn(const KeptSteps& program, const double* p, std::vector<double>& registers) {
 	const Inputs<double> inputs = {
 		.arguments = nullptr,
 		.p         = { p[0], p[1], p[2] },
@@ -76,22 +76,22 @@ double pointValueIn(const KeptSteps& program, const double* p, std::vector<doubl
 	return evaluateKept(program, inputs, registers);
 }
 
-double pointValue(const KeptSteps& program, const double* p) {
+static double pointValue(const KeptSteps& program, const double* p) {
 	thread_local std::vector<double> registers;
 	return pointValueIn(program, p, registers);
 }
 
-double tieBand(const double* p) {
+static double tieBand(const double* p) {
 	return tieShare * (1 + std::max({ std::abs(p[0]), std::abs(p[1]), std::abs(p[2]) }));
 }
 
-std::array<double, 3> insetPoint(const FieldQuery& query) {
+static std::array<double, 3> insetPoint(const FieldQuery& query) {
 	const double* p = query.point;
 	const double t  = query.inset;
 	return { p[0] + query.toward.x * t, p[1] + query.toward.y * t, p[2] + query.toward.z * t };
 }
 
-std::uint32_t tiedCount(const FieldQuery& query, const std::vector<double>& values, std::uint32_t first) {
+static std::uint32_t tiedCount(const FieldQuery& query, const std::vector<double>& values, std::uint32_t first) {
 	const double band   = tieBand(query.point);
 	std::uint32_t count = 0;
 	for (const double value : values) {
@@ -100,7 +100,7 @@ std::uint32_t tiedCount(const FieldQuery& query, const std::vector<double>& valu
 	return count;
 }
 
-std::uint32_t tieWinner(const FieldQuery& query, const std::vector<double>& values, std::uint32_t first) {
+static std::uint32_t tieWinner(const FieldQuery& query, const std::vector<double>& values, std::uint32_t first) {
 	if (tiedCount(query, values, first) < 2) {
 		return first;
 	}
@@ -127,7 +127,7 @@ std::uint32_t nearestOfValues(const FieldQuery& query, const std::vector<double>
 	return tieWinner(query, values, first);
 }
 
-std::uint32_t nearestProgram(const FieldQuery& query, std::uint32_t count) {
+static std::uint32_t nearestProgram(const FieldQuery& query, std::uint32_t count) {
 	thread_local std::vector<double> values;
 	thread_local std::vector<double> registers;
 	values.clear();
@@ -137,7 +137,7 @@ std::uint32_t nearestProgram(const FieldQuery& query, std::uint32_t count) {
 	return nearestOfValues(query, values);
 }
 
-Sourced winnerSurface(const FieldQuery& query, std::uint32_t winner) {
+static Sourced winnerSurface(const FieldQuery& query, std::uint32_t winner) {
 	thread_local std::vector<math::Dual> registers;
 	dualAt(listedProgram(query, winner), query.point, registers);
 	return surfaceOf(listedProgram(query, winner), registers);
@@ -167,18 +167,18 @@ FieldQuery fieldQuery(const HitQuery& query, std::uint32_t list, const std::arra
 	};
 }
 
-Normal reversedRay(const Ray& ray) {
+static Normal reversedRay(const Ray& ray) {
 	return { -ray.direction.x, -ray.direction.y, -ray.direction.z };
 }
 
-Normal grazedNormal(const Ray& ray, const Normal& normal, double along) {
+static Normal grazedNormal(const Ray& ray, const Normal& normal, double along) {
 	const double past   = along + grazeMargin;
 	const Normal bent   = { normal[0] - past * ray.direction.x, normal[1] - past * ray.direction.y, normal[2] - past * ray.direction.z };
 	const double length = std::sqrt(bent[0] * bent[0] + bent[1] * bent[1] + bent[2] * bent[2]);
 	return { bent[0] / length, bent[1] / length, bent[2] / length };
 }
 
-Normal facedNormal(const Ray& ray, const double* g) {
+static Normal facedNormal(const Ray& ray, const double* g) {
 	const double length = std::sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
 	if (!(length > 0)) {
 		return reversedRay(ray);
@@ -191,7 +191,7 @@ Normal facedNormal(const Ray& ray, const double* g) {
 	return along > 0 ? grazedNormal(ray, normal, along / length) : normal;
 }
 
-Normal sideNormal(const Ray& ray, int entered) {
+static Normal sideNormal(const Ray& ray, int entered) {
 	if (entered < 0) {
 		return reversedRay(ray);
 	}
@@ -206,7 +206,7 @@ struct Found {
 	const Normal& normal;
 };
 
-Hit hitAt(const HitQuery& query, const Found& found, const std::array<double, 3>& point) {
+static Hit hitAt(const HitQuery& query, const Found& found, const std::array<double, 3>& point) {
 	return Hit {
 		.kind     = found.kind,
 		.distance = float(query.distance),

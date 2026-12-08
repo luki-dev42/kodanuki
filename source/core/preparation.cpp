@@ -29,7 +29,7 @@ Colour preparedSpread(const Preparations& prepared, std::size_t pixel) {
 	return spread;
 }
 
-bool rereadBy(const Plugin& plugin, Change change, Reads reads, Change flag) {
+static bool rereadBy(const Plugin& plugin, Change change, Reads reads, Change flag) {
 	return readsOf(plugin.reads, reads) && changedBy(change, flag);
 }
 
@@ -38,13 +38,13 @@ bool preparesAgain(const Plugin& plugin, Change change) {
 	return changedBy(change, Change::Cut) || rereadBy(plugin, change, Reads::Camera, Change::Moved) || scene;
 }
 
-bool placedIn(const std::vector<Plugin>& plugins, const std::string& name) {
+static bool placedIn(const std::vector<Plugin>& plugins, const std::string& name) {
 	return std::any_of(plugins.begin(), plugins.end(), [&](const Plugin& plugin) {
 		return plugin.name == name;
 	});
 }
 
-bool readyAfter(const Plugin& plugin, const std::vector<Plugin>& waiting, const std::vector<Plugin>& placed) {
+static bool readyAfter(const Plugin& plugin, const std::vector<Plugin>& waiting, const std::vector<Plugin>& placed) {
 	return std::all_of(plugin.after.begin(), plugin.after.end(), [&](const std::string& name) {
 		return placedIn(placed, name) || !placedIn(waiting, name);
 	});

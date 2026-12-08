@@ -55,7 +55,7 @@ struct MirrorCase {
 	LampPoint point;
 };
 
-Image armFrame(const Arm& arm, int seed) {
+static Image armFrame(const Arm& arm, int seed) {
 	Shot shot        = arm.file.shot;
 	shot.render.seed = seed;
 
@@ -89,7 +89,7 @@ Image armFrame(const Arm& arm, int seed) {
 	return stillFrame(input).image;
 }
 
-std::array<double, 3> channelMeans(const Image& image) {
+static std::array<double, 3> channelMeans(const Image& image) {
 	std::array<double, 3> sums = { 0, 0, 0 };
 	for (std::size_t k = 0; k < image.rgb.size(); ++k) {
 		sums[k % 3] += double(image.rgb[k]);
@@ -98,7 +98,7 @@ std::array<double, 3> channelMeans(const Image& image) {
 	return { sums[0] / pixels, sums[1] / pixels, sums[2] / pixels };
 }
 
-Spread armSpread(const Arm& arm) {
+static Spread armSpread(const Arm& arm) {
 	std::vector<std::array<double, 3>> means;
 
 	Spread spread = {
@@ -125,7 +125,7 @@ Spread armSpread(const Arm& arm) {
 	return spread;
 }
 
-void checkPairing(const Pairing& pairing) {
+static void checkPairing(const Pairing& pairing) {
 	const SceneFile file    = sceneOrExit(writeScene("sampler", pairing.text.c_str()));
 	const TestTree tree     = testTree(file, pairThreads);
 	const Features features = featuresOf(featureQueryOf(file, pairThreads));
@@ -196,7 +196,7 @@ const char* pairStart = R"(
 
 )";
 
-std::string lampsText() {
+static std::string lampsText() {
 	return std::string(pairStart) + R"(
 		sky gradient {
 			zenith  = [0.2, 0.3, 0.5];
@@ -228,7 +228,7 @@ std::string lampsText() {
 	)";
 }
 
-std::string skyText() {
+static std::string skyText() {
 	return std::string(pairStart) + R"(
 		sky gradient {
 			zenith  = [0.3, 0.5, 1.2];
@@ -241,7 +241,7 @@ std::string skyText() {
 	)";
 }
 
-std::string featuredSkyText() {
+static std::string featuredSkyText() {
 	return std::string(pairStart) + R"(
 		sky physical {
 			haze     = 1.3;
@@ -269,7 +269,7 @@ std::string featuredSkyText() {
 	)";
 }
 
-std::string paintedSkyText() {
+static std::string paintedSkyText() {
 	return std::string(pairStart) + R"(
 		sky painted {
 			glow     = [1, 0.8, 0.55];
@@ -306,7 +306,7 @@ std::string paintedSkyText() {
 	)";
 }
 
-std::string glowText() {
+static std::string glowText() {
 	return std::string(pairStart) + R"(
 		sky gradient {
 			zenith  = [0, 0, 0];
@@ -320,7 +320,7 @@ std::string glowText() {
 	)";
 }
 
-std::string guideText() {
+static std::string guideText() {
 	return std::string(pairStart) + R"(
 		sky gradient {
 			zenith  = [0.05, 0.05, 0.08];
@@ -339,49 +339,49 @@ std::string guideText() {
 	)";
 }
 
-ChosenMembers withSampling(const Sampling& sampling) {
+static ChosenMembers withSampling(const Sampling& sampling) {
 	ChosenMembers prepared = coreChosen();
 	prepared.sampling      = sampling;
 	return prepared;
 }
 
-Sampling glowSampling() {
+static Sampling glowSampling() {
 	Sampling sampling = coreSampling();
 	sampling.aims     = { SamplerMember::Lamps, SamplerMember::GlowingSurfaces };
 	return sampling;
 }
 
-Sampling glowBallSampling() {
+static Sampling glowBallSampling() {
 	Sampling sampling  = glowSampling();
 	sampling.glowBalls = true;
 	return sampling;
 }
 
-Sampling skySampling() {
+static Sampling skySampling() {
 	Sampling sampling = coreSampling();
 	sampling.aims     = { SamplerMember::Lamps, SamplerMember::SkyMap };
 	return sampling;
 }
 
-Sampling sobolSampling() {
+static Sampling sobolSampling() {
 	Sampling sampling = coreSampling();
 	sampling.sequence = SamplerMember::Sobol;
 	return sampling;
 }
 
-Sampling guideSampling() {
+static Sampling guideSampling() {
 	Sampling sampling  = coreSampling();
 	sampling.direction = SamplerMember::HighlightGuide;
 	return sampling;
 }
 
-Sampling eachLampSampling() {
+static Sampling eachLampSampling() {
 	Sampling sampling  = coreSampling();
 	sampling.selection = SamplerMember::EachLampFirst;
 	return sampling;
 }
 
-bool sobolNet(std::uint64_t stream, std::uint64_t dimension, int k) {
+static bool sobolNet(std::uint64_t stream, std::uint64_t dimension, int k) {
 	const std::uint32_t count = std::uint32_t(1) << k;
 	for (int a = 0; a <= k; ++a) {
 		std::vector<int> held(count, 0);
@@ -407,7 +407,7 @@ bool sobolNet(std::uint64_t stream, std::uint64_t dimension, int k) {
 	return true;
 }
 
-bool sobolEven(std::uint64_t stream, std::uint64_t dimension, int k) {
+static bool sobolEven(std::uint64_t stream, std::uint64_t dimension, int k) {
 	const std::uint32_t count = std::uint32_t(1) << k;
 	std::vector<int> held(count, 0);
 	for (std::uint32_t i = 0; i < count; ++i) {
@@ -424,7 +424,7 @@ bool sobolEven(std::uint64_t stream, std::uint64_t dimension, int k) {
 	});
 }
 
-void checkSobolNets() {
+static void checkSobolNets() {
 	bool nets = true;
 	bool even = true;
 	for (const std::uint64_t stream : { 0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL, 0x5555AAAA33331111ULL }) {
@@ -441,7 +441,7 @@ void checkSobolNets() {
 	check(even, "every power-of-two prefix of every Sobol coordinate holds one point per interval");
 }
 
-math::Vector binDirection(const SphereBins& bins, int bin, const math::UnitPair& within) {
+static math::Vector binDirection(const SphereBins& bins, int bin, const math::UnitPair& within) {
 	const int row       = bin / bins.columns;
 	const int column    = bin % bins.columns;
 	const double height = -1 + 2 * (row + within.u) / bins.rows;
@@ -450,7 +450,7 @@ math::Vector binDirection(const SphereBins& bins, int bin, const math::UnitPair&
 	return { ring * std::cos(angle), ring * std::sin(angle), height };
 }
 
-int binOf(const SphereBins& bins, const math::Vector& direction) {
+static int binOf(const SphereBins& bins, const math::Vector& direction) {
 	const double angle = std::atan2(direction.y, direction.x);
 	const double turn  = angle < 0 ? angle + 2 * math::pi : angle;
 	const int row      = std::min(int((direction.z + 1) / 2 * bins.rows), bins.rows - 1);
@@ -458,7 +458,7 @@ int binOf(const SphereBins& bins, const math::Vector& direction) {
 	return row * bins.columns + column;
 }
 
-double binMass(const MirrorCase& tested, const SphereBins& bins, int bin) {
+static double binMass(const MirrorCase& tested, const SphereBins& bins, int bin) {
 	const int steps   = 32;
 	const double area = 4 * math::pi / (bins.rows * bins.columns);
 	double sum        = 0;
@@ -475,7 +475,7 @@ double binMass(const MirrorCase& tested, const SphereBins& bins, int bin) {
 	return sum / (steps * steps) * area;
 }
 
-void checkMirrorCase(const MirrorCase& tested) {
+static void checkMirrorCase(const MirrorCase& tested) {
 	const SphereBins bins = {
 		.rows    = 32,
 		.columns = 64,
@@ -519,7 +519,7 @@ void checkMirrorCase(const MirrorCase& tested) {
 	checkNear(Near { total / draws, double(found) / draws, 0.01, "toward mirrors' density integrates to the share of draws found" });
 }
 
-void checkMirrorDensity() {
+static void checkMirrorDensity() {
 	const Ball above = {
 		.middle = { 0, 0, 2 },
 		.radius = 0.8,
@@ -569,7 +569,7 @@ void checkMirrorDensity() {
 	checkMirrorCase(fromInside);
 }
 
-void checkGathered() {
+static void checkGathered() {
 	const SceneFile file = sceneOrExit(writeScene("gathered", glowText().c_str()));
 	const TestTree tree  = testTree(file, pairThreads);
 
@@ -592,7 +592,7 @@ void checkGathered() {
 	check(chartedSky(chart).charted, "a sky with no lamps is charted");
 }
 
-Lump testLump(const math::Vector& toward, const std::array<double, 3>& factor, double weight) {
+static Lump testLump(const math::Vector& toward, const std::array<double, 3>& factor, double weight) {
 	const math::Vector axis = math::normalized(toward);
 	const math::Basis basis = math::basisAround(axis);
 	return Lump {
@@ -608,7 +608,7 @@ Lump testLump(const math::Vector& toward, const std::array<double, 3>& factor, d
 	};
 }
 
-SeenLumps testLumps() {
+static SeenLumps testLumps() {
 	Guide guide                        = noGuide();
 	guide.live                         = true;
 	guide.material                     = 0;
@@ -626,12 +626,12 @@ SeenLumps testLumps() {
 	return seenLumps(unpackedGuide(head, packed.data()), off);
 }
 
-math::Vector lumpOutgoing() {
+static math::Vector lumpOutgoing() {
 	const math::Vector outgoing = { 0.2, -0.3, 0.9 };
 	return math::normalized(outgoing);
 }
 
-double lumpBinMass(const SeenLumps& lumps, const SphereBins& bins, int bin) {
+static double lumpBinMass(const SeenLumps& lumps, const SphereBins& bins, int bin) {
 	const int steps   = 32;
 	const double area = 4 * math::pi / (bins.rows * bins.columns);
 	double sum        = 0;
@@ -649,7 +649,7 @@ double lumpBinMass(const SeenLumps& lumps, const SphereBins& bins, int bin) {
 	return sum / (steps * steps) * area;
 }
 
-void checkLumpDensity() {
+static void checkLumpDensity() {
 	const SeenLumps lumps = testLumps();
 
 	const SphereBins bins = {
@@ -696,7 +696,7 @@ void checkLumpDensity() {
 	checkNear(Near { total / draws, double(found) / draws, 0.01, "the lumps' density integrates to the share of draws found" });
 }
 
-void checkGuided() {
+static void checkGuided() {
 	const SceneFile file      = sceneOrExit(writeScene("guided", guideText().c_str()));
 	const TestTree tree       = testTree(file, pairThreads);
 	const Materials materials = materialsOf(file.looks, SmoothGlass::Exact);
@@ -738,7 +738,7 @@ void checkGuided() {
 	check(guided >= 50 && !survey.filed.empty(), "a floor seeing a lamp in a polished ball is guided");
 }
 
-std::string causticText() {
+static std::string causticText() {
 	return std::string(pairStart) + R"(
 		sky gradient {
 			zenith  = [0.02, 0.02, 0.03];
@@ -758,7 +758,7 @@ std::string causticText() {
 	)";
 }
 
-std::string mediumText(const std::string& material) {
+static std::string mediumText(const std::string& material) {
 	return std::string(pairStart) + R"(
 		sky gradient {
 			zenith  = [0.02, 0.02, 0.03];
@@ -778,7 +778,7 @@ std::string mediumText(const std::string& material) {
 	)";
 }
 
-std::string coatsText() {
+static std::string coatsText() {
 	return std::string(pairStart) + R"(
 		sky gradient {
 			zenith  = [0.02, 0.02, 0.03];
@@ -801,7 +801,7 @@ std::string coatsText() {
 	)";
 }
 
-std::string rulesText(const std::string& lamps, const std::string& shapes) {
+static std::string rulesText(const std::string& lamps, const std::string& shapes) {
 	return std::string(pairStart) + R"(
 		sky gradient {
 			zenith  = [0.02, 0.02, 0.03];
@@ -817,7 +817,7 @@ std::string rulesText(const std::string& lamps, const std::string& shapes) {
 		   shapes;
 }
 
-std::string rulesLamp(const std::string& fields) {
+static std::string rulesLamp(const std::string& fields) {
 	return R"(
 		light sphere {
 			at     = [0.2, 0.6, 2.2];
@@ -830,13 +830,13 @@ std::string rulesLamp(const std::string& fields) {
 	)";
 }
 
-ChosenMembers withStrategies(const Sampling& sampling, const std::vector<StrategyMember>& members) {
+static ChosenMembers withStrategies(const Sampling& sampling, const std::vector<StrategyMember>& members) {
 	ChosenMembers prepared      = withSampling(sampling);
 	prepared.strategies.members = members;
 	return prepared;
 }
 
-Sampling mirrorSampling() {
+static Sampling mirrorSampling() {
 	Sampling sampling = coreSampling();
 
 	const EmissionShare mirrors = {
@@ -848,7 +848,7 @@ Sampling mirrorSampling() {
 	return sampling;
 }
 
-Sampling fullSampling() {
+static Sampling fullSampling() {
 	Sampling sampling  = coreSampling();
 	sampling.direction = SamplerMember::HighlightGuide;
 
@@ -866,13 +866,13 @@ Sampling fullSampling() {
 	return sampling;
 }
 
-Sampling guidedMirrorSampling() {
+static Sampling guidedMirrorSampling() {
 	Sampling sampling  = mirrorSampling();
 	sampling.direction = SamplerMember::HighlightGuide;
 	return sampling;
 }
 
-void checkFeaturePairings(const char* what, const std::string& text) {
+static void checkFeaturePairings(const char* what, const std::string& text) {
 	const std::vector<Plugin> none          = {};
 	const std::vector<Plugin> passing       = testPreparations({ "sampler/toward_mirrors", "strategy/join" });
 	const std::vector<StrategyMember> meet  = { StrategyMember::Meet };
@@ -900,7 +900,7 @@ void checkFeaturePairings(const char* what, const std::string& text) {
 	checkPairing(joined);
 }
 
-void checkRulePairings() {
+static void checkRulePairings() {
 	const std::string balls = R"(
 		paint(mirror) at([0.6, 0.4, 0.35]) sphere(0.35);
 		paint(lens) at([-0.5, 0.1, 0.4]) sphere(0.4);
@@ -916,11 +916,11 @@ void checkRulePairings() {
 	checkFeaturePairings("rules: a lamp reaching one group", rulesText(rulesLamp("reaches = [stage];"), "group(stage) " + balls));
 }
 
-void checkMediumPairings(const char* what, const std::string& material) {
+static void checkMediumPairings(const char* what, const std::string& material) {
 	checkFeaturePairings(what, mediumText(material));
 }
 
-void checkStrategyPairings() {
+static void checkStrategyPairings() {
 	const std::vector<Plugin> none           = {};
 	const std::vector<Plugin> passing        = testPreparations({ "sampler/toward_mirrors", "strategy/join" });
 	const std::vector<Plugin> surveyed       = testPreparations({ "sampler/toward_mirrors", "sampler/highlight_guide", "strategy/join" });
@@ -969,13 +969,13 @@ void checkStrategyPairings() {
 	}
 }
 
-std::string replacedText(const std::string& text, const std::string& from, const std::string& to) {
+static std::string replacedText(const std::string& text, const std::string& from, const std::string& to) {
 	std::string replaced = text;
 	replaced.replace(replaced.find(from), from.size(), to);
 	return replaced;
 }
 
-void checkUnguided() {
+static void checkUnguided() {
 	const std::string text  = replacedText(guideText(), "roughness = 0.5)", "roughness = 0.5, guided = 0)");
 	const SceneFile file    = sceneOrExit(writeScene("unguided", text.c_str()));
 	const TestTree tree     = testTree(file, pairThreads);
@@ -1007,7 +1007,7 @@ void checkUnguided() {
 	check(armFrame(core, 1).rgb == armFrame(guided, 1).rgb, "the highlight guide leaves a frame whose only guidable floor says guided = 0 as it was");
 }
 
-void checkSwitchPairings() {
+static void checkSwitchPairings() {
 	checkUnguided();
 	const std::vector<Plugin> none           = {};
 	const std::vector<Plugin> mirror         = testPreparations({ "sampler/toward_mirrors", "strategy/join" });

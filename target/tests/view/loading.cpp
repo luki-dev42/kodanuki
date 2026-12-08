@@ -7,7 +7,7 @@ namespace kodanuki::viewer {
 
 constexpr int loadingFrames = 30;
 
-int whitePixels(const Image& image) {
+static int whitePixels(const Image& image) {
 	int count = 0;
 	for (std::size_t i = 0; i < image.rgb.size(); i += 3) {
 		count += std::min({ image.rgb[i], image.rgb[i + 1], image.rgb[i + 2] }) >= 250.0f / 255 ? 1 : 0;
@@ -15,7 +15,7 @@ int whitePixels(const Image& image) {
 	return count;
 }
 
-void checkLoadingFrames(const std::string& path) {
+static void checkLoadingFrames(const std::string& path) {
 	ShownScene shown = shownScene(path, {});
 	int most         = 0;
 	for (int frame = 0; frame < loadingFrames; ++frame) {

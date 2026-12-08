@@ -357,14 +357,6 @@ Landing walkedCrossings(const LeafVisit& visit, const Crossings& crossings, std:
 Landing leftCrossings(const LeafVisit& visit, const Crossings& crossings, std::uint32_t bits);
 
 /**
- * Return a landing at a place along a leg, at 0 where the place is
- * before the leg.
- *
- * @param at The place.
- */
-Landing landedAt(float at, int face);
-
-/**
  * Return whether a run's table holds a pattern of face signs inside.
  *
  * @param run The run.

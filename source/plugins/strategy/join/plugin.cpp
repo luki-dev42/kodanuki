@@ -8,20 +8,20 @@
 
 namespace kodanuki {
 
-void lightPassPrepared(Renderer& renderer) {
+static void lightPassPrepared(Renderer& renderer) {
 	CarriedLight light                         = carriedLight(renderer);
 	carriedLightState(renderer.history.states) = std::move(light);
 }
 
-Colour joinedLight(States& states, std::size_t pixel) {
+static Colour joinedLight(States& states, std::size_t pixel) {
 	return carriedMean(carriedLightState(states), pixel);
 }
 
-Colour joinedSpread(States& states, std::size_t pixel) {
+static Colour joinedSpread(States& states, std::size_t pixel) {
 	return carriedSpread(carriedLightState(states), pixel);
 }
 
-Hooks joinHooks() {
+static Hooks joinHooks() {
 	Hooks hooks         = noHooks();
 	hooks.prepareFrame  = lightPassPrepared;
 	hooks.broughtLight  = joinedLight;

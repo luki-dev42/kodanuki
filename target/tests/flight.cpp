@@ -9,7 +9,7 @@
 
 namespace kodanuki {
 
-Camera flightCamera() {
+static Camera flightCamera() {
 	const Camera camera = {
 		.eye      = { 0, 1, 5 },
 		.target   = { 0, 1, 1 },
@@ -21,15 +21,15 @@ Camera flightCamera() {
 	return camera;
 }
 
-double eyeToTarget(const Camera& camera) {
+static double eyeToTarget(const Camera& camera) {
 	return math::length(camera.target - camera.eye);
 }
 
-math::Vector viewDirection(const Camera& camera) {
+static math::Vector viewDirection(const Camera& camera) {
 	return math::normalized(camera.target - camera.eye);
 }
 
-void checkForwardFlight() {
+static void checkForwardFlight() {
 	const viewer::Fly start   = viewer::startedFly(flightCamera());
 	viewer::Steering steering = viewer::stillSteering();
 	steering.forward          = true;
@@ -47,7 +47,7 @@ void checkForwardFlight() {
 	check(std::abs(fast.camera.eye.z - 1) < 1e-5, "Shift flies four times as fast");
 }
 
-void checkTurns() {
+static void checkTurns() {
 	const viewer::Fly start  = viewer::startedFly(flightCamera());
 	viewer::Steering right   = viewer::stillSteering();
 	right.turnX              = 100;
@@ -62,7 +62,7 @@ void checkTurns() {
 	check(viewDirection(tilted.camera).y > 0.99 && angle > 0.0174 && angle < 0.0176, "the mouse moved up tilts the view up, but stops a degree short of the up");
 }
 
-void checkWheelAndStillness() {
+static void checkWheelAndStillness() {
 	const viewer::Fly start  = viewer::startedFly(flightCamera());
 	viewer::Steering wheel   = viewer::stillSteering();
 	wheel.wheel              = 2;
@@ -72,7 +72,7 @@ void checkWheelAndStillness() {
 	check(std::memcmp(&still.camera, &start.camera, sizeof(Camera)) == 0 && still.speed == start.speed && !viewer::steers(viewer::stillSteering()), "no steering leaves the camera and the speed as they were");
 }
 
-void checkFarEyePlace() {
+static void checkFarEyePlace() {
 	const Region region          = { .lower = { -1.5, -1.5, -1.5 }, .size = { 3, 3, 3 } };
 	const math::Vector eye       = { 0, -38, 35 };
 	const viewer::EyePlace found = viewer::eyePlaceOf(region, eye);

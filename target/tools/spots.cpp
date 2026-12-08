@@ -16,11 +16,11 @@ double distanceAt(const Scene& scene, const Spot& p) {
 	return sceneDistance(scene, probe);
 }
 
-Spot along(const Spot& from, const Spot& direction, double t) {
+static Spot along(const Spot& from, const Spot& direction, double t) {
 	return from + direction * t;
 }
 
-Spot unitToward(const Spot& from, const Spot& to) {
+static Spot unitToward(const Spot& from, const Spot& to) {
 	return math::normalized(to - from);
 }
 

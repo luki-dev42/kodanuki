@@ -20,7 +20,7 @@ struct LampCase {
 	double tolerance;
 };
 
-Lamp testLamp(LightKind kind) {
+static Lamp testLamp(LightKind kind) {
 	return Lamp {
 		.kind      = kind,
 		.at        = { 0, 0, 0 },
@@ -38,7 +38,7 @@ Lamp testLamp(LightKind kind) {
 	};
 }
 
-Lamp sphereLamp() {
+static Lamp sphereLamp() {
 	Lamp lamp     = testLamp(LightKind::Sphere);
 	lamp.at       = { 0.4, -0.2, 2 };
 	lamp.radius   = 0.5;
@@ -49,7 +49,7 @@ Lamp sphereLamp() {
 	return lamp;
 }
 
-Lamp quadLamp(bool square) {
+static Lamp quadLamp(bool square) {
 	Lamp lamp     = testLamp(LightKind::Quad);
 	lamp.at       = { -0.5, -0.5, 1.5 };
 	lamp.along    = { 1, 0, 0 };
@@ -62,7 +62,7 @@ Lamp quadLamp(bool square) {
 	return lamp;
 }
 
-Lamp sunLamp() {
+static Lamp sunLamp() {
 	Lamp lamp      = testLamp(LightKind::Sun);
 	lamp.direction = math::normalized(math::Vector { 0.3, 0.2, 1 });
 	lamp.cosine    = std::cos(0.05);
@@ -77,7 +77,7 @@ struct LampSurvey {
 	double meetGap;
 };
 
-LampSurvey surveyedLamp(const Lights& lights) {
+static LampSurvey surveyedLamp(const Lights& lights) {
 	std::mt19937 random(3);
 	std::uniform_real_distribution<double> unit(0, 1);
 	const Wavelengths wavelengths = sampledWavelengths(0.25);
@@ -135,7 +135,7 @@ LampSurvey surveyedLamp(const Lights& lights) {
 	return survey;
 }
 
-void checkLampCase(const LampCase& lampCase) {
+static void checkLampCase(const LampCase& lampCase) {
 	const std::string name = lampCase.name;
 	const GradientSky sky  = {
 		.up      = { 0, 0, 1 },
@@ -156,7 +156,7 @@ void checkLampCase(const LampCase& lampCase) {
 	check(survey.meetGap < 1e-6, (name + ": a ray along an aim meets the light with its radiance").c_str());
 }
 
-void checkSkyAndShares() {
+static void checkSkyAndShares() {
 	const GradientSky sky = {
 		.up      = { 0, 0, 1 },
 		.zenith  = { 0.2, 0.2, 0.2 },
@@ -180,7 +180,7 @@ void checkSkyAndShares() {
 	check(shares[2] == 0, "a sun starts no paths");
 }
 
-void checkSpectrumTable() {
+static void checkSpectrumTable() {
 	SpectrumTable table = {
 		.values = {},
 	};
@@ -197,7 +197,7 @@ void checkSpectrumTable() {
 	check(worst < 1e-12, "a spectrum table reads its own values at its places");
 }
 
-double meanThrough(const Cloudscape& scape, bool exact) {
+static double meanThrough(const Cloudscape& scape, bool exact) {
 	std::mt19937 random(5);
 	std::uniform_real_distribution<double> unit(0, 1);
 	double sum = 0;
@@ -210,7 +210,7 @@ double meanThrough(const Cloudscape& scape, bool exact) {
 	return sum / 1000;
 }
 
-void checkClouds() {
+static void checkClouds() {
 	const SceneFile file = sceneOrExit(writeScene("clouds", R"(
 		surface ball(r) {
 			return length(p) - r;

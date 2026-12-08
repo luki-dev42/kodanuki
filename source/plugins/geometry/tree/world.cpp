@@ -13,7 +13,7 @@
 
 namespace kodanuki {
 
-std::vector<DetailMember> chosenDetailMembers(const Choices& choices) {
+static std::vector<DetailMember> chosenDetailMembers(const Choices& choices) {
 	std::vector<DetailMember> members = { DetailMember::ByDistance };
 	for (const std::string& name : choices.owned) {
 		if (name.rfind("detail/", 0) == 0) {
@@ -23,7 +23,7 @@ std::vector<DetailMember> chosenDetailMembers(const Choices& choices) {
 	return members;
 }
 
-std::vector<PassMember> chosenPassMembers(const Choices& choices) {
+static std::vector<PassMember> chosenPassMembers(const Choices& choices) {
 	std::vector<PassMember> members;
 	for (const std::string& name : choices.owned) {
 		if (name.rfind("build/", 0) == 0) {

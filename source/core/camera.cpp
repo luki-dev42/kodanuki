@@ -24,14 +24,14 @@ Lens lensOf(const Camera& camera, const Render& render) {
 	};
 }
 
-math::Vector filmDirection(const Lens& lens, double x, double y) {
+static math::Vector filmDirection(const Lens& lens, double x, double y) {
 	const double u             = 2 * x / double(lens.width) - 1;
 	const double v             = 1 - 2 * y / double(lens.height);
 	const math::Vector heading = lens.forward + lens.right * (u * lens.reach * lens.aspect) + lens.up * (v * lens.reach);
 	return math::normalized(heading);
 }
 
-Ray rayFrom(const math::Vector& origin, const math::Vector& direction) {
+static Ray rayFrom(const math::Vector& origin, const math::Vector& direction) {
 	return Ray {
 		.origin    = origin,
 		.direction = direction,

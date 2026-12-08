@@ -8,7 +8,7 @@
 
 namespace kodanuki {
 
-void checkFlatWhite() {
+static void checkFlatWhite() {
 	double worst = 0;
 	for (int k = 0; k < 4096; ++k) {
 		const Wavelengths wavelengths = sampledWavelengths((k + 0.5) / 4096);
@@ -28,7 +28,7 @@ void checkFlatWhite() {
 	checkNear(Near { mean.blue, 1, 2e-3, "colourOf of a flat unit spectrum is white in blue" });
 }
 
-void checkDensityIntegral() {
+static void checkDensityIntegral() {
 	const int steps = 32000;
 	double total    = 0;
 	for (int k = 0; k < steps; ++k) {
@@ -40,7 +40,7 @@ void checkDensityIntegral() {
 	checkNear(Near { drawn.density[2], wavelengthDensity(drawn.nanometres[2]), 1e-9, "a drawn lane keeps the density at its wavelength" });
 }
 
-void checkUpsampling() {
+static void checkUpsampling() {
 	const Wavelengths wavelengths = sampledWavelengths(0.17);
 	const Colour grey40           = { 0.4, 0.4, 0.4 };
 	const Spectrum4 grey          = spectrumOf(grey40, wavelengths);

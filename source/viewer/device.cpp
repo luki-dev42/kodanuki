@@ -23,12 +23,12 @@ void checkedVulkan(VkResult result, const char* call) {
 	}
 }
 
-VKAPI_ATTR VkBool32 VKAPI_CALL printValidationMessage(VkDebugUtilsMessageSeverityFlagBitsEXT, VkDebugUtilsMessageTypeFlagsEXT, const VkDebugUtilsMessengerCallbackDataEXT* data, void*) {
+static VKAPI_ATTR VkBool32 VKAPI_CALL printValidationMessage(VkDebugUtilsMessageSeverityFlagBitsEXT, VkDebugUtilsMessageTypeFlagsEXT, const VkDebugUtilsMessengerCallbackDataEXT* data, void*) {
 	std::fprintf(stderr, "validation: %s\n", data->pMessage);
 	return VK_FALSE;
 }
 
-VkDebugUtilsMessengerCreateInfoEXT messengerInfo() {
+static VkDebugUtilsMessengerCreateInfoEXT messengerInfo() {
 	return VkDebugUtilsMessengerCreateInfoEXT {
 		.sType           = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
 		.pNext           = nullptr,
@@ -40,7 +40,7 @@ VkDebugUtilsMessengerCreateInfoEXT messengerInfo() {
 	};
 }
 
-std::vector<const char*> enabledInstanceExtensions(const InstanceInput& input) {
+static std::vector<const char*> enabledInstanceExtensions(const InstanceInput& input) {
 	std::vector<const char*> extensions = input.extensions;
 	if (input.validate) {
 		extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
@@ -48,14 +48,14 @@ std::vector<const char*> enabledInstanceExtensions(const InstanceInput& input) {
 	return extensions;
 }
 
-std::vector<const char*> validationLayers(bool validate) {
+static std::vector<const char*> validationLayers(bool validate) {
 	if (!validate) {
 		return {};
 	}
 	return { "VK_LAYER_KHRONOS_validation" };
 }
 
-VkDebugUtilsMessengerEXT createdMessenger(VkInstance instance, const VkDebugUtilsMessengerCreateInfoEXT& info) {
+static VkDebugUtilsMessengerEXT createdMessenger(VkInstance instance, const VkDebugUtilsMessengerCreateInfoEXT& info) {
 	const auto create                  = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(instance, "vkCreateDebugUtilsMessengerEXT"));
 	VkDebugUtilsMessengerEXT messenger = VK_NULL_HANDLE;
 	checkedVulkan(create(instance, &info, nullptr, &messenger), "vkCreateDebugUtilsMessengerEXT");
@@ -101,7 +101,7 @@ void closeInstance(const Instance& instance) {
 	vkDestroyInstance(instance.instance, nullptr);
 }
 
-std::vector<VkQueueFamilyProperties> queueFamilies(VkPhysicalDevice physical) {
+static std::vector<VkQueueFamilyProperties> queueFamilies(VkPhysicalDevice physical) {
 	std::uint32_t count = 0;
 	vkGetPhysicalDeviceQueueFamilyProperties(physical, &count, nullptr);
 	std::vector<VkQueueFamilyProperties> families(count);
@@ -109,12 +109,12 @@ std::vector<VkQueueFamilyProperties> queueFamilies(VkPhysicalDevice physical) {
 	return families;
 }
 
-bool familyComputes(const VkQueueFamilyProperties& family) {
+static bool familyComputes(const VkQueueFamilyProperties& family) {
 	const VkQueueFlags needed = VK_QUEUE_COMPUTE_BIT | VK_QUEUE_GRAPHICS_BIT;
 	return (family.queueFlags & needed) == needed && family.timestampValidBits != 0;
 }
 
-bool familyPresents(VkPhysicalDevice physical, std::uint32_t family, VkSurfaceKHR surface) {
+static bool familyPresents(VkPhysicalDevice physical, std::uint32_t family, VkSurfaceKHR surface) {
 	if (surface == VK_NULL_HANDLE) {
 		return true;
 	}
@@ -123,7 +123,7 @@ bool familyPresents(VkPhysicalDevice physical, std::uint32_t family, VkSurfaceKH
 	return presents == VK_TRUE;
 }
 
-int usableFamily(VkPhysicalDevice physical, VkSurfaceKHR surface) {
+static int usableFamily(VkPhysicalDevice physical, VkSurfaceKHR surface) {
 	const std::vector<VkQueueFamilyProperties> families = queueFamilies(physical);
 	for (std::uint32_t family = 0; family < families.size(); ++family) {
 		if (familyComputes(families[family]) && familyPresents(physical, family, surface)) {
@@ -133,7 +133,7 @@ int usableFamily(VkPhysicalDevice physical, VkSurfaceKHR surface) {
 	return -1;
 }
 
-std::vector<VkPhysicalDevice> physicalDevices(VkInstance instance) {
+static std::vector<VkPhysicalDevice> physicalDevices(VkInstance instance) {
 	std::uint32_t count = 0;
 	vkEnumeratePhysicalDevices(instance, &count, nullptr);
 	std::vector<VkPhysicalDevice> devices(count);
@@ -141,7 +141,7 @@ std::vector<VkPhysicalDevice> physicalDevices(VkInstance instance) {
 	return devices;
 }
 
-PickedDevice pickedDevice(const Instance& instance, VkSurfaceKHR surface) {
+static PickedDevice pickedDevice(const Instance& instance, VkSurfaceKHR surface) {
 	for (VkPhysicalDevice physical : physicalDevices(instance.instance)) {
 		VkPhysicalDeviceProperties properties;
 		vkGetPhysicalDeviceProperties(physical, &properties);
@@ -158,7 +158,7 @@ PickedDevice pickedDevice(const Instance& instance, VkSurfaceKHR surface) {
 	std::exit(1);
 }
 
-bool importsHost(VkPhysicalDevice physical) {
+static bool importsHost(VkPhysicalDevice physical) {
 	std::uint32_t count = 0;
 	vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, nullptr);
 	std::vector<VkExtensionProperties> available(count);
@@ -168,7 +168,7 @@ bool importsHost(VkPhysicalDevice physical) {
 	});
 }
 
-VkDeviceSize importAlignmentOf(VkPhysicalDevice physical) {
+static VkDeviceSize importAlignmentOf(VkPhysicalDevice physical) {
 	VkPhysicalDeviceExternalMemoryHostPropertiesEXT host = {};
 	host.sType                                           = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_MEMORY_HOST_PROPERTIES_EXT;
 	VkPhysicalDeviceProperties2 properties               = {};
@@ -178,7 +178,7 @@ VkDeviceSize importAlignmentOf(VkPhysicalDevice physical) {
 	return host.minImportedHostPointerAlignment;
 }
 
-std::vector<const char*> deviceExtensions(VkPhysicalDevice physical, VkSurfaceKHR surface) {
+static std::vector<const char*> deviceExtensions(VkPhysicalDevice physical, VkSurfaceKHR surface) {
 	std::vector<const char*> extensions;
 	if (surface != VK_NULL_HANDLE) {
 		extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
@@ -189,7 +189,7 @@ std::vector<const char*> deviceExtensions(VkPhysicalDevice physical, VkSurfaceKH
 	return extensions;
 }
 
-VkPhysicalDeviceVulkan12Features byteFeatures() {
+static VkPhysicalDeviceVulkan12Features byteFeatures() {
 	VkPhysicalDeviceVulkan12Features features = {};
 	features.sType                            = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
 	features.storageBuffer8BitAccess          = VK_TRUE;
@@ -197,13 +197,13 @@ VkPhysicalDeviceVulkan12Features byteFeatures() {
 	return features;
 }
 
-VkPhysicalDeviceFeatures imageFeatures() {
+static VkPhysicalDeviceFeatures imageFeatures() {
 	VkPhysicalDeviceFeatures features          = {};
 	features.shaderStorageImageExtendedFormats = VK_TRUE;
 	return features;
 }
 
-VkDevice createdLogicalDevice(const PickedDevice& picked, VkSurfaceKHR surface) {
+static VkDevice createdLogicalDevice(const PickedDevice& picked, VkSurfaceKHR surface) {
 	const float priority                = 1;
 	const VkDeviceQueueCreateInfo queue = {
 		.sType            = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
@@ -233,7 +233,7 @@ VkDevice createdLogicalDevice(const PickedDevice& picked, VkSurfaceKHR surface) 
 	return logical;
 }
 
-VkCommandPool createdCommandPool(VkDevice logical, std::uint32_t family) {
+static VkCommandPool createdCommandPool(VkDevice logical, std::uint32_t family) {
 	const VkCommandPoolCreateInfo info = {
 		.sType            = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
 		.pNext            = nullptr,
@@ -245,7 +245,7 @@ VkCommandPool createdCommandPool(VkDevice logical, std::uint32_t family) {
 	return pool;
 }
 
-VkCommandBuffer allocatedCommands(VkDevice logical, VkCommandPool pool) {
+static VkCommandBuffer allocatedCommands(VkDevice logical, VkCommandPool pool) {
 	const VkCommandBufferAllocateInfo info = {
 		.sType              = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
 		.pNext              = nullptr,
@@ -258,7 +258,7 @@ VkCommandBuffer allocatedCommands(VkDevice logical, VkCommandPool pool) {
 	return commands;
 }
 
-VkFence createdFence(VkDevice logical) {
+static VkFence createdFence(VkDevice logical) {
 	const VkFenceCreateInfo info = {
 		.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
 		.pNext = nullptr,

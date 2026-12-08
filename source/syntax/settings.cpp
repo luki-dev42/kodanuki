@@ -32,46 +32,46 @@ struct Fields {
 	const Statement& setting;
 };
 
-bool hasField(const Fields& fields, const std::string& name) {
+static bool hasField(const Fields& fields, const std::string& name) {
 	return fields.values.contains(name);
 }
 
-void readColour(const Fields& fields, const std::string& name, Colour& into) {
+static void readColour(const Fields& fields, const std::string& name, Colour& into) {
 	if (hasField(fields, name)) {
 		into = colourFromFloats(floats(fields.values.at(name), 3, fields.setting.location));
 	}
 }
 
-void readVector(const Fields& fields, const std::string& name, math::Vector& into) {
+static void readVector(const Fields& fields, const std::string& name, math::Vector& into) {
 	if (hasField(fields, name)) {
 		into = math::vectorFromFloats(floats(fields.values.at(name), 3, fields.setting.location));
 	}
 }
 
-void readFloat(const Fields& fields, const std::string& name, float& into) {
+static void readFloat(const Fields& fields, const std::string& name, float& into) {
 	if (hasField(fields, name)) {
 		into = floatOf(fields.values.at(name), fields.setting.location);
 	}
 }
 
-void readInt(const Fields& fields, const std::string& name, int& into) {
+static void readInt(const Fields& fields, const std::string& name, int& into) {
 	if (hasField(fields, name)) {
 		into = int(floatOf(fields.values.at(name), fields.setting.location));
 	}
 }
 
-void checkFields(const Fields& fields, const std::vector<std::string>& known) {
+static void checkFields(const Fields& fields, const std::vector<std::string>& known) {
 	const std::string unknown = unknownName(fields.values, known);
 	if (!unknown.empty()) {
 		fail(fields.setting.location, fields.setting.text + " has no field '" + unknown + "'");
 	}
 }
 
-bool splitNamed(int split) {
+static bool splitNamed(int split) {
 	return split == 0 || split == 1 || split == 2 || split == 4 || split == 8;
 }
 
-void readRender(Shot& shot, const Fields& fields) {
+static void readRender(Shot& shot, const Fields& fields) {
 	checkFields(fields, { "width", "height", "tolerance", "margin", "seed", "far", "coarseness", "samples", "batch", "split", "surfaces", "collisions" });
 	readInt(fields, "width", shot.render.width);
 	readInt(fields, "height", shot.render.height);
@@ -102,7 +102,7 @@ void readRender(Shot& shot, const Fields& fields) {
 	}
 }
 
-void readCamera(Shot& shot, const Fields& fields) {
+static void readCamera(Shot& shot, const Fields& fields) {
 	checkFields(fields, { "eye", "target", "up", "fov", "aperture", "focus" });
 	readVector(fields, "eye", shot.camera.eye);
 	readVector(fields, "target", shot.camera.target);
@@ -112,7 +112,7 @@ void readCamera(Shot& shot, const Fields& fields) {
 	readFloat(fields, "focus", shot.camera.focus);
 }
 
-std::vector<double> clipCuts(const Fields& fields, double duration) {
+static std::vector<double> clipCuts(const Fields& fields, double duration) {
 	const Value& cuts = fields.values.at("cuts");
 	if (cuts.kind != ValueKind::List) {
 		fail(fields.setting.location, "cuts is a list of times");
@@ -130,7 +130,7 @@ std::vector<double> clipCuts(const Fields& fields, double duration) {
 	return times;
 }
 
-void readClip(Shot& shot, const Fields& fields) {
+static void readClip(Shot& shot, const Fields& fields) {
 	checkFields(fields, { "duration", "rate", "cuts" });
 	if (!hasField(fields, "duration")) {
 		fail(fields.setting.location, "a clip has a duration");
@@ -145,7 +145,7 @@ void readClip(Shot& shot, const Fields& fields) {
 	shot.clip.cuts = hasField(fields, "cuts") ? clipCuts(fields, shot.clip.duration) : std::vector<double> {};
 }
 
-Curve curveOf(const Fields& fields) {
+static Curve curveOf(const Fields& fields) {
 	static const std::map<std::string, Curve> curves = {
 		{ "filmic", Curve::Filmic },
 		{ "clamped", Curve::Clamped },
@@ -154,7 +154,7 @@ Curve curveOf(const Fields& fields) {
 	return wordIn(curves, wordOf(fields.values.at("curve")), "a curve is filmic or clamped", fields.setting.location);
 }
 
-void readGrade(Shot& shot, const Fields& fields) {
+static void readGrade(Shot& shot, const Fields& fields) {
 	checkFields(fields, { "exposure", "curve" });
 	readFloat(fields, "exposure", shot.grade.exposure);
 	if (hasField(fields, "curve")) {
@@ -162,7 +162,7 @@ void readGrade(Shot& shot, const Fields& fields) {
 	}
 }
 
-SkyKind skyKind(const Fields& fields) {
+static SkyKind skyKind(const Fields& fields) {
 	static const std::map<std::string, SkyKind> kinds = {
 		{ "gradient", SkyKind::Gradient },
 		{ "physical", SkyKind::Physical },
@@ -172,7 +172,7 @@ SkyKind skyKind(const Fields& fields) {
 	return wordIn(kinds, fields.setting.word, "a sky is gradient, physical or painted", fields.setting.location);
 }
 
-SkyStop skyStopOf(const Value& value, const Location& location) {
+static SkyStop skyStopOf(const Value& value, const Location& location) {
 	const std::vector<float> numbers = floats(value, 4, location);
 	if (numbers[0] < -1 || numbers[0] > 1) {
 		fail(location, "a stop's height is from -1 to 1");
@@ -183,7 +183,7 @@ SkyStop skyStopOf(const Value& value, const Location& location) {
 	};
 }
 
-void readStops(const Fields& fields, const std::string& name, std::vector<SkyStop>& into) {
+static void readStops(const Fields& fields, const std::string& name, std::vector<SkyStop>& into) {
 	if (!hasField(fields, name)) {
 		return;
 	}
@@ -202,20 +202,20 @@ void readStops(const Fields& fields, const std::string& name, std::vector<SkySto
 	}
 }
 
-void readPainted(Lighting& lighting, const Fields& fields) {
+static void readPainted(Lighting& lighting, const Fields& fields) {
 	checkFields(fields, { "day", "dusk", "night", "glow", "strength", "spread" });
 	readStops(fields, "day", lighting.sky.painted.day);
 	readStops(fields, "dusk", lighting.sky.painted.dusk);
 	readStops(fields, "night", lighting.sky.painted.night);
 }
 
-void readSkyGlow(Lighting& lighting, const Fields& fields) {
+static void readSkyGlow(Lighting& lighting, const Fields& fields) {
 	readColour(fields, "glow", lighting.sky.glow);
 	readFloat(fields, "strength", lighting.sky.strength);
 	readFloat(fields, "spread", lighting.sky.spread);
 }
 
-void readSky(Lighting& lighting, const Fields& fields) {
+static void readSky(Lighting& lighting, const Fields& fields) {
 	lighting.sky.kind = skyKind(fields);
 	readSkyGlow(lighting, fields);
 	if (lighting.sky.kind == SkyKind::Painted) {
@@ -229,7 +229,7 @@ void readSky(Lighting& lighting, const Fields& fields) {
 	readFloat(fields, "haze", lighting.sky.haze);
 }
 
-void readClouds(Lighting& lighting, const Fields& fields) {
+static void readClouds(Lighting& lighting, const Fields& fields) {
 	checkFields(fields, { "height", "thickness", "cover", "density", "span" });
 	lighting.clouds.present = true;
 	readFloat(fields, "height", lighting.clouds.height);
@@ -239,7 +239,7 @@ void readClouds(Lighting& lighting, const Fields& fields) {
 	readFloat(fields, "span", lighting.clouds.span);
 }
 
-void readStars(Lighting& lighting, const Fields& fields) {
+static void readStars(Lighting& lighting, const Fields& fields) {
 	checkFields(fields, { "count", "strength", "angle", "axis" });
 	lighting.stars.present = true;
 	readFloat(fields, "count", lighting.stars.count);
@@ -251,7 +251,7 @@ void readStars(Lighting& lighting, const Fields& fields) {
 	}
 }
 
-std::uint64_t reachedGroups(Looks& looks, const Fields& fields) {
+static std::uint64_t reachedGroups(Looks& looks, const Fields& fields) {
 	const Value& names = fields.values.at("reaches");
 	if (names.kind != ValueKind::List) {
 		fail(fields.setting.location, "reaches is a list of group names");
@@ -268,7 +268,7 @@ std::uint64_t reachedGroups(Looks& looks, const Fields& fields) {
 	return reached;
 }
 
-LightKind lightKind(const Fields& fields) {
+static LightKind lightKind(const Fields& fields) {
 	static const std::map<std::string, LightKind> kinds = {
 		{ "point", LightKind::Point },
 		{ "directional", LightKind::Directional },
@@ -281,7 +281,7 @@ LightKind lightKind(const Fields& fields) {
 	return wordIn(kinds, fields.setting.word, "a light is point, directional, sphere, quad, sun or moon", fields.setting.location);
 }
 
-void readLight(Lighting& lighting, Looks& looks, const Fields& fields) {
+static void readLight(Lighting& lighting, Looks& looks, const Fields& fields) {
 	checkFields(fields, { "at", "direction", "along", "across", "radius", "angle", "power", "reaches", "caustics" });
 
 	Light light = {
@@ -309,7 +309,7 @@ void readLight(Lighting& lighting, Looks& looks, const Fields& fields) {
 	lighting.lights.push_back(light);
 }
 
-Fields evaluateFields(Evaluator& evaluator, const Statement& setting) {
+static Fields evaluateFields(Evaluator& evaluator, const Statement& setting) {
 	Fields fields = {
 		.values  = {},
 		.setting = setting,
@@ -321,7 +321,7 @@ Fields evaluateFields(Evaluator& evaluator, const Statement& setting) {
 	return fields;
 }
 
-void runCamera(Evaluator& evaluator, const Fields& fields) {
+static void runCamera(Evaluator& evaluator, const Fields& fields) {
 	readCamera(evaluator.shot, fields);
 	evaluator.eye = evaluator.shot.camera.eye;
 }
@@ -341,7 +341,7 @@ void runSetting(Evaluator& evaluator, const Statement& setting) {
 	}
 }
 
-Render defaultRender() {
+static Render defaultRender() {
 	return Render {
 		.width      = 960,
 		.height     = 600,
@@ -358,7 +358,7 @@ Render defaultRender() {
 	};
 }
 
-Camera defaultCamera() {
+static Camera defaultCamera() {
 	return Camera {
 		.eye      = { 0, -5, 1 },
 		.target   = { 0, 0, 0 },
@@ -369,14 +369,14 @@ Camera defaultCamera() {
 	};
 }
 
-Grade defaultGrade() {
+static Grade defaultGrade() {
 	return Grade {
 		.exposure = 1,
 		.curve    = Curve::Filmic,
 	};
 }
 
-std::vector<SkyStop> stopsOf(const std::vector<std::array<float, 4>>& rows) {
+static std::vector<SkyStop> stopsOf(const std::vector<std::array<float, 4>>& rows) {
 	std::vector<SkyStop> stops;
 	for (const std::array<float, 4>& row : rows) {
 		const SkyStop stop = {
@@ -389,7 +389,7 @@ std::vector<SkyStop> stopsOf(const std::vector<std::array<float, 4>>& rows) {
 	return stops;
 }
 
-PaintedSky defaultPainted() {
+static PaintedSky defaultPainted() {
 	const std::vector<std::array<float, 4>> day = {
 		{ -1, 0.05f, 0.045f, 0.04f },
 		{ -0.02f, 0.10f, 0.09f, 0.08f },
@@ -420,7 +420,7 @@ PaintedSky defaultPainted() {
 	};
 }
 
-Sky defaultSky() {
+static Sky defaultSky() {
 	return Sky {
 		.kind     = SkyKind::Gradient,
 		.zenith   = { 0.05f, 0.13f, 0.34f },
@@ -434,7 +434,7 @@ Sky defaultSky() {
 	};
 }
 
-Stars defaultStars() {
+static Stars defaultStars() {
 	return Stars {
 		.present  = false,
 		.count    = 3000,
@@ -444,7 +444,7 @@ Stars defaultStars() {
 	};
 }
 
-Clouds defaultClouds() {
+static Clouds defaultClouds() {
 	return Clouds {
 		.present   = false,
 		.height    = 1500,

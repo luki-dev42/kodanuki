@@ -4,7 +4,7 @@
 
 namespace kodanuki::viewer {
 
-std::vector<VkSurfaceFormatKHR> surfaceFormats(const Device& device, VkSurfaceKHR surface) {
+static std::vector<VkSurfaceFormatKHR> surfaceFormats(const Device& device, VkSurfaceKHR surface) {
 	std::uint32_t count = 0;
 	vkGetPhysicalDeviceSurfaceFormatsKHR(device.physical, surface, &count, nullptr);
 	std::vector<VkSurfaceFormatKHR> formats(count);
@@ -12,12 +12,12 @@ std::vector<VkSurfaceFormatKHR> surfaceFormats(const Device& device, VkSurfaceKH
 	return formats;
 }
 
-bool takesBytes(const VkSurfaceFormatKHR& format) {
+static bool takesBytes(const VkSurfaceFormatKHR& format) {
 	const bool unorm = format.format == VK_FORMAT_B8G8R8A8_UNORM || format.format == VK_FORMAT_R8G8B8A8_UNORM;
 	return unorm && format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
 }
 
-VkSurfaceFormatKHR pickedFormat(const Device& device, VkSurfaceKHR surface) {
+static VkSurfaceFormatKHR pickedFormat(const Device& device, VkSurfaceKHR surface) {
 	const std::vector<VkSurfaceFormatKHR> formats = surfaceFormats(device, surface);
 	for (const VkSurfaceFormatKHR& format : formats) {
 		if (takesBytes(format)) {
@@ -27,7 +27,7 @@ VkSurfaceFormatKHR pickedFormat(const Device& device, VkSurfaceKHR surface) {
 	return formats.at(0);
 }
 
-VkExtent2D pickedExtent(const VkSurfaceCapabilitiesKHR& capabilities, VkExtent2D size) {
+static VkExtent2D pickedExtent(const VkSurfaceCapabilitiesKHR& capabilities, VkExtent2D size) {
 	if (capabilities.currentExtent.width != UINT32_MAX) {
 		return capabilities.currentExtent;
 	}
@@ -36,12 +36,12 @@ VkExtent2D pickedExtent(const VkSurfaceCapabilitiesKHR& capabilities, VkExtent2D
 	return { width, height };
 }
 
-std::uint32_t imageCount(const VkSurfaceCapabilitiesKHR& capabilities) {
+static std::uint32_t imageCount(const VkSurfaceCapabilitiesKHR& capabilities) {
 	const std::uint32_t wanted = std::max(capabilities.minImageCount, 2u);
 	return capabilities.maxImageCount != 0 ? std::min(wanted, capabilities.maxImageCount) : wanted;
 }
 
-VkSemaphore createdSemaphore(const Device& device) {
+static VkSemaphore createdSemaphore(const Device& device) {
 	const VkSemaphoreCreateInfo info = {
 		.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
 		.pNext = nullptr,
@@ -52,7 +52,7 @@ VkSemaphore createdSemaphore(const Device& device) {
 	return semaphore;
 }
 
-std::vector<VkImage> swapchainImages(const Device& device, VkSwapchainKHR swapchain) {
+static std::vector<VkImage> swapchainImages(const Device& device, VkSwapchainKHR swapchain) {
 	std::uint32_t count = 0;
 	vkGetSwapchainImagesKHR(device.logical, swapchain, &count, nullptr);
 	std::vector<VkImage> images(count);
@@ -60,7 +60,7 @@ std::vector<VkImage> swapchainImages(const Device& device, VkSwapchainKHR swapch
 	return images;
 }
 
-std::vector<VkSemaphore> createdSemaphores(const Device& device, std::size_t count) {
+static std::vector<VkSemaphore> createdSemaphores(const Device& device, std::size_t count) {
 	std::vector<VkSemaphore> semaphores;
 	for (std::size_t i = 0; i < count; ++i) {
 		semaphores.push_back(createdSemaphore(device));
@@ -115,7 +115,7 @@ void destroySwapchain(const Device& device, const Swapchain& swapchain) {
 	vkDestroySwapchainKHR(device.logical, swapchain.swapchain, nullptr);
 }
 
-LayoutChange toTransferTarget(VkImage image) {
+static LayoutChange toTransferTarget(VkImage image) {
 	return LayoutChange {
 		.image  = image,
 		.from   = VK_IMAGE_LAYOUT_UNDEFINED,
@@ -131,7 +131,7 @@ LayoutChange toTransferTarget(VkImage image) {
 	};
 }
 
-LayoutChange toPresented(VkImage image) {
+static LayoutChange toPresented(VkImage image) {
 	return LayoutChange {
 		.image  = image,
 		.from   = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -147,7 +147,7 @@ LayoutChange toPresented(VkImage image) {
 	};
 }
 
-VkImageBlit scaledBlit(const StorageImage& shown, VkExtent2D extent) {
+static VkImageBlit scaledBlit(const StorageImage& shown, VkExtent2D extent) {
 	return VkImageBlit {
 		.srcSubresource = colourLayers(),
 		.srcOffsets     = {

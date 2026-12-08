@@ -36,7 +36,7 @@ struct NormalsRow {
 	int y;
 };
 
-std::vector<float> normalsRow(const NormalsRow& row) {
+static std::vector<float> normalsRow(const NormalsRow& row) {
 	std::vector<float> values(std::size_t(row.lens.width) * 3, 0.0f);
 	for (int x = 0; x < row.lens.width; ++x) {
 		const Hit hit  = intersect(row.geometry, pixelRay(row.lens, x, row.y));
@@ -48,7 +48,7 @@ std::vector<float> normalsRow(const NormalsRow& row) {
 	return values;
 }
 
-Image normalsImage(const Geometry& geometry, const Lens& lens, int threads) {
+static Image normalsImage(const Geometry& geometry, const Lens& lens, int threads) {
 	Image image = blankImage(lens.width, lens.height);
 	inParallel(threads, std::size_t(lens.height), [&](std::size_t y) {
 		const NormalsRow row = {
@@ -100,11 +100,11 @@ struct Score {
 	double worst;
 };
 
-double secondsSince(const Clock::time_point& start) {
+static double secondsSince(const Clock::time_point& start) {
 	return std::chrono::duration<double>(Clock::now() - start).count();
 }
 
-double peakMegabytes() {
+static double peakMegabytes() {
 	std::ifstream status("/proc/self/status");
 	std::string line;
 	while (std::getline(status, line)) {
@@ -115,7 +115,7 @@ double peakMegabytes() {
 	return 0;
 }
 
-std::vector<std::string> namesIn(const std::string& value) {
+static std::vector<std::string> namesIn(const std::string& value) {
 	std::vector<std::string> names;
 	std::size_t start = 0;
 	while (value != "none" && start <= value.size()) {
@@ -126,7 +126,7 @@ std::vector<std::string> namesIn(const std::string& value) {
 	return names;
 }
 
-std::vector<DetailMember> membersOf(const std::string& value) {
+static std::vector<DetailMember> membersOf(const std::string& value) {
 	std::vector<DetailMember> members;
 	for (const std::string& name : namesIn(value)) {
 		const std::optional<DetailMember> member = detailMemberNamed(name);
@@ -139,7 +139,7 @@ std::vector<DetailMember> membersOf(const std::string& value) {
 	return members;
 }
 
-std::vector<PassMember> passesOf(const std::string& value) {
+static std::vector<PassMember> passesOf(const std::string& value) {
 	std::vector<PassMember> members;
 	for (const std::string& name : namesIn(value)) {
 		const std::optional<PassMember> member = passMemberNamed(name);
@@ -153,14 +153,14 @@ std::vector<PassMember> passesOf(const std::string& value) {
 	return members;
 }
 
-Region noRegion() {
+static Region noRegion() {
 	return Region {
 		.lower = { 0, 0, 0 },
 		.size  = { 0, 0, 0 },
 	};
 }
 
-StatsOptions optionsOf(int argc, char** argv, Shot& shot) {
+static StatsOptions optionsOf(int argc, char** argv, Shot& shot) {
 	StatsOptions options = {
 		.members = defaultDetailMembers(),
 		.passes  = defaultPassMembers(),
@@ -220,11 +220,11 @@ StatsOptions optionsOf(int argc, char** argv, Shot& shot) {
 	return options;
 }
 
-double megabytesOf(std::size_t count, std::size_t size) {
+static double megabytesOf(std::size_t count, std::size_t size) {
 	return double(count * size) / 1048576.0;
 }
 
-std::uint64_t mixedBytes(std::uint64_t hash, const void* data, std::size_t size) {
+static std::uint64_t mixedBytes(std::uint64_t hash, const void* data, std::size_t size) {
 	const unsigned char* bytes = static_cast<const unsigned char*>(data);
 	for (std::size_t i = 0; i < size; ++i) {
 		hash = (hash ^ bytes[i]) * 0x100000001B3ull;
@@ -232,7 +232,7 @@ std::uint64_t mixedBytes(std::uint64_t hash, const void* data, std::size_t size)
 	return hash;
 }
 
-std::uint64_t leafFingerprint(const Tree& tree, const PlacedLeaf& leaf) {
+static std::uint64_t leafFingerprint(const Tree& tree, const PlacedLeaf& leaf) {
 	const std::uint32_t place[5] = { std::uint32_t(leaf.level), leaf.place[0], leaf.place[1], leaf.place[2], std::uint32_t(leaf.entry.kind) };
 	const std::uint64_t hash     = mixedBytes(0xCBF29CE484222325ull, place, sizeof(place));
 	if (leaf.entry.kind != CellKind::Surface) {
@@ -244,7 +244,7 @@ std::uint64_t leafFingerprint(const Tree& tree, const PlacedLeaf& leaf) {
 	return mixedBytes(mixedBytes(hash, held, sizeof(held)), run, faceOffsets(run).back() * sizeof(std::uint32_t));
 }
 
-std::uint64_t treeFingerprint(const Tree& tree) {
+static std::uint64_t treeFingerprint(const Tree& tree) {
 	std::vector<std::uint64_t> leaves;
 	for (const PlacedLeaf& leaf : placedLeaves(tree)) {
 		leaves.push_back(leafFingerprint(tree, leaf));
@@ -253,7 +253,7 @@ std::uint64_t treeFingerprint(const Tree& tree) {
 	return mixedBytes(0xCBF29CE484222325ull, leaves.data(), leaves.size() * sizeof(std::uint64_t));
 }
 
-std::size_t keptCount(const Tree& tree, const ProgramCut& cut) {
+static std::size_t keptCount(const Tree& tree, const ProgramCut& cut) {
 	std::size_t kept = 0;
 	for (std::uint32_t r = 0; r < cut.ranges; ++r) {
 		kept += tree.cutSteps[cut.first + 2 * r + 1] - tree.cutSteps[cut.first + 2 * r];
@@ -261,7 +261,7 @@ std::size_t keptCount(const Tree& tree, const ProgramCut& cut) {
 	return kept;
 }
 
-double meanLeafSteps(const Scene& scene, const Tree& tree) {
+static double meanLeafSteps(const Scene& scene, const Tree& tree) {
 	double steps = 0;
 	for (const SurfaceLeaf& leaf : tree.surfaces) {
 		const ProgramList& list = tree.lists[leaf.programs];
@@ -273,7 +273,7 @@ double meanLeafSteps(const Scene& scene, const Tree& tree) {
 	return tree.surfaces.empty() ? 0 : steps / double(tree.surfaces.size());
 }
 
-void printPrograms(const Scene& scene, const Tree& tree) {
+static void printPrograms(const Scene& scene, const Tree& tree) {
 	std::size_t steps    = 0;
 	std::size_t ranges   = 0;
 	std::size_t rerouted = 0;
@@ -286,7 +286,7 @@ void printPrograms(const Scene& scene, const Tree& tree) {
 	std::printf("cuts %zu (%zu kept steps in %zu runs, %zu rerouted, %.3f MB); a surface leaf's programs hold %.1f steps on average\n", tree.cuts.size(), steps, ranges, rerouted, megabytes, meanLeafSteps(scene, tree));
 }
 
-void printDedup(const Tree& tree) {
+static void printDedup(const Tree& tree) {
 	std::unordered_map<std::uint64_t, int> runs;
 	std::size_t runWords = 0, uniqueRunWords = 0;
 	std::unordered_map<std::uint32_t, int> seenRun;
@@ -329,7 +329,7 @@ void printDedup(const Tree& tree) {
 	std::printf("dedup: runs %zu distinct offsets, %.3f MB named, %zu unique %.3f MB; cuts %zu unique of %zu, %.3f MB; lists %zu unique of %zu, %.3f MB\n", seenRun.size(), double(runWords) * 4 / 1048576, runs.size(), double(uniqueRunWords) * 4 / 1048576, cuts.size(), tree.cuts.size(), double(uniqueCutBytes) / 1048576, lists.size(), tree.lists.size(), double(uniqueListBytes) / 1048576);
 }
 
-void printStats(const Tree& tree, double seconds) {
+static void printStats(const Tree& tree, double seconds) {
 	const TreeStats s = treeStats(tree);
 	std::printf("build %.3f s; octree cells %zu: branch %zu, empty %zu, filled %zu, surface %zu (one patch %zu, floor %zu)\n", seconds, s.cells, s.branches, s.empty, s.solids, s.surfaces, s.patched, s.floors);
 	std::printf("packed nodes %zu; faces: plane %zu, quadric %zu, patch %zu, ring %zu; surface leaves by faces 1..8: %zu %zu %zu %zu %zu %zu %zu %zu\n", s.nodes, s.faces[0], s.faces[1], s.faces[2], s.faces[3], s.byCount[1], s.byCount[2], s.byCount[3], s.byCount[4], s.byCount[5], s.byCount[6], s.byCount[7], s.byCount[8]);
@@ -338,15 +338,15 @@ void printStats(const Tree& tree, double seconds) {
 	std::printf("fingerprint %016llx\n", static_cast<unsigned long long>(treeFingerprint(tree)));
 }
 
-double modelField(const Model& model, const math::Vector& p) {
+static double modelField(const Model& model, const math::Vector& p) {
 	return cellField(model.file.scene.objectPrograms, p);
 }
 
-math::Vector rayPoint(const Ray& ray, double t) {
+static math::Vector rayPoint(const Ray& ray, double t) {
 	return ray.origin + ray.direction * t;
 }
 
-bool goesDeep(const Model& model, const Ray& ray, double t) {
+static bool goesDeep(const Model& model, const Ray& ray, double t) {
 	const double tolerance = pointTolerance(model.detail, rayPoint(ray, t)) + model.detail.least;
 	double lowest          = 0;
 	for (int k = 1; k <= 8; ++k) {
@@ -355,7 +355,7 @@ bool goesDeep(const Model& model, const Ray& ray, double t) {
 	return lowest < -1.5 * tolerance;
 }
 
-Truth traced(const Model& model, const Ray& ray) {
+static Truth traced(const Model& model, const Ray& ray) {
 	const double reach = 4 * (treeOf(model.geometry).region.size[0] + treeOf(model.geometry).region.size[1] + treeOf(model.geometry).region.size[2]);
 	double t           = 0;
 	for (int i = 0; i < 20000 && t < reach; ++i) {
@@ -376,11 +376,11 @@ Truth traced(const Model& model, const Ray& ray) {
 	};
 }
 
-double slopeAlong(const Model& model, const math::Vector& at, const math::Vector& step) {
+static double slopeAlong(const Model& model, const math::Vector& at, const math::Vector& step) {
 	return (modelField(model, at + step) - modelField(model, at - step)) / (2 * slopeStep);
 }
 
-double facingAt(const Model& model, const Ray& ray, double t) {
+static double facingAt(const Model& model, const Ray& ray, double t) {
 	const math::Vector at       = rayPoint(ray, t);
 	const math::Vector stepX    = { slopeStep, 0, 0 };
 	const math::Vector stepY    = { 0, slopeStep, 0 };
@@ -390,7 +390,7 @@ double facingAt(const Model& model, const Ray& ray, double t) {
 	return std::max(std::abs(along) / std::max(math::length(gradient), 1e-12), 0.05);
 }
 
-void scoreRay(Score& score, const Model& model, const Ray& ray) {
+static void scoreRay(Score& score, const Model& model, const Ray& ray) {
 	const Truth truth = traced(model, ray);
 	const Hit hit     = intersect(model.geometry, ray);
 	if (hit.kind != HitKind::Missed && hit.leafKind == LeafKind::Floor) {
@@ -414,7 +414,7 @@ void scoreRay(Score& score, const Model& model, const Ray& ray) {
 	score.late += hit.kind != HitKind::Missed && hit.distance > truth.t + allowance ? 1 : 0;
 }
 
-Score noScore() {
+static Score noScore() {
 	return Score {
 		.hits   = 0,
 		.floor  = 0,
@@ -426,7 +426,7 @@ Score noScore() {
 	};
 }
 
-Score summed(const std::vector<Score>& scores) {
+static Score summed(const std::vector<Score>& scores) {
 	Score total = noScore();
 	for (const Score& s : scores) {
 		total.hits += s.hits;
@@ -440,7 +440,7 @@ Score summed(const std::vector<Score>& scores) {
 	return total;
 }
 
-void traceCheck(const Model& model, int count, int threads) {
+static void traceCheck(const Model& model, int count, int threads) {
 	const Lens lens = lensOf(model.file.shot.camera, model.file.shot.render);
 	std::vector<Ray> rays;
 	std::mt19937 random(21);
@@ -466,7 +466,7 @@ void traceCheck(const Model& model, int count, int threads) {
 	std::printf("trace %d camera rays: %zu held hits (%zu at floor leaves skipped), %zu deep true hits; off the tolerance %zu (worst %.3f tolerances), missed %zu, late %zu\n", count, total.hits, total.floor, total.deep, total.off, total.worst, total.missed, total.late);
 }
 
-double raysPerSecond(const Geometry& geometry, const Lens& lens, int threads) {
+static double raysPerSecond(const Geometry& geometry, const Lens& lens, int threads) {
 	const Clock::time_point start = Clock::now();
 	normalsImage(geometry, lens, threads);
 	return double(lens.width) * double(lens.height) / secondsSince(start);

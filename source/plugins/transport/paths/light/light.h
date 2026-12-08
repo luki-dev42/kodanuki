@@ -407,15 +407,6 @@ double aimDensity(const Lights& lights, const AimDensityQuery& query);
 LightMeet meetLight(const Lights& lights, const MeetQuery& query);
 
 /**
- * Return whether a lamp starts paths from the light: a point light, a
- * sphere or a quad with an extent.
- *
- * @param lights The lights.
- * @param light The light's number.
- */
-bool startsPaths(const Lights& lights, std::uint32_t light);
-
-/**
  * Draw a point evenly over a lamp that starts paths.
  *
  * @param lights The lights.

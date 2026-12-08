@@ -26,12 +26,12 @@ void refusedInTiles(const Evaluator& evaluator, const Location& location, const 
 	}
 }
 
-std::string directoryOf(const std::string& path) {
+static std::string directoryOf(const std::string& path) {
 	const std::size_t slash = path.find_last_of('/');
 	return slash == std::string::npos ? "" : path.substr(0, slash + 1);
 }
 
-std::string importedPath(const std::string& from, const std::string& path) {
+static std::string importedPath(const std::string& from, const std::string& path) {
 	return path.starts_with('/') ? path : directoryOf(from) + path;
 }
 
@@ -46,9 +46,9 @@ struct LoopItem {
 	const Value& value;
 };
 
-void runLoopLevel(Evaluator& evaluator, const LoopLevel& at, const Context& context);
+static void runLoopLevel(Evaluator& evaluator, const LoopLevel& at, const Context& context);
 
-void runLoopItem(Evaluator& evaluator, const LoopItem& item, const Context& context) {
+static void runLoopItem(Evaluator& evaluator, const LoopItem& item, const Context& context) {
 	openBlock(evaluator);
 	bindLocal(evaluator, item.loop.names[item.level], item.value);
 	if (item.level + 1 == item.loop.names.size()) {
@@ -65,7 +65,7 @@ void runLoopItem(Evaluator& evaluator, const LoopItem& item, const Context& cont
 	closeBlock(evaluator);
 }
 
-void runLoopLevel(Evaluator& evaluator, const LoopLevel& at, const Context& context) {
+static void runLoopLevel(Evaluator& evaluator, const LoopLevel& at, const Context& context) {
 	for (const Value& value : loopValues(evaluator, at.loop.expressions[at.level])) {
 		if (failed() || evaluator.ended || evaluator.returned) {
 			return;
@@ -81,7 +81,7 @@ void runLoopLevel(Evaluator& evaluator, const LoopLevel& at, const Context& cont
 	}
 }
 
-void runLoop(Evaluator& evaluator, const Statement& loop, const Context& context) {
+static void runLoop(Evaluator& evaluator, const Statement& loop, const Context& context) {
 	const LoopLevel first = {
 		.loop  = loop,
 		.level = 0,
@@ -90,7 +90,7 @@ void runLoop(Evaluator& evaluator, const Statement& loop, const Context& context
 	runLoopLevel(evaluator, first, context);
 }
 
-void runIf(Evaluator& evaluator, const Statement& branch, const Context& context) {
+static void runIf(Evaluator& evaluator, const Statement& branch, const Context& context) {
 	const Value condition = evaluateExpression(evaluator, branch.expressions[0]);
 	expectNumber(condition, branch.location);
 	if (failed()) {
@@ -105,11 +105,11 @@ void runIf(Evaluator& evaluator, const Statement& branch, const Context& context
 	}
 }
 
-bool isBuiltin(const std::string& name) {
+static bool isBuiltin(const std::string& name) {
 	return builtinOf(name) != Builtin::None || name == "coat" || name == "pi";
 }
 
-void define(Evaluator& evaluator, const Statement& statement) {
+static void define(Evaluator& evaluator, const Statement& statement) {
 	if (reservedWord(statement.text)) {
 		fail(statement.location, statement.text + " is a built-in and cannot be defined");
 		return;
@@ -125,15 +125,15 @@ void define(Evaluator& evaluator, const Statement& statement) {
 	evaluator.definitions[statement.text] = &statement;
 }
 
-bool computing(const Evaluator& evaluator) {
+static bool computing(const Evaluator& evaluator) {
 	return evaluator.compiler || evaluator.isolated;
 }
 
-bool building(const Evaluator& evaluator, const Context& context) {
+static bool building(const Evaluator& evaluator, const Context& context) {
 	return !computing(evaluator) && (evaluator.tiled || context.sink);
 }
 
-std::string returnRefusal(const Evaluator& evaluator, const Statement& statement, const Context& context) {
+static std::string returnRefusal(const Evaluator& evaluator, const Statement& statement, const Context& context) {
 	const bool bare = statement.expressions.empty();
 	if (computing(evaluator)) {
 		return bare ? "a surface or a function must return a value" : "";
@@ -144,7 +144,7 @@ std::string returnRefusal(const Evaluator& evaluator, const Statement& statement
 	return "return belongs in a surface, a function, a shape or a tile body";
 }
 
-void runReturn(Evaluator& evaluator, const Statement& statement, const Context& context) {
+static void runReturn(Evaluator& evaluator, const Statement& statement, const Context& context) {
 	const std::string refused = returnRefusal(evaluator, statement, context);
 	if (!refused.empty()) {
 		fail(statement.location, refused);
@@ -158,7 +158,7 @@ void runReturn(Evaluator& evaluator, const Statement& statement, const Context& 
 	evaluator.returned = true;
 }
 
-std::string letRefusal(const Evaluator& evaluator, const std::string& name) {
+static std::string letRefusal(const Evaluator& evaluator, const std::string& name) {
 	if (name == "time") {
 		return "time belongs to the clip and cannot be changed";
 	}
@@ -169,27 +169,27 @@ std::string letRefusal(const Evaluator& evaluator, const std::string& name) {
 	return top && tileBinding(name) ? name + " belongs to the tiles and may not be bound at the top level" : "";
 }
 
-Value letValue(Evaluator& evaluator, const Statement& statement) {
+static Value letValue(Evaluator& evaluator, const Statement& statement) {
 	if (growsItself(statement)) {
 		return grownItself(evaluator, statement.expressions[0]);
 	}
 	return evaluateExpression(evaluator, statement.expressions[0]);
 }
 
-const Value* reboundPlace(Evaluator& evaluator, const std::string& name) {
+static const Value* reboundPlace(Evaluator& evaluator, const std::string& name) {
 	if (const Value* found = boundPlace(evaluator, name)) {
 		return found;
 	}
 	return bindsLocally(evaluator) ? nullptr : sharedName(evaluator, name);
 }
 
-void checkKind(const Statement& statement, std::optional<ValueKind> before, const Value& value) {
+static void checkKind(const Statement& statement, std::optional<ValueKind> before, const Value& value) {
 	if (before && *before != value.kind && !failed()) {
 		fail(statement.location, statement.text + " holds " + kindName(*before) + " and cannot be bound to " + kindName(value.kind));
 	}
 }
 
-void runLet(Evaluator& evaluator, const Statement& statement) {
+static void runLet(Evaluator& evaluator, const Statement& statement) {
 	const std::string refused = letRefusal(evaluator, statement.text);
 	if (!refused.empty()) {
 		fail(statement.location, refused);
@@ -204,7 +204,7 @@ void runLet(Evaluator& evaluator, const Statement& statement) {
 	}
 }
 
-void runSettingStatement(Evaluator& evaluator, const Statement& statement) {
+static void runSettingStatement(Evaluator& evaluator, const Statement& statement) {
 	expectBuilding(evaluator, statement);
 	refusedInTiles(evaluator, statement.location, "hold settings");
 	if (failed()) {
@@ -213,7 +213,7 @@ void runSettingStatement(Evaluator& evaluator, const Statement& statement) {
 	runSetting(evaluator, statement);
 }
 
-void runStatement(Evaluator& evaluator, const Statement& statement, const Context& context) {
+static void runStatement(Evaluator& evaluator, const Statement& statement, const Context& context) {
 	if (failed() || evaluator.ended || evaluator.returned) {
 		return;
 	}
@@ -240,7 +240,7 @@ void runBlock(Evaluator& evaluator, const std::vector<Statement>& body, const Co
 	}
 }
 
-std::string readText(const std::string& path, const Location& location) {
+static std::string readText(const std::string& path, const Location& location) {
 	std::ifstream in(path);
 	if (!in) {
 		fail(location, "cannot read " + path);

@@ -16,12 +16,12 @@ struct Lexer {
 	Location location;
 };
 
-char peekChar(const Lexer& lexer, std::size_t ahead) {
+static char peekChar(const Lexer& lexer, std::size_t ahead) {
 	const std::size_t index = lexer.at + ahead;
 	return index < lexer.text.size() ? lexer.text[index] : '\0';
 }
 
-void advance(Lexer& lexer) {
+static void advance(Lexer& lexer) {
 	if (peekChar(lexer, 0) == '\n') {
 		lexer.location.line += 1;
 		lexer.location.column = 0;
@@ -30,23 +30,23 @@ void advance(Lexer& lexer) {
 	lexer.at += 1;
 }
 
-void advanceBy(Lexer& lexer, int count) {
+static void advanceBy(Lexer& lexer, int count) {
 	for (int i = 0; i < count; ++i) {
 		advance(lexer);
 	}
 }
 
-bool startsComment(const Lexer& lexer, char second) {
+static bool startsComment(const Lexer& lexer, char second) {
 	return peekChar(lexer, 0) == '/' && peekChar(lexer, 1) == second;
 }
 
-void skipLineComment(Lexer& lexer) {
+static void skipLineComment(Lexer& lexer) {
 	while (peekChar(lexer, 0) != '\n' && peekChar(lexer, 0) != '\0') {
 		advance(lexer);
 	}
 }
 
-void skipBlockComment(Lexer& lexer) {
+static void skipBlockComment(Lexer& lexer) {
 	const Location start = lexer.location;
 	advanceBy(lexer, 2);
 	while (!(peekChar(lexer, 0) == '*' && peekChar(lexer, 1) == '/')) {
@@ -59,11 +59,11 @@ void skipBlockComment(Lexer& lexer) {
 	advanceBy(lexer, 2);
 }
 
-bool isSpace(char c) {
+static bool isSpace(char c) {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
 
-void skipSpace(Lexer& lexer) {
+static void skipSpace(Lexer& lexer) {
 	while (!failed()) {
 		if (startsComment(lexer, '/')) {
 			skipLineComment(lexer);
@@ -80,19 +80,19 @@ void skipSpace(Lexer& lexer) {
 	}
 }
 
-bool isDigit(char c) {
+static bool isDigit(char c) {
 	return c >= '0' && c <= '9';
 }
 
-bool isNameChar(char c) {
+static bool isNameChar(char c) {
 	return isDigit(c) || c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 }
 
-bool isHex(char c) {
+static bool isHex(char c) {
 	return isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 }
 
-std::string takeWhile(Lexer& lexer, bool (*keep)(char)) {
+static std::string takeWhile(Lexer& lexer, bool (*keep)(char)) {
 	const std::size_t start = lexer.at;
 	while (keep(peekChar(lexer, 0))) {
 		advance(lexer);
@@ -100,14 +100,14 @@ std::string takeWhile(Lexer& lexer, bool (*keep)(char)) {
 	return lexer.text.substr(start, lexer.at - start);
 }
 
-void takeFraction(Lexer& lexer) {
+static void takeFraction(Lexer& lexer) {
 	if (peekChar(lexer, 0) == '.' && isDigit(peekChar(lexer, 1))) {
 		advance(lexer);
 		takeWhile(lexer, isDigit);
 	}
 }
 
-void takeExponent(Lexer& lexer) {
+static void takeExponent(Lexer& lexer) {
 	const char e            = peekChar(lexer, 0);
 	const char sign         = peekChar(lexer, 1);
 	const bool signedDigits = (sign == '+' || sign == '-') && isDigit(peekChar(lexer, 2));
@@ -117,7 +117,7 @@ void takeExponent(Lexer& lexer) {
 	}
 }
 
-Token lexNumber(Lexer& lexer) {
+static Token lexNumber(Lexer& lexer) {
 	const Location location = lexer.location;
 	const std::size_t start = lexer.at;
 	takeWhile(lexer, isDigit);
@@ -132,7 +132,7 @@ Token lexNumber(Lexer& lexer) {
 	};
 }
 
-Token lexColour(Lexer& lexer) {
+static Token lexColour(Lexer& lexer) {
 	const Location location = lexer.location;
 	advance(lexer);
 	const std::string digits = takeWhile(lexer, isHex);
@@ -147,7 +147,7 @@ Token lexColour(Lexer& lexer) {
 	};
 }
 
-Token lexString(Lexer& lexer) {
+static Token lexString(Lexer& lexer) {
 	const Location location = lexer.location;
 	advance(lexer);
 	const std::size_t start = lexer.at;
@@ -168,7 +168,7 @@ Token lexString(Lexer& lexer) {
 	};
 }
 
-std::optional<Token> lexPair(Lexer& lexer) {
+static std::optional<Token> lexPair(Lexer& lexer) {
 	const Location location = lexer.location;
 	const std::string pair  = { peekChar(lexer, 0), peekChar(lexer, 1) };
 	for (const char* two : { "..", "==", "!=", "<=", ">=", "&&", "||" }) {
@@ -185,7 +185,7 @@ std::optional<Token> lexPair(Lexer& lexer) {
 	return std::nullopt;
 }
 
-Token lexSymbol(Lexer& lexer) {
+static Token lexSymbol(Lexer& lexer) {
 	if (std::optional<Token> pair = lexPair(lexer)) {
 		return *pair;
 	}
@@ -203,7 +203,7 @@ Token lexSymbol(Lexer& lexer) {
 	};
 }
 
-Token lexName(Lexer& lexer) {
+static Token lexName(Lexer& lexer) {
 	const Location location = lexer.location;
 	return Token {
 		.kind     = TokenKind::Name,
@@ -213,7 +213,7 @@ Token lexName(Lexer& lexer) {
 	};
 }
 
-Token endToken(const Lexer& lexer) {
+static Token endToken(const Lexer& lexer) {
 	return Token {
 		.kind     = TokenKind::End,
 		.text     = {},
@@ -222,7 +222,7 @@ Token endToken(const Lexer& lexer) {
 	};
 }
 
-Token lexToken(Lexer& lexer) {
+static Token lexToken(Lexer& lexer) {
 	const char c = peekChar(lexer, 0);
 	if (c == '\0') {
 		return endToken(lexer);

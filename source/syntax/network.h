@@ -194,15 +194,6 @@ constexpr std::uint32_t noSegment = 0xFFFFFFFFu;
 std::shared_ptr<const Network> builtNetwork(const NetworkSource& source);
 
 /**
- * Return the segment nearest to a point in x and y, within its reach:
- * on a tie the segment of the lower index.
- *
- * @param network The network.
- * @param query The point and the reach.
- */
-NetworkHit nearestSegment(const Network& network, const NetworkQuery& query);
-
-/**
  * Return the segments that meet a box in x and y, edges included, each
  * once, in rising order.
  *

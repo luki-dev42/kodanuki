@@ -8,15 +8,14 @@
 
 namespace kodanuki {
 
-constexpr int chainProjections    = 2;
-constexpr int chainHalvings       = 6;
-constexpr int chainIterations     = 16;
-constexpr double chainReach       = 0.1;
-constexpr double chainSettled     = 1e-10;
-constexpr double chainAccepted    = 1e-6;
-constexpr double chainGrounded    = 1e-6;
-constexpr double chainLeastPivot  = 1e-12;
-constexpr double chainLeastStrain = 1e-30;
+constexpr int chainProjections   = 2;
+constexpr int chainHalvings      = 6;
+constexpr int chainIterations    = 16;
+constexpr double chainReach      = 0.1;
+constexpr double chainSettled    = 1e-10;
+constexpr double chainAccepted   = 1e-6;
+constexpr double chainGrounded   = 1e-6;
+constexpr double chainLeastPivot = 1e-12;
 
 struct Matrix3 {
 	std::array<std::array<double, 3>, 3> at;
@@ -46,7 +45,7 @@ struct LampPlace {
 	math::Vector place;
 };
 
-Matrix3 acrossOf(const math::Vector& unit, double scale) {
+static Matrix3 acrossOf(const math::Vector& unit, double scale) {
 	Matrix3 made = {
 		.at = {},
 	};
@@ -60,17 +59,17 @@ Matrix3 acrossOf(const math::Vector& unit, double scale) {
 	return made;
 }
 
-Matrix3 identityMatrix3() {
+static Matrix3 identityMatrix3() {
 	const math::Vector none = { 0, 0, 0 };
 	return acrossOf(none, 1);
 }
 
-Matrix3 zeroMatrix() {
+static Matrix3 zeroMatrix() {
 	const math::Vector none = { 0, 0, 0 };
 	return acrossOf(none, 0);
 }
 
-Matrix3 outerOf(const math::Vector& v) {
+static Matrix3 outerOf(const math::Vector& v) {
 	Matrix3 made = zeroMatrix();
 	for (int row = 0; row < 3; ++row) {
 		for (int column = 0; column < 3; ++column) {
@@ -80,7 +79,7 @@ Matrix3 outerOf(const math::Vector& v) {
 	return made;
 }
 
-Matrix3 productOf(const Matrix3& a, const Matrix3& b) {
+static Matrix3 productOf(const Matrix3& a, const Matrix3& b) {
 	Matrix3 made = zeroMatrix();
 	for (int row = 0; row < 3; ++row) {
 		for (int column = 0; column < 3; ++column) {
@@ -92,7 +91,7 @@ Matrix3 productOf(const Matrix3& a, const Matrix3& b) {
 	return made;
 }
 
-Matrix3 summedMatrix(const Matrix3& a, double left, const Matrix3& b) {
+static Matrix3 summedMatrix(const Matrix3& a, double left, const Matrix3& b) {
 	Matrix3 made = zeroMatrix();
 	for (int row = 0; row < 3; ++row) {
 		for (int column = 0; column < 3; ++column) {
@@ -102,11 +101,11 @@ Matrix3 summedMatrix(const Matrix3& a, double left, const Matrix3& b) {
 	return made;
 }
 
-Matrix3 scaledMatrix(const Matrix3& a, double factor) {
+static Matrix3 scaledMatrix(const Matrix3& a, double factor) {
 	return summedMatrix(a, factor, zeroMatrix());
 }
 
-math::Vector rowTimes(const math::Vector& v, const Matrix3& m) {
+static math::Vector rowTimes(const math::Vector& v, const Matrix3& m) {
 	return {
 		v.x * m.at[0][0] + v.y * m.at[1][0] + v.z * m.at[2][0],
 		v.x * m.at[0][1] + v.y * m.at[1][1] + v.z * m.at[2][1],
@@ -114,7 +113,7 @@ math::Vector rowTimes(const math::Vector& v, const Matrix3& m) {
 	};
 }
 
-Matrix3 hessianMatrix(const math::HyperDual& read) {
+static Matrix3 hessianMatrix(const math::HyperDual& read) {
 	const double* h = read.hessian;
 
 	const Matrix3 made = {
@@ -124,7 +123,7 @@ Matrix3 hessianMatrix(const math::HyperDual& read) {
 	return made;
 }
 
-math::HyperDual leafRead(const Program& leaf, const math::Vector& point) {
+static math::HyperDual leafRead(const Program& leaf, const math::Vector& point) {
 	const math::HyperDual zero = math::constantAs<math::HyperDual>(0);
 
 	const Inputs<math::HyperDual> inputs = {
@@ -137,11 +136,11 @@ math::HyperDual leafRead(const Program& leaf, const math::Vector& point) {
 	return evaluate(leaf, inputs, registers);
 }
 
-math::Vector gradientOf(const math::HyperDual& read) {
+static math::Vector gradientOf(const math::HyperDual& read) {
 	return { read.gradient[0], read.gradient[1], read.gradient[2] };
 }
 
-math::Dual leafSlope(const Program& leaf, const math::Vector& point) {
+static math::Dual leafSlope(const Program& leaf, const math::Vector& point) {
 	const math::Dual zero = math::constantAs<math::Dual>(0);
 
 	const Inputs<math::Dual> inputs = {
@@ -154,7 +153,7 @@ math::Dual leafSlope(const Program& leaf, const math::Vector& point) {
 	return evaluate(leaf, inputs, registers);
 }
 
-ChainVertex chainVertexAt(const Program& leaf, const math::Vector& point) {
+static ChainVertex chainVertexAt(const Program& leaf, const math::Vector& point) {
 	const math::HyperDual read  = leafRead(leaf, point);
 	const math::Vector gradient = gradientOf(read);
 	const double strength       = math::length(gradient);
@@ -170,7 +169,7 @@ ChainVertex chainVertexAt(const Program& leaf, const math::Vector& point) {
 	};
 }
 
-ChainVertex settledVertex(const Program& leaf, const math::Vector& start) {
+static ChainVertex settledVertex(const Program& leaf, const math::Vector& start) {
 	math::Vector point = start;
 	for (int projection = 0; projection < chainProjections; ++projection) {
 		const math::Dual read       = leafSlope(leaf, point);
@@ -184,11 +183,11 @@ ChainVertex settledVertex(const Program& leaf, const math::Vector& start) {
 	return chainVertexAt(leaf, point);
 }
 
-bool farLamp(const Lamp& lamp) {
+static bool farLamp(const Lamp& lamp) {
 	return lamp.kind == LightKind::Directional || lamp.kind == LightKind::Sun || lamp.kind == LightKind::Moon;
 }
 
-math::Vector lampMiddle(const Lamp& lamp) {
+static math::Vector lampMiddle(const Lamp& lamp) {
 	switch (lamp.kind) {
 		case LightKind::Quad: return lamp.at + (lamp.along + lamp.across) * 0.5;
 		case LightKind::Directional:
@@ -201,14 +200,14 @@ math::Vector lampMiddle(const Lamp& lamp) {
 	return lamp.at;
 }
 
-LampPlace lampPlaceOf(const Lamp& lamp) {
+static LampPlace lampPlaceOf(const Lamp& lamp) {
 	return LampPlace {
 		.far   = farLamp(lamp),
 		.place = lampMiddle(lamp),
 	};
 }
 
-Matrix3 lampSpreadOf(const Lamp& lamp, const math::Vector& towards) {
+static Matrix3 lampSpreadOf(const Lamp& lamp, const math::Vector& towards) {
 	const double angle = 2 * std::acos(std::clamp(lamp.cosine, -1.0, 1.0));
 	switch (lamp.kind) {
 		case LightKind::Sphere: return acrossOf(towards, 0.25 * lamp.radius * lamp.radius);
@@ -222,7 +221,7 @@ Matrix3 lampSpreadOf(const Lamp& lamp, const math::Vector& towards) {
 	return zeroMatrix();
 }
 
-Square2 slopeBlock(const ChainVertex& here, const Matrix3& matrix) {
+static Square2 slopeBlock(const ChainVertex& here, const Matrix3& matrix) {
 	Square2 block = {};
 	for (int r = 0; r < 2; ++r) {
 		const math::Vector left = rowTimes(here.tangents[r], matrix);
@@ -233,7 +232,7 @@ Square2 slopeBlock(const ChainVertex& here, const Matrix3& matrix) {
 	return block;
 }
 
-std::array<math::Vector, 2> tangentRows(const ChainVertex& here, const Matrix3& matrix) {
+static std::array<math::Vector, 2> tangentRows(const ChainVertex& here, const Matrix3& matrix) {
 	return { rowTimes(here.tangents[0], matrix), rowTimes(here.tangents[1], matrix) };
 }
 
@@ -242,7 +241,7 @@ struct ChainLeg {
 	Matrix3 turn;
 };
 
-ChainLeg legTo(const math::Vector& to) {
+static ChainLeg legTo(const math::Vector& to) {
 	const double distance   = math::length(to);
 	const math::Vector unit = to * (1 / distance);
 	return ChainLeg {
@@ -251,7 +250,7 @@ ChainLeg legTo(const math::Vector& to) {
 	};
 }
 
-ChainLeg lampLeg(const LampPlace& lamp, const ChainVertex& here) {
+static ChainLeg lampLeg(const LampPlace& lamp, const ChainVertex& here) {
 	if (lamp.far) {
 		return ChainLeg {
 			.unit = lamp.place,
@@ -261,7 +260,7 @@ ChainLeg lampLeg(const LampPlace& lamp, const ChainVertex& here) {
 	return legTo(lamp.place - here.point);
 }
 
-Bend assembledBend(const BounceChain& chain, const LampPlace& lamp, const ChainVertex& here) {
+static Bend assembledBend(const BounceChain& chain, const LampPlace& lamp, const ChainVertex& here) {
 	const ChainLeg before       = legTo(chain.from - here.point);
 	const ChainLeg after        = lampLeg(lamp, here);
 	const Matrix3 lampTurn      = lamp.far ? identityMatrix3() : after.turn;
@@ -286,7 +285,7 @@ Bend assembledBend(const BounceChain& chain, const LampPlace& lamp, const ChainV
 	};
 }
 
-double mismatchOf(const Bend& bend) {
+static double mismatchOf(const Bend& bend) {
 	return std::sqrt(bend.residual[0] * bend.residual[0] + bend.residual[1] * bend.residual[1]);
 }
 
@@ -295,18 +294,18 @@ struct Solved2 {
 	std::array<double, 2> answer;
 };
 
-Solved2 unsolvedPair() {
+static Solved2 unsolvedPair() {
 	return Solved2 {
 		.found  = false,
 		.answer = { 0, 0 },
 	};
 }
 
-double largestOf(const Square2& m) {
+static double largestOf(const Square2& m) {
 	return std::max({ std::abs(m[0][0]), std::abs(m[0][1]), std::abs(m[1][0]), std::abs(m[1][1]) });
 }
 
-Solved2 solvedPair(const Square2& m, const std::array<double, 2>& right) {
+static Solved2 solvedPair(const Square2& m, const std::array<double, 2>& right) {
 	const double largest               = largestOf(m);
 	const bool swapped                 = std::abs(m[1][0]) > std::abs(m[0][0]);
 	const std::array<double, 2> top    = swapped ? m[1] : m[0];
@@ -333,7 +332,7 @@ struct Inverted2 {
 	Square2 inverse;
 };
 
-Inverted2 invertedPair(const Square2& m) {
+static Inverted2 invertedPair(const Square2& m) {
 	const std::array<double, 2> first  = { 1, 0 };
 	const std::array<double, 2> second = { 0, 1 };
 	const Solved2 a                    = solvedPair(m, first);
@@ -344,7 +343,7 @@ Inverted2 invertedPair(const Square2& m) {
 	};
 }
 
-std::array<double, 2> cappedStep(const BounceChain& chain, const ChainVertex& at, const std::array<double, 2>& step) {
+static std::array<double, 2> cappedStep(const BounceChain& chain, const ChainVertex& at, const std::array<double, 2>& step) {
 	const double room  = chainReach * math::length(chain.from - at.point);
 	const double moved = std::hypot(step[0], step[1]);
 	const double scale = moved > room ? room / moved : 1;
@@ -362,7 +361,7 @@ struct ChainStep {
 	ChainState state;
 };
 
-ChainState chainStateAt(const BounceChain& chain, const LampPlace& lamp, const ChainVertex& at) {
+static ChainState chainStateAt(const BounceChain& chain, const LampPlace& lamp, const ChainVertex& at) {
 	const Bend bend = assembledBend(chain, lamp, at);
 	return ChainState {
 		.at    = at,
@@ -371,14 +370,14 @@ ChainState chainStateAt(const BounceChain& chain, const LampPlace& lamp, const C
 	};
 }
 
-ChainStep chainStepOf(bool taken, const ChainState& state) {
+static ChainStep chainStepOf(bool taken, const ChainState& state) {
 	return ChainStep {
 		.taken = taken,
 		.state = state,
 	};
 }
 
-ChainStep halvedStep(const BounceChain& chain, const ChainState& now, const std::array<double, 2>& start) {
+static ChainStep halvedStep(const BounceChain& chain, const ChainState& now, const std::array<double, 2>& start) {
 	const LampPlace lamp       = lampPlaceOf(chain.lamp);
 	std::array<double, 2> step = start;
 	ChainState next            = now;
@@ -393,7 +392,7 @@ ChainStep halvedStep(const BounceChain& chain, const ChainState& now, const std:
 	return chainStepOf(false, next);
 }
 
-ChainStep newtonStep(const BounceChain& chain, const ChainState& now) {
+static ChainStep newtonStep(const BounceChain& chain, const ChainState& now) {
 	const std::array<double, 2> right = { -now.bend.residual[0], -now.bend.residual[1] };
 	const Solved2 solved              = solvedPair(now.bend.slope, right);
 	if (!solved.found) {
@@ -402,7 +401,7 @@ ChainStep newtonStep(const BounceChain& chain, const ChainState& now) {
 	return halvedStep(chain, now, cappedStep(chain, now.at, solved.answer));
 }
 
-ChainState walkedState(const BounceChain& chain, const math::Vector& seed) {
+static ChainState walkedState(const BounceChain& chain, const math::Vector& seed) {
 	ChainState state = chainStateAt(chain, lampPlaceOf(chain.lamp), settledVertex(chain.leaf, seed));
 	for (int iteration = 0; iteration < chainIterations && state.error > chainSettled; ++iteration) {
 		const ChainStep step = newtonStep(chain, state);
@@ -414,16 +413,16 @@ ChainState walkedState(const BounceChain& chain, const math::Vector& seed) {
 	return state;
 }
 
-bool finiteVector(const math::Vector& v) {
+static bool finiteVector(const math::Vector& v) {
 	return std::isfinite(v.x + v.y + v.z);
 }
 
-bool chainSettledAt(const BounceChain& chain, const ChainState& state) {
+static bool chainSettledAt(const BounceChain& chain, const ChainState& state) {
 	const bool outsideLamp = chain.lamp.kind != LightKind::Sphere || math::length(state.at.point - chain.lamp.at) > chain.lamp.radius;
 	return state.error < chainAccepted && state.bend.sided && std::abs(state.at.value) < chainGrounded && finiteVector(state.at.point) && outsideLamp;
 }
 
-Square2 chainNoise(const BounceChain& chain, const ChainState& state) {
+static Square2 chainNoise(const BounceChain& chain, const ChainState& state) {
 	const LampPlace lamp       = lampPlaceOf(chain.lamp);
 	const math::Vector towards = lamp.far ? lamp.place : math::normalized(lamp.place - state.at.point);
 	const Matrix3 spread       = lampSpreadOf(chain.lamp, towards);
@@ -438,7 +437,7 @@ Square2 chainNoise(const BounceChain& chain, const ChainState& state) {
 	return noise;
 }
 
-Square2 sandwiched(const Square2& outer, const Square2& inner) {
+static Square2 sandwiched(const Square2& outer, const Square2& inner) {
 	Square2 made = {};
 	for (int r = 0; r < 2; ++r) {
 		for (int c = 0; c < 2; ++c) {
@@ -452,7 +451,7 @@ Square2 sandwiched(const Square2& outer, const Square2& inner) {
 	return made;
 }
 
-math::Vector pushedMotion(const ChainState& state, const Square2& inverse, const math::Vector& push) {
+static math::Vector pushedMotion(const ChainState& state, const Square2& inverse, const math::Vector& push) {
 	std::array<double, 2> change = { 0, 0 };
 	for (int r = 0; r < 2; ++r) {
 		for (int p = 0; p < 2; ++p) {
@@ -462,7 +461,7 @@ math::Vector pushedMotion(const ChainState& state, const Square2& inverse, const
 	return state.at.tangents[0] * change[0] + state.at.tangents[1] * change[1];
 }
 
-SettledChain unsettledChain() {
+static SettledChain unsettledChain() {
 	const math::Vector none = { 0, 0, 0 };
 	return SettledChain {
 		.found  = false,
@@ -475,7 +474,7 @@ SettledChain unsettledChain() {
 	};
 }
 
-SettledChain settledChain(const BounceChain& chain, const ChainState& state, const Square2& inverse) {
+static SettledChain settledChain(const BounceChain& chain, const ChainState& state, const Square2& inverse) {
 	const Square2 moved         = sandwiched(inverse, chainNoise(chain, state));
 	const math::Vector toFirst  = state.at.point - chain.from;
 	const double distance       = math::length(toFirst);
@@ -500,7 +499,7 @@ SettledChain settledChain(const BounceChain& chain, const ChainState& state, con
 	};
 }
 
-bool finiteChain(const SettledChain& settled) {
+static bool finiteChain(const SettledChain& settled) {
 	return finiteVector(settled.axis) && finiteVector(settled.motion[0]) && finiteVector(settled.motion[1]) && std::isfinite(settled.spread[0] + settled.spread[1] + settled.spread[2]);
 }
 

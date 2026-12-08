@@ -84,14 +84,6 @@ double displayed(double value, const Grade& grade);
 double stepsBetween(double low, double high, const Grade& grade);
 
 /**
- * Return a linear value as a byte, rounded.
- *
- * @param value The linear value.
- * @param grade The exposure and the curve.
- */
-unsigned char encodedByte(double value, const Grade& grade);
-
-/**
  * Write an image graded as a binary PPM.
  *
  * A file that cannot be written prints `path:1:1: cannot write` and

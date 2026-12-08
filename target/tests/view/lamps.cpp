@@ -75,7 +75,7 @@ const PixelBox mirroredBox = {
 	.height = 36,
 };
 
-double worstBlock(const Image& a, const Image& b) {
+static double worstBlock(const Image& a, const Image& b) {
 	double worst = 0;
 	for (int y = 0; y < a.height; y += 20) {
 		for (int x = 0; x < a.width; x += 20) {
@@ -95,14 +95,14 @@ double worstBlock(const Image& a, const Image& b) {
 	return worst;
 }
 
-Image settledRoom(const std::string& name, const std::string& text) {
+static Image settledRoom(const std::string& name, const std::string& text) {
 	ShownScene shown  = shownScene(writtenScene(name, text), {});
 	const Image image = drawnFrames(shown, std::nullopt, 200);
 	closeShownScene(shown);
 	return image;
 }
 
-void checkHiddenLamp() {
+static void checkHiddenLamp() {
 	const Image open        = settledRoom("room", roomText);
 	const Image closed      = settledRoom("room_hidden", std::string(roomText) + hiddenLampText);
 	const Difference change = differenceOf(open, closed, 2);
@@ -112,12 +112,12 @@ void checkHiddenLamp() {
 	expect(block <= 0.04, "a lamp shut in a closed box changes no 20 by 20 block by more than 4%");
 }
 
-double meanSum(const Image& image, const PixelBox& box) {
+static double meanSum(const Image& image, const PixelBox& box) {
 	const MeanColour mean = linearMean(image, box);
 	return mean.red + mean.green + mean.blue;
 }
 
-void checkMirroredLamp() {
+static void checkMirroredLamp() {
 	const double dark = meanSum(settledRoom("room", roomText), mirroredBox);
 	const double lit  = meanSum(settledRoom("room_mirrored", std::string(roomText) + mirroredLampText), mirroredBox);
 	std::printf("lamps mirrored: box %.3f, without the lamp %.3f\n", lit, dark);

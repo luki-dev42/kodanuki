@@ -32,7 +32,7 @@ struct PacketCounts {
 	std::array<std::atomic<std::uint64_t>, rayKindCount> lanes;
 };
 
-PacketWorker& packetWorker() {
+static PacketWorker& packetWorker() {
 	thread_local PacketWorker state = {
 		.queues  = emptyQueues(std::size_t(poolCapacity / 8)),
 		.tricks  = waveTricks(),
@@ -42,7 +42,7 @@ PacketWorker& packetWorker() {
 	return state;
 }
 
-PacketCounts& packetCounts() {
+static PacketCounts& packetCounts() {
 	static PacketCounts counts = {
 		.packets = {},
 		.lanes   = {},
@@ -51,13 +51,13 @@ PacketCounts& packetCounts() {
 	return counts;
 }
 
-void countedPacket(const Packet& packet, PacketWorker& state) {
+static void countedPacket(const Packet& packet, PacketWorker& state) {
 	PacketCount& counted = state.counted[std::size_t(packet.kind)];
 	counted.packets += 1;
 	counted.lanes += std::uint64_t(std::popcount(packet.present));
 }
 
-void flushedCounts(PacketWorker& state) {
+static void flushedCounts(PacketWorker& state) {
 	PacketCounts& counts = packetCounts();
 	for (std::size_t kind = 0; kind < state.counted.size(); ++kind) {
 		counts.packets[kind].fetch_add(state.counted[kind].packets, std::memory_order_relaxed);
@@ -66,7 +66,7 @@ void flushedCounts(PacketWorker& state) {
 	}
 }
 
-void queuedSlots(const Pool& pool, PacketWorker& state) {
+static void queuedSlots(const Pool& pool, PacketWorker& state) {
 	for (std::uint32_t slot = 0; slot < std::uint32_t(pool.capacity); ++slot) {
 		if (pool.answered[slot] != 0 || !waitsOnRay(pool.phases[slot])) {
 			continue;
@@ -81,7 +81,7 @@ void queuedSlots(const Pool& pool, PacketWorker& state) {
 	}
 }
 
-void answeredPacket(const Geometry& geometry, const Packet& packet, PacketWorker& state, Pool& pool) {
+static void answeredPacket(const Geometry& geometry, const Packet& packet, PacketWorker& state, Pool& pool) {
 	countedPacket(packet, state);
 	const PacketMet met = walkedPacket(geometry, packet, state.tricks);
 
@@ -101,7 +101,7 @@ void answeredPacket(const Geometry& geometry, const Packet& packet, PacketWorker
 	}
 }
 
-void packetsExtended(const Renderer& renderer, Worker& worker) {
+static void packetsExtended(const Renderer& renderer, Worker& worker) {
 	PacketWorker& state = packetWorker();
 	queuedSlots(worker.pool, state);
 	while (!drained(state.queues)) {
@@ -110,7 +110,7 @@ void packetsExtended(const Renderer& renderer, Worker& worker) {
 	flushedCounts(state);
 }
 
-std::vector<Counter> packetsPublished(const Renderer&) {
+static std::vector<Counter> packetsPublished(const Renderer&) {
 	const PacketCounts& counts = packetCounts();
 	std::vector<Counter> counters;
 	for (std::size_t kind = 0; kind < std::size_t(rayKindCount); ++kind) {
@@ -121,7 +121,7 @@ std::vector<Counter> packetsPublished(const Renderer&) {
 	return counters;
 }
 
-std::vector<std::string> packetsNeeded() {
+static std::vector<std::string> packetsNeeded() {
 	return { "geometry/tree" };
 }
 
