@@ -107,6 +107,10 @@ struct TransportFrame {
 	 * The plugins' states, as the preparations so far left them.
 	 */
 	States& states;
+	/**
+	 * The world each of the looks' portals leads to (Renderer.leads).
+	 */
+	const std::vector<std::uint32_t>& leads;
 };
 
 /**
@@ -146,6 +150,17 @@ void drawnFrame(Renderer& renderer);
  * @param renderer The renderer, with its world built and its step set.
  */
 std::uint32_t frameTiles(const Renderer& renderer);
+
+/**
+ * Open the frame of a world beyond a portal, which draws no pixels of
+ * its own: run or keep its preparations as drawnFrame() does, and open
+ * its Transport's state of the frame (Renderer.drawing.transported),
+ * which the walks that come through a portal read until the frame that
+ * shows them is drawn.
+ *
+ * @param renderer The world's renderer, at its step.
+ */
+void openedBeyond(Renderer& renderer);
 
 /**
  * Return the frame state of a renderer that draws no frame yet.

@@ -59,6 +59,7 @@ static Tracing frameTracing(const TransportFrame& frame, const PathsFrame& opene
 		.sampling   = opened.sampling,
 		.strategies = opened.strategies,
 		.features   = world.features,
+		.portals    = opened.portals,
 		.limits     = transportLimits(frame.shot.render),
 		.seed       = std::uint64_t(frame.shot.render.seed),
 	};
@@ -74,6 +75,7 @@ static std::shared_ptr<void> pathsFrameOpened(const TransportFrame& frame) {
 		.lights     = lights,
 		.sampling   = sampling,
 		.strategies = preparedStrategies(world.strategies, lights, sampling),
+		.portals    = portalsOf(frame.geometry.scene, frame.looks, frame.leads),
 		.tracing    = std::nullopt,
 	};
 
@@ -100,15 +102,34 @@ static Answer takenAnswer(Worker& worker, std::uint32_t slot) {
 	};
 }
 
+static const Tracing& walkTracing(const Renderer& renderer, const Walk& walk) {
+	const std::uint32_t world = walk.phase == WalkPhase::Leading ? 0 : walk.path.world;
+	return tracingOf(worldOf(renderer, world).drawing.transported.get());
+}
+
+static void slotArrived(const Renderer& renderer, Worker& worker, std::uint32_t slot) {
+	Walk& walk             = walksOf(worker)[slot];
+	const Tracing& tracing = walkTracing(renderer, walk);
+	if (walk.phase == WalkPhase::Leading) {
+		walkArrived(tracing, walk, takenAnswer(worker, slot));
+		waitingSlot(tracing, slot, worker);
+		return;
+	}
+	const std::uint32_t entered = walk.path.portals;
+	walkArrived(tracing, walk, takenAnswer(worker, slot));
+	const Tracing& onward = walkTracing(renderer, walk);
+	if (walk.path.portals != entered) {
+		walkEmerged(onward, walk, worker.registers);
+	}
+	waitingSlot(onward, slot, worker);
+}
+
 static void pathsArrived(const Renderer& renderer, Worker& worker) {
-	const Tracing& tracing = tracingOf(renderer.drawing.transported.get());
-	Walk* walks            = walksOf(worker);
-	const Pool& pool       = worker.pool;
-	std::uint64_t arrived  = 0;
+	const Pool& pool      = worker.pool;
+	std::uint64_t arrived = 0;
 	for (std::uint32_t slot = 0; slot < std::uint32_t(pool.capacity); ++slot) {
 		if (pool.answered[slot] != 0 && (pool.phases[slot] == WalkPhase::Flying || pool.phases[slot] == WalkPhase::Leading)) {
-			walkArrived(tracing, walks[slot], takenAnswer(worker, slot));
-			waitingSlot(tracing, slot, worker);
+			slotArrived(renderer, worker, slot);
 			arrived += 1;
 		}
 	}
@@ -116,12 +137,12 @@ static void pathsArrived(const Renderer& renderer, Worker& worker) {
 }
 
 static void pathsConnected(const Renderer& renderer, Worker& worker) {
-	const Tracing& tracing = tracingOf(renderer.drawing.transported.get());
 	Walk* walks            = walksOf(worker);
 	const Pool& pool       = worker.pool;
 	std::uint64_t answered = 0;
 	for (std::uint32_t slot = 0; slot < std::uint32_t(pool.capacity); ++slot) {
 		if (pool.answered[slot] != 0 && pool.phases[slot] == WalkPhase::Lighting) {
+			const Tracing& tracing = walkTracing(renderer, walks[slot]);
 			lineAnswered(tracing, walks[slot], takenAnswer(worker, slot));
 			waitingSlot(tracing, slot, worker);
 			answered += 1;
@@ -131,11 +152,11 @@ static void pathsConnected(const Renderer& renderer, Worker& worker) {
 }
 
 static void pathsScattered(const Renderer& renderer, Worker& worker) {
-	const Tracing& tracing = tracingOf(renderer.drawing.transported.get());
-	Walk* walks            = walksOf(worker);
-	const Pool& pool       = worker.pool;
+	Walk* walks      = walksOf(worker);
+	const Pool& pool = worker.pool;
 	for (std::uint32_t slot = 0; slot < std::uint32_t(pool.capacity); ++slot) {
 		if (pool.phases[slot] == WalkPhase::Scattering) {
+			const Tracing& tracing = walkTracing(renderer, walks[slot]);
 			scatteredFrom(tracing, walks[slot]);
 			waitingSlot(tracing, slot, worker);
 		}
@@ -149,9 +170,9 @@ static void pathsStarted(const Renderer& renderer, Worker& worker, std::uint32_t
 }
 
 static Colour pathsBranched(const Renderer& renderer, Worker& worker, std::uint32_t slot) {
-	const Tracing& tracing       = tracingOf(renderer.drawing.transported.get());
 	Walk* walks                  = walksOf(worker);
 	const Walk& stem             = walks[slot];
+	const Tracing& tracing       = walkTracing(renderer, stem);
 	const std::uint32_t branches = stem.path.numbers.branches;
 	const Colour shared          = sharedColour(stem);
 	for (std::uint32_t k = branches; k-- > 0;) {

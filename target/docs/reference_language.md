@@ -23,6 +23,7 @@ Draft for milestone 1. "Open" marks what is still to be decided.
 | network | `network(lines, spacing = 8)` | lines with an index by place, see Networks |
 | pattern | `checker(4)` | a call of a surface kept as a value: a ramp's pattern or a mask, see Materials |
 | word | `x`, `filmic` | an axis, a setting's word or a group's name |
+| path | `"city.sdf"` | the file a portal leads to, see Portals |
 
 Lists are vectors. `+ - * /` work element-wise and a number spreads
 over a list. A list may be built from others by loops written inside
@@ -65,7 +66,7 @@ different lengths`).
 `a[i]` indexes, `count(a)` counts, and `.x .y .z .w` and swizzles such
 as `.xz` or `.zyx` read the first four elements. A list that mixes
 kinds (`[1, [2, 3]]`) is an error. There are no strings except the
-path of an `import`.
+path of an `import` and the file of a `portal`.
 
 A record holds named fields, each a value of any kind, a record too.
 `r.radius` reads a field. A member of a record is always a field, so
@@ -853,6 +854,56 @@ tiles(step = [64, 64, 400]) {
 	coat(wet_road) paint(asphalt) at([32, 32, 0]) box([30, 4, 0.1], 0);
 }
 ```
+
+## Portals
+
+```
+let far  = portal(at = [0, 0, 40]);
+let city = portal("city.sdf", at = [365, -45, 48], turn = [x, -0.15], scale = 3);
+
+at([0, 0, 2]) paint(far) sphere(1);
+at([2, 6, 5]) paint(city) box([5, 0.06, 5], 0);
+```
+
+`portal(file, at, turn, scale)` is a material: a ray that enters a
+shape painted with it goes on from the same place of the shape as it
+stands elsewhere. The fields say where it stands there and read as the
+modifiers of the same names, `at` outermost: `at` a vector, `turn` a
+list of an axis and an angle, `scale` one number that is not zero
+(lengths beyond come out that many times longer; below zero it
+mirrors). One left out moves, turns or scales nothing, and every
+other field is an error (`a portal has no field 'to'`, `a portal's
+turn is [axis, angle]`, `a scale must not be zero`).
+
+- **The file.** A path in quotes first, ending in `.sdf`, written
+  there or held by a name or a record's field (`a portal takes a file
+  in quotes first, then its fields`), read from beside the file that
+  names it, as an `import`'s. The portal leads into that file's world:
+  its shapes, materials, lights and sky, at the frame's time. Its
+  camera, grade and render size are not read; the settings of the
+  command line apply to it too. A file is loaded once however many
+  portals name it, the portals of a file so named are followed too,
+  and one that fails to load stops the run with its error. With no
+  file the portal leads to another place of its own world. The files a
+  scene's portals name must be the same at every time (`the files a
+  scene's portals lead to must be the same at every time`).
+- **The shape.** It is scaled the same along every axis (`a portal's
+  shape is scaled the same along every axis`), so the way through
+  keeps every angle. A ray enters from outside only: one that meets
+  the shape from within passes as if it were not there. Where a ray
+  comes out inside a shape painted with a portal, as the other side of
+  a pair, it travels on from inside it and leaves where the shape
+  ends.
+- **Paths.** Only paths from the camera go through: a path from a
+  light ends at a portal and a line to a light stops on it, so the
+  light beyond reaches this side only along the paths that enter. A
+  path's rules (see Rules) start anew beyond. A path enters at most 64
+  portals and ends at the next, so two portals that face each other
+  end every path.
+- **Memory.** The worlds share the tree's memory evenly.
+
+A tile body may not make a portal, as any material. The viewer follows
+no portals: it shows the shape as a white matte.
 
 ## Rules
 

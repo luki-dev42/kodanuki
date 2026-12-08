@@ -8,8 +8,11 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace kodanuki {
 
@@ -143,8 +146,8 @@ static void sceneTaken(Renderer& renderer, SceneFile next) {
 }
 
 static SceneFile sceneEvaluated(const Renderer& renderer, double time) {
-	const std::string path = renderer.options.arguments.values[1];
-	LoadedScene loaded     = loadScene(path, time);
+	const std::string& path = renderer.path;
+	LoadedScene loaded      = loadScene(path, time);
 	if (!loaded.error.empty()) {
 		refusedScene(loaded.error);
 	}
@@ -266,18 +269,109 @@ static int closeRenderer(Renderer& renderer) {
 	return 0;
 }
 
+const Renderer& worldOf(const Renderer& renderer, std::uint32_t world) {
+	return world == 0 ? renderer : renderer.beyond[world - 1];
+}
+
+static std::string canonicalPath(const std::string& path) {
+	return path.empty() ? path : std::filesystem::weakly_canonical(path).string();
+}
+
+static std::vector<std::string> worldPaths(const Renderer& renderer) {
+	std::vector<std::string> paths = { canonicalPath(renderer.path) };
+	for (const Renderer& beyond : renderer.beyond) {
+		paths.push_back(beyond.path);
+	}
+	return paths;
+}
+
+static std::vector<std::uint32_t> ledBy(const std::vector<std::string>& paths, std::uint32_t world, const Looks& looks) {
+	std::vector<std::uint32_t> leads;
+	for (const Portal& portal : looks.portals) {
+		const auto found = std::find(paths.begin(), paths.end(), canonicalPath(portal.file));
+		if (!portal.file.empty() && found == paths.end()) {
+			refusedScene(portal.file + ": the files a scene's portals lead to must be the same at every time");
+		}
+		leads.push_back(portal.file.empty() ? world : std::uint32_t(found - paths.begin()));
+	}
+	return leads;
+}
+
+static void ledPortals(Renderer& renderer) {
+	const std::vector<std::string> paths = worldPaths(renderer);
+	renderer.leads                       = ledBy(paths, 0, renderer.file.looks);
+	for (std::size_t k = 0; k < renderer.beyond.size(); ++k) {
+		renderer.beyond[k].leads = ledBy(paths, std::uint32_t(k + 1), renderer.beyond[k].file.looks);
+	}
+}
+
+static Camera cameraThrough(const Camera& camera, const PortalMap& map) {
+	return Camera {
+		.eye      = mappedPoint(map, camera.eye),
+		.target   = mappedPoint(map, camera.target),
+		.up       = mappedDirection(map, camera.up),
+		.fov      = camera.fov,
+		.aperture = float(camera.aperture * map.scale),
+		.focus    = float(camera.focus * map.scale),
+	};
+}
+
+static std::optional<Camera> cameraFrom(const Renderer& from, std::uint32_t world) {
+	const Looks& looks = from.file.looks;
+	for (const Leaf& leaf : from.file.scene.leaves) {
+		const std::int32_t portal = looks.materials[leaf.material].portal;
+		if (portal >= 0 && from.leads[std::size_t(portal)] == world) {
+			return cameraThrough(from.frame.camera, portalMap(leaf, looks.portals[std::size_t(portal)]));
+		}
+	}
+	return std::nullopt;
+}
+
+static Camera cameraBeyond(const Renderer& renderer, std::uint32_t world) {
+	for (std::uint32_t from = 0; from < world; ++from) {
+		const std::optional<Camera> camera = cameraFrom(worldOf(renderer, from), world);
+		if (camera) {
+			return *camera;
+		}
+	}
+	return renderer.frame.camera;
+}
+
+static void frameBeyond(Renderer& renderer) {
+	for (Renderer& beyond : renderer.beyond) {
+		beyond.frame.change = changedBy(renderer.frame.change, Change::Cut) ? Change::Cut : Change::None;
+		sceneAt(beyond, renderer.frame.time);
+	}
+	ledPortals(renderer);
+	for (std::size_t k = 0; k < renderer.beyond.size(); ++k) {
+		Renderer& beyond    = renderer.beyond[k];
+		beyond.frame.camera = cameraBeyond(renderer, std::uint32_t(k + 1));
+		buildWorld(beyond);
+		prepareFrame(beyond);
+		openedBeyond(beyond);
+	}
+}
+
+static void closeBeyond(Renderer& renderer) {
+	for (Renderer& beyond : renderer.beyond) {
+		beyond.drawing.transported = nullptr;
+	}
+}
+
 int runFrames(Renderer& renderer) {
 	openRenderer(renderer);
 	while (nextFrame(renderer)) {
 		buildWorld(renderer);
 		prepareFrame(renderer);
+		frameBeyond(renderer);
 		drawFrame(renderer);
+		closeBeyond(renderer);
 		deliverFrame(renderer);
 	}
 	return closeRenderer(renderer);
 }
 
-Renderer rendererOf(SceneFile file, const Options& options) {
+static Renderer worldRenderer(SceneFile file, const Options& options) {
 	checkedNeeds(options);
 	const FrameStep step = openingStep(file, options);
 
@@ -314,7 +408,75 @@ Renderer rendererOf(SceneFile file, const Options& options) {
 		.drawing      = idleDrawing(),
 		.observing    = noObserving(),
 		.states       = States { .held = {} },
+		.path         = "",
+		.leads        = {},
+		.beyond       = {},
 	};
+	return renderer;
+}
+
+static bool readsCamera(const std::string& name) {
+	return pluginBuilt(name) && readsOf(pluginNamed(name).reads, Reads::Camera);
+}
+
+static Options optionsBeyond(const Options& options) {
+	Options beyond   = options;
+	beyond.sources   = {};
+	beyond.sinks     = {};
+	beyond.observers = {};
+	std::erase_if(beyond.choices.owned, readsCamera);
+	return beyond;
+}
+
+static SceneFile sceneBeyond(const Renderer& renderer, const std::string& path) {
+	LoadedScene loaded = loadScene(path, renderer.frame.time);
+	if (!loaded.error.empty()) {
+		refusedScene(loaded.error);
+	}
+	return reloadedFile(std::move(loaded.file), renderer.options);
+}
+
+static std::vector<std::string> portalFiles(const Looks& looks) {
+	std::vector<std::string> files;
+	for (const Portal& portal : looks.portals) {
+		files.push_back(canonicalPath(portal.file));
+	}
+	return files;
+}
+
+static void joinedBeyond(Renderer& renderer, const std::string& file, const Options& options) {
+	const std::vector<std::string> paths = worldPaths(renderer);
+	if (file.empty() || std::find(paths.begin(), paths.end(), file) != paths.end()) {
+		return;
+	}
+	Renderer beyond = worldRenderer(sceneBeyond(renderer, file), options);
+	beyond.path     = file;
+	renderer.beyond.push_back(std::move(beyond));
+}
+
+static void sharedMemory(Renderer& renderer) {
+	const int worlds                = int(renderer.beyond.size()) + 1;
+	renderer.options.choices.worlds = worlds;
+	for (Renderer& beyond : renderer.beyond) {
+		beyond.options.choices.worlds = worlds;
+	}
+}
+
+static void openedWorlds(Renderer& renderer) {
+	const Options options = optionsBeyond(renderer.options);
+	for (std::uint32_t world = 0; world <= renderer.beyond.size(); ++world) {
+		for (const std::string& file : portalFiles(worldOf(renderer, world).file.looks)) {
+			joinedBeyond(renderer, file, options);
+		}
+	}
+	sharedMemory(renderer);
+	ledPortals(renderer);
+}
+
+Renderer rendererOf(SceneFile file, const Options& options) {
+	Renderer renderer = worldRenderer(std::move(file), options);
+	renderer.path     = options.arguments.count > 1 ? options.arguments.values[1] : "";
+	openedWorlds(renderer);
 	return renderer;
 }
 

@@ -124,6 +124,7 @@ Choices defaultChoices() {
 		.stopping    = "stopping/confidence_interval",
 		.owned       = defaultOwned(),
 		.smoothGlass = "exact",
+		.worlds      = 1,
 		.faces       = true,
 		.glowBalls   = false,
 		.framed      = false,

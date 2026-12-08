@@ -82,9 +82,10 @@ void waitingSlot(const Tracing& tracing, std::uint32_t slot, Worker& worker) {
 	if (!waitsOnRay(walk.phase)) {
 		return;
 	}
-	const Wanted wanted     = wantedRay(tracing, walk, leadsOf(worker));
-	worker.pool.kinds[slot] = wanted.kind;
-	worker.pool.rays[slot]  = wanted.ray;
+	const Wanted wanted      = wantedRay(tracing, walk, leadsOf(worker));
+	worker.pool.kinds[slot]  = wanted.kind;
+	worker.pool.rays[slot]   = wanted.ray;
+	worker.pool.worlds[slot] = walk.phase == WalkPhase::Leading ? 0 : walk.path.world;
 }
 
 } // namespace kodanuki

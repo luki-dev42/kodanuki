@@ -275,6 +275,11 @@ struct Pool {
 	 */
 	std::vector<Ray> rays;
 	/**
+	 * The world each slot's ray travels in (worldOf()): 0 unless its
+	 * walk went through a portal into another file's world.
+	 */
+	std::vector<std::uint32_t> worlds;
+	/**
 	 * The hit of each answered slot's ray.
 	 */
 	std::vector<Hit> hits;

@@ -52,6 +52,14 @@ static PixelWork idlePixels(int capacity) {
 	};
 }
 
+static std::size_t longestRegisters(const Renderer& renderer) {
+	std::size_t longest = longestProgram(renderer.file.scene);
+	for (const Renderer& beyond : renderer.beyond) {
+		longest = std::max(longest, longestProgram(beyond.file.scene));
+	}
+	return longest;
+}
+
 static Worker freshWorker(const Renderer& renderer, int index, std::uint32_t executor, std::uint32_t transporter) {
 	const Tile none = {
 		.x      = 0,
@@ -68,7 +76,7 @@ static Worker freshWorker(const Renderer& renderer, int index, std::uint32_t exe
 		.taken       = 0,
 		.pool        = emptyPool(poolCapacity),
 		.walks       = renderer.transport.hooks.openWorker(),
-		.registers   = std::vector<double>(longestProgram(renderer.file.scene), 0.0),
+		.registers   = std::vector<double>(longestRegisters(renderer), 0.0),
 		.pixels      = idlePixels(poolCapacity),
 		.held        = nullptr,
 	};

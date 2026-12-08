@@ -414,6 +414,114 @@ static void checkConfigs() {
 	}
 }
 
+const char* portalStart = R"(
+	render {
+		width     = 32;
+		height    = 20;
+		tolerance = 16;
+		samples   = 48;
+		far       = 1000;
+	}
+
+	surface sphere(r) {
+		return length(p) - r;
+	}
+
+	surface box(size) {
+		let q = abs(p) - size / 2;
+		return length(max(q, 0)) + min(max(q.x, max(q.y, q.z)), 0);
+	}
+
+	camera {
+		eye    = [0, -4, 1.5];
+		target = [0, 0, 0.4];
+		fov    = 0.7;
+	}
+
+)";
+
+const char* portalRoom = R"(
+	sky gradient {
+		zenith  = [0.3, 0.4, 0.7];
+		horizon = [0.7, 0.6, 0.5];
+		ground  = [0.1, 0.1, 0.1];
+	}
+
+	light sphere {
+		at     = [1.5, -1, 3] + D;
+		radius = 0.3;
+		power  = [3, 3, 2.5];
+	}
+
+	paint(matte([0.6, 0.6, 0.6])) at([0, 0, -0.1] + D) box([6, 6, 0.2]);
+	paint(plastic([0.8, 0.2, 0.1], roughness = 0.3)) at([-0.7, 0, 0.5] + D) sphere(0.5);
+	paint(metal([0.9, 0.9, 0.9], roughness = 0)) at([0.7, 0.4, 0.4] + D) sphere(0.4);
+	paint(matte(#000000, glow = #FFD0A0, strength = 4)) at([0.3, 0.9, 1.3] + D) box([1.2, 0.4, 0.1]);
+)";
+
+const char* portalPair = R"(
+	let A = [0, -3.5, 0];
+
+	at(A) paint(portal(at = A + D)) box([40, 0.05, 40]);
+	at(A + D) paint(portal(at = A)) box([40, 0.05, 40]);
+)";
+
+const char* portalInPlace = R"(
+	at([0, -3.5, 0]) paint(portal(at = [0, -3.5, 0])) box([40, 0.05, 40]);
+)";
+
+const char* portalAway = R"(
+	sky gradient {
+		zenith  = [0, 9, 0];
+		horizon = [0, 9, 0];
+		ground  = [0, 9, 0];
+	}
+
+	paint(portal("kodanuki_generic_far.sdf", at = [0, -3.5, 0])) at([0, -3.5, 0]) box([40, 0.05, 40]);
+)";
+
+static GenericSpread sceneSpread(const std::string& text, const GenericRun& run) {
+	std::ofstream(genericPath("scene.sdf")) << text;
+	return stillSpread(run);
+}
+
+static void checkPortalPair(const char* what, const GenericRun& run) {
+	const std::string here   = std::string(portalStart) + "let D = [0, 0, 0];" + portalRoom;
+	const std::string beyond = std::string(portalStart) + "let D = [0, 200, 0];" + portalRoom + portalPair;
+	const GenericSpread seen = sceneSpread(here, run);
+	checkAgrees(what, sceneSpread(beyond, run), seen);
+}
+
+static void checkPortalInPlace(const char* what, const GenericRun& run) {
+	const std::string here   = std::string(portalStart) + "let D = [0, 0, 0];" + portalRoom;
+	const GenericSpread seen = sceneSpread(here, run);
+	checkAgrees(what, sceneSpread(here + portalInPlace, run), seen);
+}
+
+static void checkPortalAway(const char* what, const GenericRun& run) {
+	const std::string room = std::string(portalStart) + "let D = [0, 0, 0];" + portalRoom;
+	std::ofstream(genericPath("far.sdf")) << room;
+	const GenericSpread seen = sceneSpread(room, run);
+	checkAgrees(what, sceneSpread(std::string(portalStart) + portalAway, run), seen);
+}
+
+static void checkPortals() {
+	const GenericRun reference = {
+		.uses  = {},
+		.flags = {},
+	};
+
+	const GenericRun packets = {
+		.uses  = { "geometry=tree", "execution=packets" },
+		.flags = {},
+	};
+
+	checkPortalPair("Portals: a pair of portals in one world shows what stands behind the other", reference);
+	checkPortalInPlace("Portals: a portal onto its own place changes nothing through the tree in packets", packets);
+	checkPortalAway("Portals: a portal into another file shows that file's world and lighting", reference);
+	checkPortalAway("Portals: a portal into another file shows the same through the tree in packets", packets);
+}
+
 void checkGeneric() {
 	checkConfigs();
 	std::ofstream(genericPath("scene.sdf")) << genericText;
@@ -430,6 +538,7 @@ void checkGeneric() {
 	checkStrategyPoint(sets);
 	checkClipContinues();
 	checkBiasedPlugins();
+	checkPortals();
 }
 
 } // namespace kodanuki

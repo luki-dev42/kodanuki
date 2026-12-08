@@ -426,7 +426,7 @@ static void stoodLightOn(const Tracing& tracing, LightWalk& walk, const Answer& 
 
 static void lightRayAnswered(const Tracing& tracing, LightWalk& walk, const Answer& answer) {
 	walk.phase = LightPhase::Done;
-	if (answer.hit.kind == HitKind::Missed || passedFirst(tracing, walk, answer.hit)) {
+	if (answer.hit.kind == HitKind::Missed || passedFirst(tracing, walk, answer.hit) || portalAt(tracing, answer.hit) >= 0) {
 		return;
 	}
 	const Vertex vertex = lightSurfaced(tracing, walk.path, answer);

@@ -18,6 +18,15 @@ namespace kodanuki {
 void refusedInTiles(const Evaluator& evaluator, const Location& location, const std::string& what);
 
 /**
+ * Return the path a file names another by: the path as written where it
+ * is absolute, else beside the file that names it.
+ *
+ * @param from The file that names it.
+ * @param path The path as written.
+ */
+std::string importedPath(const std::string& from, const std::string& path);
+
+/**
  * Run statements in order, stopping at an error, a `return` or a bare
  * `return;`.
  *

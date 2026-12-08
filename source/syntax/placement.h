@@ -2,6 +2,7 @@
 
 #include "sdf/scene.h"
 #include "syntax/evaluator.h"
+#include "syntax/expression.h"
 #include "syntax/parser.h"
 #include "syntax/value.h"
 
@@ -49,6 +50,27 @@ std::vector<double> vector3(const Value& value, const Location& location);
  * @param t The vector, three numbers.
  */
 Affine translation(const std::vector<double>& t);
+
+/**
+ * Return where a `portal(...)` says its shape stands in the world it
+ * leads to, from its fields: `at`, a vector, `turn`, a list of an axis
+ * and an angle, and `scale`, one number that is not zero. They read as
+ * the modifiers of the same names, `at` outermost; one left out moves,
+ * turns or scales nothing.
+ *
+ * @param call The call of portal and its arguments.
+ */
+Affine portalExit(const Call& call);
+
+/**
+ * Return whether a context's placement scales its shapes the same along
+ * every axis, as a portal's shape must be: its map into the other world
+ * then keeps every angle.
+ *
+ * @param context The placement, paint and coats around it, and where its
+ *        shapes go.
+ */
+bool scaledEvenly(const Context& context);
 
 /**
  * Return the bit of a group, naming the group anew where the looks do

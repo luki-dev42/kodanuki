@@ -338,6 +338,52 @@ struct Albedo {
 };
 
 /**
+ * Where a portal leads: a file's world and where the portal's shape
+ * stands in it.
+ *
+ * A ray that enters the shape goes on from the same place of the shape
+ * as it stands there: the map is this placement after the inverse of the
+ * shape's own (Leaf::placement).
+ */
+struct Portal {
+	/**
+	 * The scene file whose world it leads to, empty for the world the
+	 * portal stands in.
+	 */
+	std::string file;
+	/**
+	 * The linear part of the map from the shape's space into that world,
+	 * by rows: a turn times an even scale.
+	 */
+	double linear[3][3];
+	/**
+	 * Where the shape's origin lands in that world.
+	 */
+	double origin[3];
+};
+
+/**
+ * What a portal does to a ray that enters its shape: a map of space
+ * that keeps every angle, from the world the shape stands in into the
+ * world the portal leads to.
+ */
+struct PortalMap {
+	/**
+	 * The linear part, by rows: a turn times the scale, mirrored where
+	 * the portal's scale is negative.
+	 */
+	double linear[3][3];
+	/**
+	 * What is added after the linear part.
+	 */
+	double offset[3];
+	/**
+	 * How many times longer a length comes out, above zero.
+	 */
+	double scale;
+};
+
+/**
  * A material as the scene says it.
  */
 struct Material {
@@ -402,6 +448,11 @@ struct Material {
 	 * Whether a path aims at its glow rather than only meeting it.
 	 */
 	bool aimed;
+	/**
+	 * The portal a ray entering its shape leaves by, as an index into
+	 * Looks::portals, or -1 for none.
+	 */
+	std::int32_t portal;
 };
 
 /**
@@ -917,6 +968,10 @@ struct Looks {
 	 * says them; a group's bit is its place here.
 	 */
 	std::vector<std::string> groups;
+	/**
+	 * The portals, which Material::portal indexes.
+	 */
+	std::vector<Portal> portals;
 };
 
 /**
@@ -1069,6 +1124,33 @@ double leafDistance(const Scene& scene, const Leaf& leaf, const Probe& probe);
  * @param leaf The leaf, not noLeaf.
  */
 const Leaf& sceneLeaf(const Scene& scene, std::uint32_t leaf);
+
+/**
+ * Return the map a portal painted on a leaf takes a ray by: the
+ * portal's placement in the world it leads to after the inverse of the
+ * leaf's own, so a point of the shape lands on the same point of the
+ * shape as it stands there.
+ *
+ * @param leaf The leaf the portal is painted on.
+ * @param portal The portal.
+ */
+PortalMap portalMap(const Leaf& leaf, const Portal& portal);
+
+/**
+ * Return where a portal's map takes a point.
+ *
+ * @param map The map.
+ * @param point The point.
+ */
+math::Vector mappedPoint(const PortalMap& map, const math::Vector& point);
+
+/**
+ * Return where a portal's map turns a direction, as long as it was.
+ *
+ * @param map The map.
+ * @param direction The direction.
+ */
+math::Vector mappedDirection(const PortalMap& map, const math::Vector& direction);
 
 /**
  * Return a node's distance at a point, its children joined as the node

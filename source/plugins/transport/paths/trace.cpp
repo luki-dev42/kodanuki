@@ -1384,6 +1384,90 @@ static void lookedPast(const Tracing& tracing, Walk& walk, const Answer& answer)
 	walk.ray                  = lookedFrom(walk.path);
 }
 
+Portals portalsOf(const Scene& scene, const Looks& looks, const std::vector<std::uint32_t>& leads) {
+	Portals portals = {
+		.leads = leads,
+		.doors = {},
+	};
+
+	for (std::uint32_t leaf = 0; leaf < scene.leaves.size(); ++leaf) {
+		if (looks.materials[scene.leaves[leaf].material].portal >= 0) {
+			portals.doors.push_back(leaf);
+		}
+	}
+	return portals;
+}
+
+std::int32_t portalAt(const Tracing& tracing, const Hit& hit) {
+	if (hit.kind == HitKind::Missed || hit.leaf == noLeaf) {
+		return -1;
+	}
+	const std::uint32_t material = sceneLeaf(tracing.scene, hit.leaf).material;
+	if (material >= tracing.looks.materials.size()) {
+		return -1;
+	}
+	const std::int32_t portal = tracing.looks.materials[material].portal;
+	return portal >= 0 && std::size_t(portal) < tracing.portals.leads.size() ? portal : -1;
+}
+
+void walkEmerged(const Tracing& tracing, Walk& walk, std::vector<double>& registers) {
+	const Probe probe = {
+		.p         = walk.ray.origin,
+		.registers = registers,
+	};
+
+	for (const std::uint32_t door : tracing.portals.doors) {
+		const Leaf& leaf = tracing.scene.leaves[door];
+		if (leafDistance(tracing.scene, leaf, probe) < 0) {
+			walk.ray.inside = true;
+			walk.ray.within = leaf.material;
+			return;
+		}
+	}
+}
+
+static void portalEntered(const Tracing& tracing, Walk& walk, const Hit& hit, std::int32_t portal) {
+	Path& path               = walk.path;
+	const PortalMap map      = portalMap(sceneLeaf(tracing.scene, hit.leaf), tracing.looks.portals[std::size_t(portal)]);
+	const double lift        = (tracing.limits.bias + 2 * hit.loosened) * map.scale;
+	const math::Vector along = mappedDirection(map, path.heading);
+	path.throughput          = path.throughput * keptAlong(tracing, path, math::length(hit.point - path.legFrom));
+	path.world               = tracing.portals.leads[std::size_t(portal)];
+	path.portals             = path.portals + 1;
+	path.heading             = along;
+	path.drawnAt             = mappedPoint(map, path.drawnAt);
+	path.legFrom             = mappedPoint(map, hit.point) + along * lift;
+	path.medium              = noMaterial;
+	path.weighing.join       = 0;
+	path.weighing.aimed      = path.weighing.aimed == Aimed::Camera ? Aimed::Camera : Aimed::None;
+	walk.companions.rules    = freshRules();
+	walk.ray                 = Ray {
+		.origin    = path.legFrom,
+		.direction = along,
+		.far       = std::numeric_limits<float>::infinity(),
+		.inside    = false,
+		.sharp     = sharpSoFar(path),
+		.within    = noMaterial,
+	};
+}
+
+static bool portalMet(const Tracing& tracing, Walk& walk, const Hit& hit) {
+	const std::int32_t portal = portalAt(tracing, hit);
+	if (portal < 0) {
+		return false;
+	}
+	if (math::dot(hit.normal, walk.path.heading) >= 0) {
+		walk.ray = passedRay(tracing, walk.path, hit, false);
+		return true;
+	}
+	if (walk.path.portals >= mostPortals) {
+		walk.phase = WalkPhase::Done;
+		return true;
+	}
+	portalEntered(tracing, walk, hit, portal);
+	return true;
+}
+
 static void crossedOn(const Tracing& tracing, Walk& walk, const Arrival& arrival, const Vertex& vertex) {
 	Path& path                 = walk.path;
 	const std::uint32_t medium = vertex.bsdf.sides.inside ? noMaterial : vertex.bsdf.material;
@@ -1428,6 +1512,9 @@ static void rayAnswered(const Tracing& tracing, Walk& walk, const Answer& answer
 		.hit  = hit,
 	};
 
+	if (!stop.collided && portalMet(tracing, walk, hit)) {
+		return;
+	}
 	if (stop.collided) {
 		collidedOn(tracing, arrival);
 	}

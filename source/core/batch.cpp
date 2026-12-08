@@ -19,6 +19,7 @@ Pool emptyPool(int capacity) {
 		.answered = std::vector<std::uint8_t>(slots, 0),
 		.kinds    = std::vector<RayKind>(slots, RayKind::Camera),
 		.rays     = std::vector<Ray>(slots),
+		.worlds   = std::vector<std::uint32_t>(slots, 0),
 		.hits     = std::vector<Hit>(slots),
 		.samples  = std::vector<PixelSample>(slots),
 	};

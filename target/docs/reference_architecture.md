@@ -77,7 +77,9 @@ correctness. Performance is measured with the plugins a config chooses.
 while (nextFrame(renderer)) {     // Source plugins: time, scene, camera, what changed
 	buildWorld(renderer);         // Geometry, where the scene changed
 	prepareFrame(renderer);       // the frame's place in its sequence
+	frameBeyond(renderer);        // the same for the worlds its portals lead to
 	drawFrame(renderer);          // preparations, passes, the shown image
+	closeBeyond(renderer);
 	deliverFrame(renderer);       // Sink plugins
 }
 return closeRenderer(renderer);
@@ -109,6 +111,28 @@ tested one after another, so a batch holds walks in different phases
 (`WalkPhase`, core/batch.h); each Transport step takes the walks whose
 answered ray belongs to it. `LoopStep` (core/step.h) names every step
 of the frame and of a worker.
+
+### Worlds beyond
+
+Every other scene file a portal names (reference_language.md,
+Portals), or one of a file so named, is a world beyond
+(`Renderer.beyond`, core/render.h): a renderer of its own, with its
+file, world, preparations and states, loaded once when the run opens.
+It draws no frame, so it takes no Source, Sink or Observer and none of
+the plugins whose preparation reads the camera. `frameBeyond`
+evaluates each at the frame's time, builds its world and opens its
+Transport's frame (`openedBeyond()`), which the walks that come
+through a portal read until the frame is drawn; its camera is the
+frame's, taken through the first portal that leads to it. `worldOf()`
+counts the worlds, the run's own 0; `Renderer.leads` says which each
+portal of a scene leads to. The worlds share the tree's memory evenly
+(`Choices.worlds`).
+
+A slot's ray carries its world (`Pool.worlds`) and the Execution
+plugin answers it in that world's geometry: `execution/packets`
+answers the rays beyond one at a time, counted as rays of no packet.
+A walk carries it too (`Path.world`), and each Transport step reads
+the tracing of the walk's world. Portals are the offline renderer's only.
 
 ### Passes
 
@@ -251,7 +275,7 @@ function returns the struct, and any files of its own.
   `SceneFile`, or its first error as a value (`LoadedScene`, rule 19):
   `Scene` (geometry: programs, arguments, leaves, nodes, objects),
   `Looks` (materials with their media and glows, coats, the groups
-  rules name), `Lighting` (lights, sky, clouds, stars) and `Shot`
+  rules name, the portals), `Lighting` (lights, sky, clouds, stars) and `Shot`
   (camera, render, grade). Every function takes the smallest of them it
   needs; there is no god struct.
 - **The world:** what the Geometry plugin built (`World`, `Geometry`).
@@ -292,7 +316,8 @@ function returns the struct, and any files of its own.
 `kodanuki_view` (`source/viewer.cpp`) is the interactive viewer, on
 the GPU: Vulkan compute passes and an SDL3 window. With a scene it
 draws the first hit of each pixel's camera ray through the scene's
-tree, shaded; without one, a test pattern.
+tree, shaded; without one, a test pattern. It follows no portals: a
+shape painted with one shows as a white matte.
 
 ```
 kodanuki_view scene.sdf [--size w h] [--time t] [--view shaded|steps|normals]

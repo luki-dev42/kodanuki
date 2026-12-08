@@ -471,6 +471,7 @@ SceneFile emptySceneFile() {
 		.materials = {},
 		.coats     = {},
 		.groups    = {},
+		.portals   = {},
 	};
 
 	const Lighting lighting = {

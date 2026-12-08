@@ -108,6 +108,8 @@ Path freshPath(const PathNumbers& numbers, const Wavelengths& wavelengths) {
 		.drawnAt     = { 0, 0, 0 },
 		.legFrom     = { 0, 0, 0 },
 		.crossings   = 0,
+		.world       = 0,
+		.portals     = 0,
 		.sharpness   = 0,
 		.widest      = 0,
 		.density     = 0,

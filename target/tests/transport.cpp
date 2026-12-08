@@ -366,6 +366,11 @@ static void checkJoinLine() {
 
 	const Geometry geometry = treeGeometry(file.scene, tree.tree);
 
+	const Portals portals = {
+		.leads = {},
+		.doors = {},
+	};
+
 	const Tracing tracing = {
 		.geometry   = geometry,
 		.scene      = file.scene,
@@ -376,6 +381,7 @@ static void checkJoinLine() {
 		.sampling   = sampling,
 		.strategies = strategies,
 		.features   = features,
+		.portals    = portals,
 		.limits     = transportLimits(file.shot.render),
 		.seed       = 1,
 	};

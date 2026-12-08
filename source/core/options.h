@@ -66,6 +66,11 @@ struct Choices {
 	 */
 	std::string smoothGlass;
 	/**
+	 * How many worlds the run holds, the scene's own and those its
+	 * portals lead to: they share the memory evenly.
+	 */
+	int worlds;
+	/**
 	 * Whether `geometry/tree` derives exact faces.
 	 */
 	bool faces;

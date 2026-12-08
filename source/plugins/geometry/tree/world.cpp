@@ -58,7 +58,7 @@ BuiltGeometry builtGeometry(const SceneFile& file, const Choices& choices, bool 
 		.depthCap  = choices.depth >= 0 ? choices.depth : depthCapOf(region, detail.least),
 		.workers   = choices.threads,
 		.faces     = choices.faces,
-		.memory    = choices.memory > 0 ? std::size_t(choices.memory * 1048576.0) : machineMemory() / 4,
+		.memory    = (choices.memory > 0 ? std::size_t(choices.memory * 1048576.0) : machineMemory() / 4) / std::size_t(choices.worlds),
 		.forgiving = forgiving,
 		.keepStale = choices.keepStale,
 		.keepPages = choices.keepPages,

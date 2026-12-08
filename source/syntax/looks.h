@@ -59,6 +59,19 @@ Value madeMaterial(Evaluator& evaluator, const Call& call);
 Value worldPattern(const Call& call);
 
 /**
+ * Return the material a `portal(...)` makes, added to the scene's
+ * materials with its portal (Looks::portals): a file in quotes first,
+ * written there or held by a name or a record's field, its name ending
+ * in `.sdf`, or none for the world the portal stands in, then the fields `at`,
+ * `turn` and `scale` (portalExit()). It is a white matte to whatever
+ * follows no portals.
+ *
+ * @param evaluator The evaluator.
+ * @param call The call and its arguments.
+ */
+Value madePortal(Evaluator& evaluator, const Call& call);
+
+/**
  * Return `ramp(pattern, colours...)`: the pattern with the colours it
  * ramps through.
  *

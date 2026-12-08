@@ -31,7 +31,7 @@ static std::string directoryOf(const std::string& path) {
 	return slash == std::string::npos ? "" : path.substr(0, slash + 1);
 }
 
-static std::string importedPath(const std::string& from, const std::string& path) {
+std::string importedPath(const std::string& from, const std::string& path) {
 	return path.starts_with('/') ? path : directoryOf(from) + path;
 }
 

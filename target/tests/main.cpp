@@ -116,6 +116,9 @@ static Renderer testRenderer(const FrameInput& input, const FrameStep& step) {
 		.drawing      = idleDrawing(),
 		.observing    = input.observing,
 		.states       = States { .held = {} },
+		.path         = "",
+		.leads        = {},
+		.beyond       = {},
 	};
 
 	keptState(renderer, input.transport.name, std::shared_ptr<void>(std::shared_ptr<void>(), const_cast<void*>(input.transportWorld)));

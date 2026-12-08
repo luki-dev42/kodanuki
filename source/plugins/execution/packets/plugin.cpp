@@ -66,6 +66,16 @@ static void flushedCounts(PacketWorker& state) {
 	}
 }
 
+static void answeredBeyond(const Renderer& renderer, Pool& pool, PacketWorker& state) {
+	for (std::uint32_t slot = 0; slot < std::uint32_t(pool.capacity); ++slot) {
+		if (pool.worlds[slot] != 0 && pool.answered[slot] == 0 && waitsOnRay(pool.phases[slot])) {
+			pool.hits[slot]     = intersect(worldOf(renderer, pool.worlds[slot]).world->geometry, pool.rays[slot]);
+			pool.answered[slot] = 1;
+			state.counted[std::size_t(pool.kinds[slot])].lanes += 1;
+		}
+	}
+}
+
 static void queuedSlots(const Pool& pool, PacketWorker& state) {
 	for (std::uint32_t slot = 0; slot < std::uint32_t(pool.capacity); ++slot) {
 		if (pool.answered[slot] != 0 || !waitsOnRay(pool.phases[slot])) {
@@ -103,6 +113,7 @@ static void answeredPacket(const Geometry& geometry, const Packet& packet, Packe
 
 static void packetsExtended(const Renderer& renderer, Worker& worker) {
 	PacketWorker& state = packetWorker();
+	answeredBeyond(renderer, worker.pool, state);
 	queuedSlots(worker.pool, state);
 	while (!drained(state.queues)) {
 		answeredPacket(renderer.world->geometry, nextPacket(state.queues), state, worker.pool);

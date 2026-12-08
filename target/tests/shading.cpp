@@ -48,6 +48,7 @@ static Material swatchMaterial(const Swatch& swatch) {
 		.guided     = true,
 		.relays     = true,
 		.aimed      = true,
+		.portal     = -1,
 	};
 }
 

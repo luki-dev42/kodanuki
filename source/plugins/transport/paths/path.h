@@ -293,6 +293,15 @@ struct Path {
 	 */
 	std::uint32_t crossings;
 	/**
+	 * The world the ray in flight travels in (worldOf()): 0 until the
+	 * path enters a portal into another file's world.
+	 */
+	std::uint32_t world;
+	/**
+	 * How many portals the path has entered since the lens.
+	 */
+	std::uint32_t portals;
+	/**
 	 * The half angle the ray in flight was drawn to, zero for a camera
 	 * ray.
 	 */
@@ -339,6 +348,12 @@ struct Path {
  * The most shapes a line passes before it counts as blocked.
  */
 constexpr std::uint32_t mostCrossings = 8;
+
+/**
+ * The most portals a path enters; it ends at the next, so two portals
+ * that face each other end every path.
+ */
+constexpr std::uint32_t mostPortals = 64;
 
 /**
  * A line from a point to a light, to be tested: a shadow line, a glance

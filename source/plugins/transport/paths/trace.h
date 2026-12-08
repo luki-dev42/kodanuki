@@ -528,6 +528,39 @@ void metGlow(const Tracing& tracing, Path& path, const RuleState& rules);
 bool crossable(const Tracing& tracing, const Vertex& vertex);
 
 /**
+ * Return the portals of a world: where each leads, and the leaves of
+ * the scene painted with one.
+ *
+ * @param scene The world's geometry.
+ * @param looks The world's looks.
+ * @param leads The world each portal of the looks leads to.
+ */
+Portals portalsOf(const Scene& scene, const Looks& looks, const std::vector<std::uint32_t>& leads);
+
+/**
+ * Return the portal painted on the leaf a ray met, as an index into
+ * Looks::portals, or -1 where the leaf has none, the ray met no leaf or
+ * the portal leads nowhere the tracing knows.
+ *
+ * @param tracing What the transport reads.
+ * @param hit The ray's hit.
+ */
+std::int32_t portalAt(const Tracing& tracing, const Hit& hit);
+
+/**
+ * Set a walk's ray in flight right after it came out of a portal
+ * (Path::portals grew): where it starts inside a leaf painted with a
+ * portal, as the other side of a pair, the ray travels from inside that
+ * leaf and leaves it where it ends.
+ *
+ * @param tracing What the transport reads of the world the walk came
+ *        out in.
+ * @param walk The walk, Flying.
+ * @param registers The registers a leaf's program runs in.
+ */
+void walkEmerged(const Tracing& tracing, Walk& walk, std::vector<double>& registers);
+
+/**
  * Return the vertex a walk stands on where its ray met a surface.
  *
  * The surface is shaded, the features are worn and the indices on its

@@ -6,6 +6,7 @@
 #include "syntax/expression.h"
 #include "syntax/failure.h"
 #include "syntax/parser.h"
+#include "syntax/placement.h"
 #include "syntax/settings.h"
 #include "syntax/statements.h"
 #include "syntax/value.h"
@@ -173,6 +174,7 @@ static Material baseMaterial(MaterialKind kind, const Albedo& albedo) {
 		.guided     = true,
 		.relays     = true,
 		.aimed      = true,
+		.portal     = -1,
 	};
 }
 
@@ -198,6 +200,41 @@ Value madeMaterial(Evaluator& evaluator, const Call& call) {
 
 		readMaterialField(material, field);
 	}
+	return pushMaterial(evaluator, material);
+}
+
+static std::string portalFile(const Call& call) {
+	if (call.arguments.positional.empty()) {
+		return "";
+	}
+	const std::string& file = wordOf(call.arguments.positional[0]);
+	if (call.arguments.positional.size() > 1 || !file.ends_with(".sdf")) {
+		fail(call.expression.location, "a portal takes a file in quotes first, then its fields");
+		return "";
+	}
+	return importedPath(*call.expression.location.file, file);
+}
+
+Value madePortal(Evaluator& evaluator, const Call& call) {
+	refusedInTiles(evaluator, call.expression.location, "make a material");
+	const Affine exit = portalExit(call);
+	Portal portal     = {
+		.file = portalFile(call),
+
+		.linear = {
+			{ 0, 0, 0 },
+			{ 0, 0, 0 },
+			{ 0, 0, 0 },
+		},
+
+		.origin = { 0, 0, 0 },
+	};
+
+	std::copy(&exit.linear[0][0], &exit.linear[0][0] + 9, &portal.linear[0][0]);
+	std::copy(exit.offset, exit.offset + 3, portal.origin);
+	Material material = baseMaterial(MaterialKind::Matte, colourAlbedo({ 1, 1, 1 }));
+	material.portal   = std::int32_t(evaluator.looks.portals.size());
+	evaluator.looks.portals.push_back(portal);
 	return pushMaterial(evaluator, material);
 }
 

@@ -284,6 +284,12 @@ static Value evaluateCall(Evaluator& evaluator, const Expression& expression);
 
 static Value evaluateComprehension(Evaluator& evaluator, const Expression& comprehension);
 
+static Value pathValue(const Expression& expression) {
+	Value word = valueOfKind(ValueKind::Word);
+	word.word  = &expression.text;
+	return word;
+}
+
 Value evaluateExpression(Evaluator& evaluator, const Expression& expression) {
 	if (failed()) {
 		return numberValue(0);
@@ -291,6 +297,7 @@ Value evaluateExpression(Evaluator& evaluator, const Expression& expression) {
 	switch (expression.kind) {
 		case ExpressionKind::Number: return numberValue(expression.number);
 		case ExpressionKind::Colour: return colourValue(expression.text);
+		case ExpressionKind::Path: return pathValue(expression);
 		case ExpressionKind::Name: return lookup(evaluator, expression);
 		case ExpressionKind::List: return evaluateList(evaluator, expression);
 		case ExpressionKind::Call: return evaluateCall(evaluator, expression);
@@ -464,6 +471,7 @@ Value builtinValue(Evaluator& evaluator, const Call& call) {
 		case Builtin::Plastic: return madeMaterial(evaluator, call);
 		case Builtin::Metal: return madeMaterial(evaluator, call);
 		case Builtin::Glass: return madeMaterial(evaluator, call);
+		case Builtin::Portal: return madePortal(evaluator, call);
 		case Builtin::World: return worldPattern(call);
 		case Builtin::Ramp: return rampPattern(call);
 		case Builtin::Print: return printedValue(call);

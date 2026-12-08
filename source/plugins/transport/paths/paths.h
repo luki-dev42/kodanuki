@@ -66,6 +66,10 @@ struct PathsFrame {
 	 */
 	Strategies strategies;
 	/**
+	 * The world's portals (portalsOf()).
+	 */
+	Portals portals;
+	/**
 	 * The transport, reading the fields above; set once they are.
 	 */
 	std::optional<Tracing> tracing;

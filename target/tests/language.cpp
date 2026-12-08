@@ -337,6 +337,27 @@ static void checkAbsoluteImport() {
 	check(importer.starts_with('/') && scene.leaves.size() == 1, "an import by absolute path is read from that path, also from a scene given by an absolute path");
 }
 
+static void checkPortals() {
+	const std::string path = writeScene("portals", R"(
+		surface ball(r) {
+			return length(p) - r;
+		}
+
+		at([1, 0, 0]) scale(2) paint(portal("night.sdf", at = [0, 0, 5], turn = [z, pi / 2], scale = 3)) ball(1);
+		paint(portal(at = [0, 0, 40])) ball(1);
+		ball(1);
+
+	)");
+	const SceneFile file   = sceneOrExit(path);
+	const Looks& looks     = file.looks;
+	const Portal& far      = looks.portals[0];
+	check(looks.portals.size() == 2 && looks.materials[file.scene.leaves[0].material].portal == 0 && looks.materials[file.scene.leaves[1].material].portal == 1, "a portal is a material that names its portal");
+	check(looks.materials[file.scene.leaves[2].material].portal == -1, "another material names no portal");
+	check(far.file == path.substr(0, path.find_last_of('/') + 1) + "night.sdf" && looks.portals[1].file.empty(), "a portal's file stands beside the file that names it, and none is its own world");
+	check(std::abs(far.linear[0][1] + 3) < 1e-12 && std::abs(far.linear[1][0] - 3) < 1e-12 && std::abs(far.linear[2][2] - 3) < 1e-12 && std::abs(far.linear[0][0]) < 1e-12, "a portal's exit turns and scales");
+	check(far.origin[2] == 5 && looks.portals[1].origin[2] == 40 && looks.portals[1].linear[1][1] == 1, "a portal's exit stands at its place");
+}
+
 static void checkRenderCaps() {
 	const SceneFile capped       = sceneOrExit(writeScene("capped", R"(
 		surface ball(r) {
@@ -545,6 +566,13 @@ static double placedBy(const char* name, const std::string& body) {
 static std::string loadError(const char* name, const std::string& body) {
 	const std::string path = writeScene(name, ballText(body).c_str());
 	return pathless(loadScene(path, 0).error, path);
+}
+
+static void checkPortalErrors() {
+	check(loadError("portal_field", "paint(portal(to = 1)) ball(1);\n") == ":5:7: a portal has no field 'to'", "a portal refuses a field it has not");
+	check(loadError("portal_name", "paint(portal(night)) ball(1);\n") == ":5:7: a portal takes a file in quotes first, then its fields", "a portal's file is written in quotes");
+	check(loadError("portal_turn", "paint(portal(turn = 1)) ball(1);\n") == ":5:7: a portal's turn is [axis, angle]", "a portal's turn is an axis and an angle");
+	check(loadError("portal_askew", "scale([1, 2, 1]) paint(portal()) ball(1);\n") == ":5:34: a portal's shape is scaled the same along every axis", "a portal's shape is scaled evenly");
 }
 
 static TileContent tileAtTolerance(const Scene& scene, const TilePlace& place, double tolerance) {
@@ -1436,6 +1464,8 @@ void checkLanguage() {
 	checkUnionParts();
 	checkRules();
 	checkAbsoluteImport();
+	checkPortals();
+	checkPortalErrors();
 	checkRenderCaps();
 	checkLoadErrors();
 	checkTime();

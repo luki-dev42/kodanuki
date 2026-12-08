@@ -1,5 +1,6 @@
 #include "syntax/placement.h"
 
+#include "syntax/builtins.h"
 #include "syntax/evaluator.h"
 #include "syntax/expression.h"
 #include "syntax/failure.h"
@@ -143,6 +144,58 @@ static Context turned(const Context& context, const Call& call) {
 	}
 	const std::vector<double> axis = axisOf(call.arguments.positional[0], call.expression.location);
 	return composed(context, rotation(axis, floatOf(call.arguments.positional[1], call.expression.location)));
+}
+
+static Affine exitTurn(const Value& value, const Location& location) {
+	if (value.kind != ValueKind::List || value.items.size() != 2) {
+		fail(location, "a portal's turn is [axis, angle]");
+		return translation({ 0, 0, 0 });
+	}
+	return rotation(axisOf(value.items[0], location), knownOf(value.items[1], location));
+}
+
+static void checkExitFields(const Call& call) {
+	for (const auto& [name, value] : call.arguments.named) {
+		if (name != "at" && name != "turn" && name != "scale") {
+			fail(call.expression.location, "a portal has no field '" + name + "'");
+		}
+	}
+}
+
+static Value exitField(const Call& call, const std::string& name, double otherwise) {
+	const auto found = call.arguments.named.find(name);
+	return found == call.arguments.named.end() ? numberValue(otherwise) : found->second;
+}
+
+Affine portalExit(const Call& call) {
+	const Location& location = call.expression.location;
+	checkExitFields(call);
+	const std::vector<double> at = vector3(exitField(call, "at", 0), location);
+	const double scale           = knownOf(exitField(call, "scale", 1), location);
+	Affine exit                  = call.arguments.named.contains("turn") ? exitTurn(call.arguments.named.at("turn"), location) : translation({ 0, 0, 0 });
+	if (scale == 0) {
+		fail(location, "a scale must not be zero");
+	}
+	for (int i = 0; i < 3; ++i) {
+		exit.offset[i] = at[i];
+		for (int j = 0; j < 3; ++j) {
+			exit.linear[i][j] *= scale;
+		}
+	}
+	return exit;
+}
+
+bool scaledEvenly(const Context& context) {
+	const double square = context.stretch * context.stretch;
+	for (int i = 0; i < 3; ++i) {
+		for (int j = 0; j < 3; ++j) {
+			const double dot = context.linear[0][i] * context.linear[0][j] + context.linear[1][i] * context.linear[1][j] + context.linear[2][i] * context.linear[2][j];
+			if (std::abs(dot - (i == j ? square : 0)) > 1e-9 * square) {
+				return false;
+			}
+		}
+	}
+	return true;
 }
 
 std::uint64_t groupBit(Looks& looks, const std::string& name, const Location& location) {

@@ -19,6 +19,11 @@ enum class ExpressionKind : std::uint8_t {
 	 */
 	Colour,
 	/**
+	 * A path written in quotes, its text the path: the file a portal
+	 * leads to.
+	 */
+	Path,
+	/**
 	 * A name, its text the name.
 	 */
 	Name,
@@ -213,6 +218,10 @@ enum class Builtin : std::uint8_t {
 	 * `glass`.
 	 */
 	Glass,
+	/**
+	 * `portal`.
+	 */
+	Portal,
 	/**
 	 * `world`.
 	 */

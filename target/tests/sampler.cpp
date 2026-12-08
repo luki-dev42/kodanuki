@@ -751,6 +751,11 @@ static void checkGuided() {
 
 	const Geometry geometry = treeGeometry(file.scene, tree.tree);
 
+	const Portals portals = {
+		.leads = {},
+		.doors = {},
+	};
+
 	const Tracing tracing = {
 		.geometry   = geometry,
 		.scene      = file.scene,
@@ -761,6 +766,7 @@ static void checkGuided() {
 		.sampling   = sampling,
 		.strategies = chosen,
 		.features   = features,
+		.portals    = portals,
 		.limits     = transportLimits(file.shot.render),
 		.seed       = 1,
 	};

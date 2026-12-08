@@ -157,6 +157,26 @@ struct Renderer {
 	 * The plugins' states.
 	 */
 	States states;
+	/**
+	 * The scene file's path: as the command line gives it for the run's
+	 * own scene, empty where it gives none, and as its portal resolved
+	 * it for a world beyond.
+	 */
+	std::string path;
+	/**
+	 * The world each portal of the scene (Looks::portals) leads to, as
+	 * worldOf() counts the run's worlds.
+	 */
+	std::vector<std::uint32_t> leads;
+	/**
+	 * The worlds the run's portals lead to, one for each other scene
+	 * file a portal names, however many portals name it: each a
+	 * renderer of its own, with its file, world, preparations and
+	 * states, that draws no frame. A walk that enters a portal goes on
+	 * in the world it leads to. Only the run's own renderer holds any;
+	 * theirs are empty.
+	 */
+	std::vector<Renderer> beyond;
 };
 
 /**
@@ -173,10 +193,27 @@ int render(SceneFile file, const Options& options);
  * Return the renderer of a run before it opens: the chosen plugins,
  * no frame drawn yet.
  *
+ * Every other scene file a portal of the scene names, or of a scene so
+ * named, is loaded as a world beyond (Renderer.beyond), once each. A
+ * world beyond chooses the run's plugins but those whose preparation
+ * reads the camera, as it has no lens of its own, and takes no Source,
+ * Sink or Observer. The worlds share the tree's memory evenly
+ * (Choices.worlds). A file that fails to load stops the run with its
+ * error.
+ *
  * @param file The scene, the command line's settings applied.
  * @param options The options read from the command line.
  */
 Renderer rendererOf(SceneFile file, const Options& options);
+
+/**
+ * Return a world of a run: the run's own for 0, else one beyond a
+ * portal (Renderer.beyond), counted from 1.
+ *
+ * @param renderer The run's renderer.
+ * @param world The world.
+ */
+const Renderer& worldOf(const Renderer& renderer, std::uint32_t world);
 
 /**
  * Renders one or multiple frames of a run with the given renderer.

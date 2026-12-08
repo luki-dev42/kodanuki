@@ -35,9 +35,17 @@ static std::uint32_t materialOf(Evaluator& evaluator, const Context& context) {
 	return context.material < 0 ? defaultMaterial(evaluator) : std::uint32_t(context.material);
 }
 
+static bool leadsAskew(Evaluator& evaluator, const Context& context) {
+	return !evaluator.tiled && evaluator.looks.materials[materialOf(evaluator, context)].portal >= 0 && !scaledEvenly(context);
+}
+
 static void emitLeaf(Evaluator& evaluator, const Pattern& pattern, const Context& context) {
 	if (!pattern.stops.empty() || pattern.world) {
 		fail(pattern.location, "a ramp or world pattern is no shape");
+		return;
+	}
+	if (leadsAskew(evaluator, context)) {
+		fail(pattern.location, "a portal's shape is scaled the same along every axis");
 		return;
 	}
 

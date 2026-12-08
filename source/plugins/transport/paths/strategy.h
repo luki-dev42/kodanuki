@@ -109,6 +109,23 @@ struct TransportLimits {
 };
 
 /**
+ * The portals of a world, as its walks read them.
+ */
+struct Portals {
+	/**
+	 * The world each portal of the looks (Looks::portals) leads to; a
+	 * portal past its end is not entered.
+	 */
+	std::vector<std::uint32_t> leads;
+	/**
+	 * The leaves painted with a portal, as indices into Scene::leaves: a
+	 * walk that comes out of a portal inside one travels on as a ray
+	 * from inside it.
+	 */
+	std::vector<std::uint32_t> doors;
+};
+
+/**
  * What the transport reads for a frame.
  */
 struct Tracing {
@@ -148,6 +165,10 @@ struct Tracing {
 	 * The Feature members.
 	 */
 	const Features& features;
+	/**
+	 * The world's portals.
+	 */
+	const Portals& portals;
 	/**
 	 * How deep a path goes and the least lift.
 	 */

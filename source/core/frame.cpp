@@ -318,6 +318,7 @@ static std::shared_ptr<void> frameTransport(Renderer& renderer) {
 		.shot     = renderer.file.shot,
 		.lens     = renderer.step.lens,
 		.states   = renderer.history.states,
+		.leads    = renderer.leads,
 	};
 
 	return renderer.transport.hooks.openFrame(frame);
@@ -338,6 +339,12 @@ static void preparedFrame(Renderer& renderer) {
 			preparedBy(renderer, plugin);
 		}
 	}
+}
+
+void openedBeyond(Renderer& renderer) {
+	renderer.drawing.stopping = frameStopping(renderer);
+	preparedFrame(renderer);
+	renderer.drawing.transported = frameTransport(renderer);
 }
 
 static std::size_t lensPixels(const Lens& lens) {

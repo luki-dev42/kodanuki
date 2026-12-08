@@ -49,6 +49,48 @@ double leafDistance(const Scene& scene, const Leaf& leaf, const Probe& probe) {
 	return evaluate(scene.programs[leaf.program], inputs, probe.registers) * leaf.placement.stretch;
 }
 
+PortalMap portalMap(const Leaf& leaf, const Portal& portal) {
+	PortalMap map = {
+		.linear = {
+			{ 0, 0, 0 },
+			{ 0, 0, 0 },
+			{ 0, 0, 0 },
+		},
+
+		.offset = { 0, 0, 0 },
+		.scale  = 1,
+	};
+
+	for (int i = 0; i < 3; ++i) {
+		for (int j = 0; j < 3; ++j) {
+			map.linear[i][j] = portal.linear[i][0] * leaf.placement.linear[0][j] + portal.linear[i][1] * leaf.placement.linear[1][j] + portal.linear[i][2] * leaf.placement.linear[2][j];
+		}
+	}
+	for (int i = 0; i < 3; ++i) {
+		map.offset[i] = portal.origin[i] - (map.linear[i][0] * leaf.placement.origin[0] + map.linear[i][1] * leaf.placement.origin[1] + map.linear[i][2] * leaf.placement.origin[2]);
+	}
+	map.scale = std::sqrt(map.linear[0][0] * map.linear[0][0] + map.linear[1][0] * map.linear[1][0] + map.linear[2][0] * map.linear[2][0]);
+	return map;
+}
+
+static math::Vector turnedBy(const PortalMap& map, const math::Vector& v) {
+	return math::Vector {
+		map.linear[0][0] * v.x + map.linear[0][1] * v.y + map.linear[0][2] * v.z,
+		map.linear[1][0] * v.x + map.linear[1][1] * v.y + map.linear[1][2] * v.z,
+		map.linear[2][0] * v.x + map.linear[2][1] * v.y + map.linear[2][2] * v.z,
+	};
+}
+
+math::Vector mappedPoint(const PortalMap& map, const math::Vector& point) {
+	const math::Vector turned = turnedBy(map, point);
+	return math::Vector { turned.x + map.offset[0], turned.y + map.offset[1], turned.z + map.offset[2] };
+}
+
+math::Vector mappedDirection(const PortalMap& map, const math::Vector& direction) {
+	const math::Vector turned = turnedBy(map, direction);
+	return math::Vector { turned.x / map.scale, turned.y / map.scale, turned.z / map.scale };
+}
+
 const Leaf& sceneLeaf(const Scene& scene, std::uint32_t leaf) {
 	if (leaf < tileLeafBase) {
 		return scene.leaves[leaf];

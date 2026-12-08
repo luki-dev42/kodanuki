@@ -148,6 +148,7 @@ static const std::vector<LanguageWord>& languageWords() {
 		languageWord("plastic", WordRole::Builtin, std::uint8_t(Builtin::Plastic)),
 		languageWord("metal", WordRole::Builtin, std::uint8_t(Builtin::Metal)),
 		languageWord("glass", WordRole::Builtin, std::uint8_t(Builtin::Glass)),
+		languageWord("portal", WordRole::Builtin, std::uint8_t(Builtin::Portal)),
 		languageWord("world", WordRole::Builtin, std::uint8_t(Builtin::World)),
 		languageWord("ramp", WordRole::Builtin, std::uint8_t(Builtin::Ramp)),
 		languageWord("print", WordRole::Builtin, std::uint8_t(Builtin::Print)),
@@ -321,6 +322,7 @@ static Expression parsePrimary(Parser& parser) {
 			.names    = {},
 		};
 		case TokenKind::Colour: return makeExpression(ExpressionKind::Colour, token.location, token.text);
+		case TokenKind::String: return makeExpression(ExpressionKind::Path, token.location, token.text);
 		case TokenKind::Name: return makeExpression(ExpressionKind::Name, token.location, token.text);
 		default: break;
 	}

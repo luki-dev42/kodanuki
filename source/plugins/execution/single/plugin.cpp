@@ -31,7 +31,7 @@ static void singleExtended(const Renderer& renderer, Worker& worker) {
 		if (!waitsOnRay(pool.phases[slot])) {
 			continue;
 		}
-		pool.hits[slot]     = intersect(renderer.world->geometry, pool.rays[slot]);
+		pool.hits[slot]     = intersect(worldOf(renderer, pool.worlds[slot]).world->geometry, pool.rays[slot]);
 		pool.answered[slot] = 1;
 		extended[std::size_t(pool.kinds[slot])] += 1;
 	}
