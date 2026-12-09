@@ -40,6 +40,7 @@ std::string writtenScene(const std::string& name, const std::string& text);
 ShownScene shownScene(const std::string& path, const std::vector<std::string>& flags);
 Image drawnFrames(ShownScene& shown, const std::optional<Camera>& flown, int frames);
 Image loadingFrame(ShownScene& shown);
+Image playedFrame(ShownScene& shown, double time);
 Camera sceneCamera(const ShownScene& shown);
 void closeShownScene(ShownScene& shown);
 Difference differenceOf(const Image& a, const Image& b, int threshold);

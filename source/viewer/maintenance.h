@@ -126,9 +126,14 @@ struct MaintenanceResult {
 	 */
 	double loadMilliseconds;
 	/**
-	 * How many refined nodes the tree held after it, not folded yet.
+	 * How many refined nodes the tree held after it, not ready to fold.
 	 */
 	std::size_t heldForwards;
+	/**
+	 * The refined nodes it found ready (readyForwards()), which the main
+	 * thread folds into their place when it takes this.
+	 */
+	std::vector<std::uint32_t> ready;
 };
 
 /**
@@ -139,6 +144,14 @@ struct MaintenanceResult {
  * the view, while it reads the leaves and the tops; so they never change
  * the tree at once. Its tree work runs on the tree's threads and the
  * builders' (`Growth::workers`).
+ *
+ * A load lands whole: the maintenance that loads the scene builds the
+ * nodes the load touched again itself, in view (`builtTouched()`), and
+ * the main thread folds them into their place all at once when it takes
+ * the maintenance, with the load's scene, camera and tops; the old
+ * version shows until then. No load begins while a maintenance runs, so
+ * a clip's next load is of the time the frame shows by then, and a clip
+ * the tree cannot keep up with skips frames.
  *
  * A maintenance is due on the first frame, two frames after the camera
  * moved, after 30 frames, and when the scene is to be loaded again (a
@@ -265,13 +278,20 @@ Maintenance freshMaintenance(const TreePlace& place, bool synchronous, double ti
  * for the camera the frame shows (`shownCamera()`). Return the asks
  * read.
  *
+ * A maintenance that left refined nodes to fold is taken once no node
+ * is being built: the builders are held and waited for 2 ms at most,
+ * and where one still builds, the take waits for the next frame, the
+ * builders held until then. The fold is on this thread, between
+ * frames, so nothing waits for a frame the GPU draws.
+ *
  * @param view The scene view.
  * @param step The frame's camera and time.
  */
 AskedNodes steppedTree(SceneView& view, const TreeStep& step);
 
 /**
- * Wait for a running maintenance and take what it left.
+ * Wait for a running maintenance and take what it left, folding the
+ * refined nodes it found ready once no node is being built.
  *
  * @param view The scene view.
  */

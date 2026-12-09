@@ -11,6 +11,7 @@ using Clock = std::chrono::steady_clock;
 
 constexpr int maintenanceAfterMoving = 2;
 constexpr int maintenanceAtLeast     = 30;
+constexpr double foldWait            = 2;
 
 static SceneLoad noLoad() {
 	return SceneLoad {
@@ -30,6 +31,7 @@ static MaintenanceResult idleResult() {
 		.milliseconds     = 0,
 		.loadMilliseconds = 0,
 		.heldForwards     = 0,
+		.ready            = {},
 	};
 }
 
@@ -66,9 +68,11 @@ static MaintenanceResult maintained(SceneView& view, const MaintenanceOrder& ord
 	Link& link = *view.link;
 	waitForBuilding(link);
 	const Clock::time_point began = Clock::now();
-	foldedForwards(link);
-	const SceneLoad load     = order.load ? loadedAgain(link, order.time) : noLoad();
-	const Camera readied     = order.followsScene && load.loaded ? link.file.shot.camera : order.view;
+	asideForwards(link);
+	const std::vector<std::uint8_t> before   = order.load ? nodeStates(link) : std::vector<std::uint8_t> {};
+	const SceneLoad load                     = order.load ? loadedAgain(link, order.time) : noLoad();
+	const std::vector<std::uint32_t> touched = load.kept ? loosenedSince(link, before) : std::vector<std::uint32_t> {};
+	const Camera readied                     = order.followsScene && load.loaded ? link.file.shot.camera : order.view;
 	MaintenanceResult result = {
 		.load             = load,
 		.reloaded         = order.reload,
@@ -78,9 +82,13 @@ static MaintenanceResult maintained(SceneView& view, const MaintenanceOrder& ord
 		.milliseconds     = 0,
 		.loadMilliseconds = order.load ? std::chrono::duration<double, std::milli>(Clock::now() - began).count() : 0,
 		.heldForwards     = 0,
+		.ready            = {},
 	};
 	if (load.kept) {
-		result.heldForwards = preparedLink(link, readied, order.moved || load.loaded);
+		preparedLink(link, readied, order.moved || load.loaded);
+		builtTouched(link, touched);
+		result.ready        = readyForwards(link);
+		result.heldForwards = link.built->tree.growth->forwarded.size();
 		resumeBuilders(link);
 		writtenLeaves(view);
 		const Tree& tree = link.built->tree;
@@ -107,10 +115,21 @@ static std::vector<std::uint32_t> pendingAsks(const Maintenance& maintenance) {
 	return nodes;
 }
 
+static void foldedReady(Link& link, const std::vector<std::uint32_t>& ready) {
+	if (ready.empty()) {
+		return;
+	}
+	pauseBuilders(link);
+	waitForBuilding(link);
+	foldForwards(link, ready);
+	resumeBuilders(link);
+}
+
 static void tookMaintenance(SceneView& view) {
 	Maintenance& maintenance = view.maintenance;
 	maintenance.thread.join();
 	maintenance.done = false;
+	foldedReady(*view.link, maintenance.result.ready);
 	maintenance.milliseconds.push_back(maintenance.result.milliseconds);
 	if (maintenance.result.loadMilliseconds > 0) {
 		maintenance.loadMilliseconds.push_back(maintenance.result.loadMilliseconds);
@@ -212,12 +231,24 @@ static AskedNodes keptWhileMaintained(SceneView& view, const TreeStep& step, con
 	return asks;
 }
 
+static bool landable(SceneView& view) {
+	const Maintenance& maintenance = view.maintenance;
+	if (!maintenance.done) {
+		return false;
+	}
+	if (maintenance.result.ready.empty()) {
+		return true;
+	}
+	pauseBuilders(*view.link);
+	return buildingEnded(*view.link, foldWait);
+}
+
 AskedNodes steppedTree(SceneView& view, const TreeStep& step) {
 	Maintenance& maintenance = view.maintenance;
 	const AskedNodes asks    = readAsks(view.buffers, view.options.near);
 	clearAsks(view.buffers);
 	view.history.still       = asks.nodes.empty() ? view.history.still : 0;
-	if (maintenance.thread.joinable() && !maintenance.done) {
+	if (maintenance.thread.joinable() && !landable(view)) {
 		return keptWhileMaintained(view, step, asks);
 	}
 	finishMaintenance(view);

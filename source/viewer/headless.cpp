@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
-#include <mutex>
 #include <optional>
 #include <thread>
 #include <vector>
@@ -146,8 +145,7 @@ static double headlessTime(const SceneRun& run, int frame) {
 }
 
 static void drawnSceneFrame(const SceneRun& run, const TreeStep& step, bool last) {
-	SceneView& view = run.view;
-	const std::lock_guard drawing(view.link->drawing);
+	SceneView& view                = run.view;
 	const VkCommandBuffer commands = begunCommands(view.device);
 	recordScene(commands, view, shownCamera(view, step), run.options.view);
 	if (last) {

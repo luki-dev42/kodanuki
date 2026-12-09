@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <unordered_set>
 
@@ -311,6 +312,14 @@ void waitForBuilding(Link& link) {
 	Builders& builders = link.builders;
 	std::unique_lock held(builders.lock);
 	builders.drained.wait(held, [&] {
+		return builders.busy == 0;
+	});
+}
+
+bool buildingEnded(Link& link, double milliseconds) {
+	Builders& builders = link.builders;
+	std::unique_lock held(builders.lock);
+	return builders.drained.wait_for(held, std::chrono::duration<double, std::milli>(milliseconds), [&] {
 		return builders.busy == 0;
 	});
 }

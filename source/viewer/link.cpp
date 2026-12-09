@@ -3,8 +3,10 @@
 #include "plugins/geometry/tree/lazy.h"
 #include "plugins/geometry/tree/walk.h"
 #include "sdf/compare.h"
+#include "shared/parallel.h"
 #include "syntax/evaluator.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <limits>
@@ -55,7 +57,6 @@ std::unique_ptr<Link> openedLink(const ViewerOptions& options) {
 		.viewed   = {},
 		.viewLock = {},
 		.builders = idleBuilders(),
-		.drawing  = {},
 		.aside    = {},
 		.leaves   = {},
 	});
@@ -137,32 +138,93 @@ static bool heldAside(Tree& tree, const ViewPyramid& view, std::uint32_t loose, 
 	return !closureBuilt(tree, view, finer, missing);
 }
 
-void foldedForwards(Link& link) {
-	Tree& tree             = link.built->tree;
-	const ViewPyramid view = viewPyramid(link);
-	std::vector<std::uint32_t> ready;
-	std::vector<std::uint32_t> missing;
-	link.aside.clear();
-	for (const std::uint32_t loose : std::exchange(tree.growth->forwarded, {})) {
-		(heldAside(tree, view, loose, missing) ? link.aside : ready).push_back(loose);
-	}
-	{
-		const std::lock_guard held(link.drawing);
-		for (const std::uint32_t loose : ready) {
-			collapseForward(tree, loose);
+void asideForwards(Link& link) {
+	Tree& tree = link.built->tree;
+	link.aside = std::exchange(tree.growth->forwarded, {});
+	for (const std::uint32_t loose : link.aside) {
+		if (loose < tree.nodes.size()) {
+			std::atomic_ref<std::uint8_t>(tree.nodes[loose].stamp).store(tree.frame, std::memory_order_relaxed);
 		}
 	}
-	queueChased(link, missing);
 }
 
-std::size_t preparedLink(Link& link, const Camera& view, bool moved) {
+void preparedLink(Link& link, const Camera& view, bool moved) {
 	Tree& tree      = link.built->tree;
 	const Shot shot = viewShot(link, view);
 	setViewed(link, view);
 	moveReach(tree, shotReach(shot));
 	prepareTree(tree, shot, moved);
 	tree.growth->forwarded.insert(tree.growth->forwarded.end(), link.aside.begin(), link.aside.end());
-	return link.aside.size();
+	link.aside.clear();
+}
+
+std::vector<std::uint8_t> nodeStates(const Link& link) {
+	const Tree& tree = link.built->tree;
+	std::vector<std::uint8_t> states(tree.nodes.size());
+	for (std::uint32_t node = 0; node < states.size(); ++node) {
+		states[node] = tree.nodes[node].state;
+	}
+	return states;
+}
+
+std::vector<std::uint32_t> loosenedSince(const Link& link, const std::vector<std::uint8_t>& before) {
+	const Tree& tree = link.built->tree;
+	std::vector<std::uint32_t> loosened;
+	for (std::uint32_t node = 0; node < before.size() && node < tree.nodes.size(); ++node) {
+		const bool stood = NodeState(before[node]) == NodeState::Fine || NodeState(before[node]) == NodeState::Forwarded;
+		if (stood && NodeState(tree.nodes[node].state) == NodeState::Loose) {
+			loosened.push_back(node);
+		}
+	}
+	return loosened;
+}
+
+static std::vector<std::uint32_t> touchedInView(Link& link, const std::vector<std::uint32_t>& touched) {
+	const Tree& tree       = link.built->tree;
+	const ViewPyramid view = viewPyramid(link);
+	std::vector<std::uint32_t> found;
+	for (const std::uint32_t node : touched) {
+		if (NodeState(tree.nodes[node].state) == NodeState::Loose && nodeShown(tree, node) && boxInPyramid(view, nodeBox(tree, node))) {
+			found.push_back(node);
+		}
+	}
+	return found;
+}
+
+void builtTouched(Link& link, const std::vector<std::uint32_t>& touched) {
+	Tree& tree                            = link.built->tree;
+	const ViewPyramid view                = viewPyramid(link);
+	const std::vector<std::uint32_t> seen = touchedInView(link, touched);
+	std::vector<std::uint32_t> round      = seen;
+	while (!round.empty()) {
+		inParallel(std::min(tree.growth->workers, int(round.size())), round.size(), [&](std::size_t k) {
+			openedNode(*link.geometry, round[k], true);
+		});
+		round.clear();
+		for (const std::uint32_t loose : seen) {
+			heldAside(tree, view, loose, round);
+		}
+	}
+}
+
+std::vector<std::uint32_t> readyForwards(Link& link) {
+	Tree& tree             = link.built->tree;
+	const ViewPyramid view = viewPyramid(link);
+	std::vector<std::uint32_t> ready;
+	std::vector<std::uint32_t> held;
+	std::vector<std::uint32_t> missing;
+	for (const std::uint32_t loose : std::exchange(tree.growth->forwarded, {})) {
+		(heldAside(tree, view, loose, missing) ? held : ready).push_back(loose);
+	}
+	tree.growth->forwarded = std::move(held);
+	queueChased(link, missing);
+	return ready;
+}
+
+void foldForwards(Link& link, const std::vector<std::uint32_t>& ready) {
+	for (const std::uint32_t loose : ready) {
+		collapseForward(link.built->tree, loose);
+	}
 }
 
 static void grownToScene(Link& link) {

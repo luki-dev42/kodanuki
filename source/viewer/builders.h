@@ -232,6 +232,15 @@ void pauseBuilders(Link& link);
 void waitForBuilding(Link& link);
 
 /**
+ * Wait at most some milliseconds until no node is being built, and
+ * return whether none is; what is queued may wait.
+ *
+ * @param link The link.
+ * @param milliseconds How long to wait at most.
+ */
+bool buildingEnded(Link& link, double milliseconds);
+
+/**
  * Let held builders take items again.
  *
  * @param link The link.

@@ -21,7 +21,6 @@
 #include <cstdlib>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
@@ -86,7 +85,7 @@ struct WindowTick {
 	double seconds;
 };
 
-constexpr std::chrono::microseconds frameInterval { 1'000'000 / 30 };
+constexpr std::chrono::microseconds frameInterval { 1'000'000 / 60 };
 constexpr std::chrono::milliseconds titleInterval { 500 };
 constexpr std::uint64_t acquireTimeout = 1'000'000'000ull;
 constexpr std::uint32_t patternWidth   = 960;
@@ -433,13 +432,10 @@ static SceneStep drawnSceneStep(const SceneFrame& frame, const SceneStep& before
 	WindowLoop loop     = before.loop;
 	loop.resized        = loop.resized || tick.input.resized;
 	const int presented = loop.presented;
-	{
-		const std::lock_guard drawing(frame.scene.link->drawing);
-		if (tick.input.resized) {
-			resizeSceneView(frame.scene, windowPixels(frame.view.window));
-		}
-		loop = drawnStep(frame.view, loop, sceneDraw(frame, state));
+	if (tick.input.resized) {
+		resizeSceneView(frame.scene, windowPixels(frame.view.window));
 	}
+	loop = drawnStep(frame.view, loop, sceneDraw(frame, state));
 	state = loop.presented > presented ? measuredFrame(state, frame, tick.seconds) : state;
 	return SceneStep {
 		.loop  = loop,

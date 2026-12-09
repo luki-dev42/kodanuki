@@ -32,14 +32,14 @@ namespace kodanuki::viewer {
  * - one maintenance thread at a time (viewer/maintenance.h) loads the
  *   scene again, follows it and readies the tree for a view
  *   (`preparedLink()`), the builders idle meanwhile; it alone touches
- *   `file`, `built` and `geometry` then.
+ *   `file`, `built` and `geometry` then. The main thread folds the
+ *   refined nodes it found ready into their place (`foldForwards()`)
+ *   when it takes what the maintenance left, between frames.
  *
  * The locks they share, and nothing else:
  * - `Builders::lock`: the builders' queues and counts;
  * - `viewLock`: `viewed`, the frame's view, which the builders read to
  *   choose the children in view;
- * - `drawing`: held by the main thread while the GPU draws a frame; the
- *   maintenance folds refined nodes into their place only under it;
  * - the tree's own lock (`Growth::lock`, reached as
  *   `built->tree.growth->lock`): held while a node or a tile is placed;
  *   the tile leaves and the slots' last leaves (`leaves`) are read and
@@ -103,16 +103,10 @@ struct Link {
 	 */
 	Builders builders;
 	/**
-	 * Held by the main thread while the GPU draws a frame: a refined
-	 * node is folded into its place only between frames.
-	 */
-	std::mutex drawing;
-	/**
-	 * The refined nodes a maintenance holds aside, their finer nodes'
-	 * closures in view not built yet: they stay out of the tree's
-	 * forwards (Growth::forwarded) while the scene is loaded and followed
-	 * and the tree readied, so nothing folds one unfinished, and go back
-	 * to them after.
+	 * The refined nodes a maintenance holds aside: they stay out of the
+	 * tree's forwards (Growth::forwarded) while the scene is loaded and
+	 * followed and the tree readied, so nothing folds one there, and go
+	 * back to them after.
 	 */
 	std::vector<std::uint32_t> aside;
 	/**
@@ -166,30 +160,78 @@ std::unique_ptr<Link> openedLink(const ViewerOptions& options);
 void closeLink(Link& link);
 
 /**
- * Fold the refined nodes whose finer node's closure in view is built
- * into their place, between frames and under `drawing`, all at once, the
- * builders idle: the closure is every branch child of the finer node in
- * the frame's view (Link::viewed), and of each node below it so. The
- * others are held aside (Link::aside), without a timeout, and the
- * unbuilt nodes of their closures queued for the builders, nearest
- * first (queueChased()); every node the scan visits is stamped with the
- * tree's frame, so a held one is not forgotten meanwhile.
+ * Hold the tree's refined nodes aside (Link::aside) at the start of a
+ * maintenance, the builders idle, each stamped with the tree's frame so
+ * it is not forgotten meanwhile.
  *
  * @param link The link.
  */
-void foldedForwards(Link& link);
+void asideForwards(Link& link);
 
 /**
  * Ready the tree for a view between frames, the builders idle, after
- * foldedForwards(): the reach and the tiles follow the eye, and the tree
+ * asideForwards(): the reach and the tiles follow the eye, and the tree
  * is readied for the view (`prepareTree()`); then the refined nodes held
- * aside go back to the tree's forwards. Return how many are held.
+ * aside go back to the tree's forwards.
  *
  * @param link The link.
  * @param view The frame's camera.
  * @param moved Whether the camera moved or a shot begins.
  */
-std::size_t preparedLink(Link& link, const Camera& view, bool moved);
+void preparedLink(Link& link, const Camera& view, bool moved);
+
+/**
+ * Return every node's state, the builders idle: what loosenedSince()
+ * compares with after a load.
+ *
+ * @param link The link.
+ */
+std::vector<std::uint8_t> nodeStates(const Link& link);
+
+/**
+ * Return the nodes that stood fine or forwarded in states read before
+ * and stand loose now, the builders idle: those a load's follow touched
+ * and kept as stale nodes.
+ *
+ * @param link The link.
+ * @param before The states before (nodeStates()).
+ */
+std::vector<std::uint32_t> loosenedSince(const Link& link, const std::vector<std::uint8_t>& before);
+
+/**
+ * Build the nodes a load touched again, after preparedLink() and the
+ * builders idle, on the tree's threads and the builders': each touched
+ * node that is shown, in the frame's view (Link::viewed) and still
+ * loose is refined, and then its finer node's closure in view is built,
+ * level by level. readyForwards() then finds them all ready, so what
+ * the load changed in view is folded at once.
+ *
+ * @param link The link.
+ * @param touched The nodes the load touched (loosenedSince()).
+ */
+void builtTouched(Link& link, const std::vector<std::uint32_t>& touched);
+
+/**
+ * Return the refined nodes whose finer node's closure in view is built
+ * and take them out of the tree's forwards, the builders idle: the
+ * closure is every branch child of the finer node in the frame's view
+ * (Link::viewed), and of each node below it so. The others stay in the
+ * tree's forwards, without a timeout, and the unbuilt nodes of their
+ * closures are queued for the builders, nearest first (queueChased());
+ * every node the scan visits is stamped with the tree's frame.
+ *
+ * @param link The link.
+ */
+std::vector<std::uint32_t> readyForwards(Link& link);
+
+/**
+ * Fold refined nodes into their place, all at once: on the main thread
+ * between frames, no maintenance running and the builders idle.
+ *
+ * @param link The link.
+ * @param ready The refined nodes (readyForwards()).
+ */
+void foldForwards(Link& link, const std::vector<std::uint32_t>& ready);
 
 /**
  * Load the scene file again at a time and have the tree follow it, the

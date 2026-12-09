@@ -13,13 +13,13 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <mutex>
 
 namespace kodanuki::viewer {
 
 void checkAsks();
 void checkGlass();
 void checkLamps();
+void checkClip();
 void checkLoaded();
 void checkLoading();
 void checkSettling();
@@ -89,8 +89,7 @@ ShownScene shownScene(const std::string& path, const std::vector<std::string>& f
 }
 
 static void recordedTestFrame(ShownScene& shown, const TreeStep& step) {
-	SceneView& view = *shown.view;
-	const std::lock_guard drawing(view.link->drawing);
+	SceneView& view                = *shown.view;
 	const VkCommandBuffer commands = begunCommands(view.device);
 	recordScene(commands, view, shownCamera(view, step), view.options.view);
 	recordReadback(commands, view.passes.images.shown, shown.readback);
@@ -122,15 +121,19 @@ Image drawnFrames(ShownScene& shown, const std::optional<Camera>& flown, int fra
 	return readBackImage(shown.readback, shown.view->size);
 }
 
-Image loadingFrame(ShownScene& shown) {
+Image playedFrame(ShownScene& shown, double time) {
 	const TreeStep step = {
 		.flown  = std::nullopt,
-		.time   = 0,
+		.time   = time,
 		.forced = false,
 	};
 	steppedTree(*shown.view, step);
 	recordedTestFrame(shown, step);
 	return readBackImage(shown.readback, shown.view->size);
+}
+
+Image loadingFrame(ShownScene& shown) {
+	return playedFrame(shown, 0);
 }
 
 Camera sceneCamera(const ShownScene& shown) {
@@ -196,6 +199,7 @@ static std::vector<ViewStage> everyViewStage() {
 		{ "lamps", checkLamps },
 		{ "loading", checkLoading },
 		{ "loaded", checkLoaded },
+		{ "clip", checkClip },
 	};
 }
 
