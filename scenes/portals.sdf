@@ -1,0 +1,62 @@
+import "standard.sdf";
+
+render {
+	width     = 1280;
+	height    = 720;
+	tolerance = 2;
+}
+
+camera {
+	eye    = [-2.4, -3.3, 2];
+	target = [0.6, 3.5, 1.7];
+	fov    = 0.9;
+}
+
+grade {
+	exposure = 1;
+	curve    = filmic;
+}
+
+sky gradient {
+	zenith  = [0, 0, 0];
+	horizon = [0, 0, 0];
+	ground  = [0, 0, 0];
+}
+
+light sphere {
+	at     = [-2.2, -2.8, 3.5];
+	radius = 0.35;
+	power  = [1, 0.86, 0.68] * 60;
+}
+
+let boards = plastic(ramp(checker(8), #3A2616, #7A5232), roughness = 0.4);
+let wall   = matte(#B9AFA0);
+let wood   = plastic(#4A2C17, roughness = 0.35);
+let brass  = metal([0.83, 0.62, 0.3], roughness = 0.25);
+let red    = plastic(#C41E3A, roughness = 0.5);
+let blue   = plastic(#1E4FA0, roughness = 0.5);
+
+let PICTURE = [0.5, 3.47, 2.2];
+let PANE    = [3.2, 0.04, 1.9];
+let SCALE   = 1.75;
+let again   = portal(at = [0, -2, 2.1], turn = [y, 0.12], scale = SCALE);
+
+// room
+at(PICTURE) paint(again) box(PANE, 0);
+at(PICTURE - [0, 0.03, 0]) paint(wood) cut {
+	box(PANE + [0.44, 0.06, 0.44], 0.02);
+	box(PANE + [0, 1, 0], 0);
+}
+paint(wall) plane([0, -1, 0], -3.5);
+paint(wall) plane([0, 1, 0], -3.5);
+paint(wall) plane([-1, 0, 0], -3.5);
+paint(wall) plane([1, 0, 0], -3.5);
+paint(wall) plane([0, 0, -1], -4.2);
+at([0.5, 0.5, 0]) paint(boards) plane([0, 0, 1], 0);
+
+// table
+at([1.5, 0.8, 0.72]) paint(wood) cylinder(0.06, 1.1);
+at([1.5, 0.8, 0.36]) paint(wood) cylinder(0.72, 0.12);
+at([1.05, 0.55, 1.05]) paint(brass) sphere(0.3);
+at([1.95, 1.1, 1]) turn(z, 0.5) paint(blue) box([0.5, 0.5, 0.5], 0.02);
+at([-1.9, 1.6, 0.5]) paint(red) sphere(0.5);

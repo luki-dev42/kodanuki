@@ -27,13 +27,7 @@ make render  Draw one frame to output/<scene>.ppm at the given config
 make viewer  Opens a window that renders the scene interactively
 ```
 
-## Disclaimer
-
-The project is quite fresh and thus probably contains multiple bugs,
-I will not guarantee a stable SDF file format or ABI (yet).
-
-I've used Claude Opus 5.5 to write most of the code. I've spent a
-bit of time on code quality, but comments etc still read weird.
+See the example `scenes/` to see how to create custom ones.
 
 ## Gallery
 
@@ -42,4 +36,5 @@ bit of time on code quality, but comments etc still read weird.
 <tr><td><img src="target/images/magic-cube.png"></td><td><img src="target/images/gallery.png"></td></tr>
 <tr><td><img src="target/images/city.png"></td><td><img src="target/images/vitrine.png"></td></tr>
 <tr><td><img src="target/images/showcase.png"></td><td><img src="target/images/keyboard.png"></td></tr>
+<tr><td><img src="target/images/portals.png"></td><td></td></tr>
 </table>
