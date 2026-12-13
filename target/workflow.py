@@ -14,7 +14,7 @@ OUTPUT = ROOT / 'output'
 PACKED = not (TARGET / 'CMakeLists.txt').exists()
 BINARIES = ROOT / 'bin' if PACKED else OUTPUT
 VERSION = '0.0.3'
-USAGE = 'usage: workflow.py test|view-test|render|viewer|export|clean scene.sdf config.toml'
+USAGE = 'usage: workflow.py test|view-test|render|viewer|terminal|export|clean scene.sdf config.toml'
 NUMBERS = ('tolerance', 'margin', 'samples', 'batch', 'split', 'surfaces', 'collisions', 'seed', 'threads', 'memory')
 SETTINGS = ('width', 'height', 'faces', 'smooth_glass', 'glow_balls') + NUMBERS
 KEYS = {
@@ -28,7 +28,7 @@ KEYS = {
 }
 LOOP_KEYS = {
     'source': ('scene',),
-    'sink': ('file', 'frames'),
+    'sink': ('file', 'frames', 'terminal'),
     'observer': ('progress', 'metrics'),
 }
 ONE = ('geometry', 'execution', 'stopping')
@@ -37,7 +37,7 @@ ALWAYS = ('feature/absorption', 'feature/atmosphere', 'feature/dispersion',
     'feature/scattering', 'feature/sky_layers', 'transport/paths')
 SWITCHED = {'%s/%s' % (key, member): key for key, members in {**KEYS, **LOOP_KEYS}.items() for member in members}
 PLUGINS = sorted(list(SWITCHED) + list(BUILT) + list(ALWAYS))
-OFF = ('geometry/sphere_trace', 'execution/single', 'stopping/fixed_count', 'sink/frames', 'observer/metrics')
+OFF = ('geometry/sphere_trace', 'execution/single', 'stopping/fixed_count', 'sink/frames', 'sink/terminal', 'observer/metrics')
 DEFAULTS = {name: name not in OFF for name in PLUGINS}
 
 
@@ -198,6 +198,10 @@ def viewer(scene, config):
     run([shown, scene, '--threads', min(3, allowed), '--builders', max(1, allowed - 3)], env={**os.environ, **libraries})
 
 
+def terminal(scene, config):
+    run([program(config, 'kodanuki_terminal'), scene, *flags(config, {**KEYS, **LOOP_KEYS})])
+
+
 def clean(scene, config):
     shutil.rmtree(OUTPUT, ignore_errors=True)
 
@@ -254,6 +258,7 @@ COMMANDS = {
     'view-test': view_test,
     'render': render,
     'viewer': viewer,
+    'terminal': terminal,
     'export': export,
     'clean': clean,
 }

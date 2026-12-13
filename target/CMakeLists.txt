@@ -85,6 +85,8 @@ list(APPEND sources ${CMAKE_BINARY_DIR}/plugins.cpp)
 add_library(kodanuki_objects OBJECT ${sources})
 add_executable(kodanuki ${root}/source/render.cpp)
 target_link_libraries(kodanuki PRIVATE kodanuki_objects)
+add_executable(kodanuki_terminal ${root}/source/terminal.cpp)
+target_link_libraries(kodanuki_terminal PRIVATE kodanuki_objects)
 
 file(GLOB tests CONFIGURE_DEPENDS tests/*.cpp)
 if(tests)

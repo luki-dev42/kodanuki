@@ -10,10 +10,12 @@ The viewer, a program of its own on the GPU, is described at the end
 ## Repository
 
 ```
-Makefile          SCENE and CONFIG; render, viewer, test, export, clean
+Makefile          SCENE and CONFIG; render, viewer, terminal, test,
+                  export, clean
 scenes/           the scenes, .sdf, and standard.sdf
 source/           the renderer: render.cpp, core/, plugins/,
                   and the foundation (shared, math, sdf, syntax);
+                  the renderer in the terminal: terminal.cpp;
                   the viewer: viewer.cpp, viewer/, shader/
 target/           everything else (rule 51):
   CMakeLists.txt  the build; it generates the plugin list
@@ -32,6 +34,9 @@ settings into `output/<scene>.ppm` (graded) and `.pfm` (linear);
 `make viewer` builds the viewer and opens `SCENE` in its window,
 upscaled (the tree's work on 3 threads, its builders on the rest the
 caller allows);
+`make terminal` builds `kodanuki_terminal` and prints `SCENE`, drawn
+with `CONFIG`'s plugins and settings at the size of the terminal
+window, into the terminal;
 `make test` runs the checks; `make export` builds the renderer and the
 viewer for any x86-64 with AVX2, once for each set of plugins the
 configs build off, and zips them with the viewer's SDL3 libraries, the
@@ -48,6 +53,7 @@ Every dependency points downward:
 
 ```
 render.cpp               parses the command line, calls render()
+terminal.cpp             the same at the terminal's size, with sink/terminal
 plugins/<point>/<name>/  everything that does work
 core/                    types, steps, points, plugins, workers, the loop
 syntax                   lexer, parser, evaluator, compiler
@@ -157,7 +163,7 @@ pointer, once per batch, frame or run.
 | Stopping | `trialSamples`, `allottedSamples`, ... | one | `stopping/fixed_count` (reference), `stopping/confidence_interval` | how many samples a pixel draws and how many share a first vertex; pixels stay independent, the mean stays the reference's |
 | Execution | `extendRays` | one | `execution/single` (reference), `execution/packets` | gives every waiting ray its hit; the frame stays within noise |
 | Transport | `arriveAtHits`, `connectLights`, `scatterWalks`, the walk hooks | one | `transport/paths` | what a path does at its hits |
-| Sink | `deliverFrame` | in order | `sink/file`, `sink/frames` | hands the shown frame out |
+| Sink | `deliverFrame` | in order | `sink/file`, `sink/frames`, `sink/terminal` | hands the shown frame out |
 | Observer | `observed`, `tallied` | in order | `observer/progress`, `observer/metrics` | is told of the steps; changes nothing |
 
 A preparation is not a plugin of its own: it is the `prepareFrame` hook
@@ -255,6 +261,10 @@ function returns the struct, and any files of its own.
   `--time`, drawn until the Stopping plugin is done.
 - **Clip** (`source/scene`, `sink/frames`): the frames of the file's
   `clip`, each drawn as the still of its time.
+- **Terminal** (`source/scene`, `sink/terminal`): the still or the
+  clip's frames printed to stdout, a cell of two pixels as the upper
+  half block in the upper pixel's colour on the lower pixel's; a
+  frame after the first is printed over the one before it.
 - While nothing changes, each pixel's `Estimate` carries on into the
   next frame (`History.estimates`); a change starts it over.
 

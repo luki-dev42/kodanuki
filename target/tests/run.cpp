@@ -2,6 +2,7 @@
 #include "core/options.h"
 #include "core/plugin.h"
 #include "plugins/observer/progress/plugin.h"
+#include "plugins/sink/terminal/plugin.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -24,6 +25,18 @@ static void checkProgressLine() {
 	};
 
 	check(progressLine(snapshot) == "render [######..................] 30/120 tiles  25% 10.0 s, about 30.0 s left", "the progress line shows the tiles, the share, the time so far and the time left");
+}
+
+static void checkTerminalText() {
+	Image image = blankImage(1, 2);
+	image.rgb   = { 1, 0, 0, 0, 0, 1 };
+
+	const Grade grade = {
+		.exposure = 1,
+		.curve    = Curve::Clamped,
+	};
+
+	check(terminalText(image, grade) == "\x1b[38;2;255;0;0m\x1b[48;2;0;0;255m\xe2\x96\x80\x1b[0m\n", "the terminal's cell is a half block in the upper pixel's colour on the lower pixel's");
 }
 
 static bool pluginOfKey(const UseKey& key, const std::string& member) {
@@ -57,6 +70,7 @@ static void checkPlugins() {
 
 void checkRun() {
 	checkProgressLine();
+	checkTerminalText();
 	checkUsePlugins();
 	checkPlugins();
 }

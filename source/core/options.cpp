@@ -49,7 +49,7 @@ static std::vector<UseKey> pluginKeys() {
 static std::vector<UseKey> loopKeys() {
 	return {
 		useKey("source", UseForm::Listed, { "scene" }, "where frames come from"),
-		useKey("sink", UseForm::Listed, { "file", "frames" }, "where frames go"),
+		useKey("sink", UseForm::Listed, { "file", "frames", "terminal" }, "where frames go"),
 		useKey("observer", UseForm::Listed, { "progress", "metrics" }, "what watches the steps"),
 	};
 }

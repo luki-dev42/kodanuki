@@ -84,6 +84,15 @@ double displayed(double value, const Grade& grade);
 double stepsBetween(double low, double high, const Grade& grade);
 
 /**
+ * Return an image graded as bytes, three a pixel by rows from the top
+ * left: each value as displayed(), rounded to a byte.
+ *
+ * @param image The image.
+ * @param grade The grade.
+ */
+std::vector<unsigned char> gradedBytes(const Image& image, const Grade& grade);
+
+/**
  * Write an image graded as a binary PPM.
  *
  * A file that cannot be written prints `path:1:1: cannot write` and

@@ -36,6 +36,7 @@ smooth_glass = "exact"
 "sampler/toward_mirrors" = true
 "sink/file" = true
 "sink/frames" = false
+"sink/terminal" = false
 "source/scene" = true
 "stopping/confidence_interval" = true
 "stopping/fixed_count" = false

@@ -69,12 +69,16 @@ static void writeBytes(const Image& image, const std::vector<unsigned char>& byt
 	out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
 }
 
-void writePpm(const Image& image, const Grade& grade, const std::string& path) {
+std::vector<unsigned char> gradedBytes(const Image& image, const Grade& grade) {
 	std::vector<unsigned char> bytes(image.rgb.size());
 	for (std::size_t i = 0; i < bytes.size(); ++i) {
 		bytes[i] = encodedByte(double(image.rgb[i]), grade);
 	}
-	writeBytes(image, bytes, path);
+	return bytes;
+}
+
+void writePpm(const Image& image, const Grade& grade, const std::string& path) {
+	writeBytes(image, gradedBytes(image, grade), path);
 }
 
 void writeUngradedPpm(const Image& image, const std::string& path) {

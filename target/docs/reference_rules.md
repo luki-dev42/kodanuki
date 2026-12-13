@@ -9,8 +9,9 @@ a dropped rule is deleted.
 ## Scope
 
 1. The renderer (`kodanuki`) runs on the CPU. It draws offline
-   frames: a still or the frames of a clip. The viewer
-   (`kodanuki_view`, rule 48) runs on the GPU.
+   frames: a still or the frames of a clip. `kodanuki_terminal` is
+   the renderer printing its frames into the terminal (rule 35). The
+   viewer (`kodanuki_view`, rule 48) runs on the GPU.
 2. The core is tiny: types, steps, points, plugins, workers, the loop.
    Plugins do all the work and may be large. The core renders nothing
    on its own.
@@ -98,7 +99,13 @@ a dropped rule is deleted.
 33. Optimisations are kept, but behind a clear seam so more can be
     added later; nothing is optimised in a way that blocks extension.
 35. `source/render.cpp` is the renderer's program; it parses the
-    command line and calls `render()`. `source/viewer.cpp` is the
+    command line and calls `render()`. `source/terminal.cpp` is the
+    terminal's program, `kodanuki_terminal`; it takes the renderer's
+    flags, fits the asked size into the terminal window, two pixels a
+    cell high and one line left free (80 by 24 cells where stdout is
+    no terminal), and calls `render()` with `sink/terminal`, which
+    prints each frame as half blocks in 24-bit colour, a clip's frames
+    one over the other. `source/viewer.cpp` is the
     viewer's program; it reads its flags and opens the window or draws
     headless. The viewer's C++ lives in `source/viewer/`, its GLSL
     compute shaders in `source/shader/` (a `.comp` is a pass, a `.glsl`
@@ -224,7 +231,8 @@ a dropped rule is deleted.
     of two edges is `math::parallelogramArea`, not a light's helper).
     Raw float arrays stay only in the walk's packet maths (rule 5).
 51. The `Makefile` names two variables, `SCENE` and `CONFIG`, and its
-    targets `render`, `viewer`, `test`, `view-test`, `export` and `clean`
+    targets `render`, `viewer`, `terminal`, `test`, `view-test`, `export`
+    and `clean`
     each call `target/workflow.py <target> $(SCENE) $(CONFIG)`, which
     builds only the programs the target runs. A config
     is a TOML file in `target/configs/` with two blocks. `[settings]`
